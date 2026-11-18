@@ -15,6 +15,29 @@
 - The current build and ZIP commands already normalize Auth and Core archive timestamps. Auth packaging validates the committed SQL manifest and reports migration package sizes. Core packaging emits the TypeORM manifest and ZIP digests. The pipeline consumes these outputs.
 - The latest full offline infrastructure check validates both roots and passes the focused guardrails. `GootipTerraformDeployApplicationPermissions` renders to 5,498 characters against the 5,500-character internal limit after shortening a descriptive `Sid`; the limit is unchanged and CI continues to enforce it.
 
+## Implementation progress and verification evidence
+
+This section distinguishes repository implementation from remote service evidence.
+
+| Plan steps | Status | Evidence and remaining boundary |
+| --- | --- | --- |
+| 1 | Partially implemented | CI workflow, pinned setup, disposable PostgreSQL path, and required-check names exist. The local full infrastructure cycle now runs from CI. A successful run of the prior workflow is recorded below; fork-PR behavior, cold-cache behavior, and failure blocking have not been deliberately exercised. |
+| 2 | Partially implemented | Four Auth/Core ZIPs, reproducibility, archive checks, and candidate generation exist. Candidate records now bind artifact hashes to content-addressed S3 keys and record toolchain, lockfile, Terraform configuration, target, and previous-active identity. The active-record shape is constrained and consumed through `--active-release`; publishing object versions and promoting that candidate to the active pointer remain unimplemented. |
+| 3–12 | Not implemented | Do not infer AWS or GitHub deployment readiness from local files or prior application deployment evidence. Continue only within the authorization and review gates in this spec. |
+
+Local verification on 2026-11-13:
+
+- `gootip-infra/scripts/verify_full.sh` passed both Terraform-root validations, the offline IAM/policy comparisons, and its focused tests: 215 tests, 3 deselected, 50 subtests, plus 3 full-cycle IAM tests. It reported zero guardrail failures; policy-size and attachment warnings remain recorded, including the 5,498-character application policy.
+- `python3 -m unittest scripts.tests.test_release_artifacts` passed all 3 focused release-record tests.
+- Ruff format check, Ruby YAML parsing of `.github/workflows/ci.yml`, and `git diff --check` passed. These are local checks; no AWS credentials or live AWS changes were used.
+
+Remote GitHub evidence observed on 2026-11-13:
+
+- Workflow run [42687813049](https://github.com/matiasalbarenque/Gootip/actions/runs/42687813049) completed successfully on 2026-11-09 for commit `007b5256e98f9ceb44bc21b83c7d0fc1f4dd2f20`. All six required CI jobs passed. That run used `verify_fast.sh`; it does not verify the newly wired full check.
+- The remote `Protect main` ruleset (ID `26728033`) is active and requires the six job contexts currently listed in `.github/rulesets/main.json`. This confirms the ruleset configuration, not a deliberate failed-check blocking test.
+- The remote `dev` GitHub Environment lookup returned HTTP 404. Required reviewers, branch restrictions, and approval behavior are therefore not verified and are not ready for cloud workflows.
+- No live AWS account, OIDC roles, S3 artifacts, Terraform plans, or deployment were inspected or changed in this implementation pass.
+
 ## Scope
 
 - Run credential-free GitHub Actions checks on pull requests and pushes to `main`. Reuse the repository's commands and disposable PostgreSQL test setup.
@@ -110,6 +133,8 @@ Use non-sensitive dev configuration for region, account, role ARNs, secret refer
 Use the existing Auth/Core `build:lambda`, `lambda:zip`, `build:migration-lambda`, and `migration-lambda:zip` scripts. Keep the API and runner handlers and their ZIPs separate. Read Auth's committed SQL manifest and Core's packaged TypeORM manifest through their respective contracts. Reuse prior artifact or generation evidence while the inputs it covers are unchanged. Add only missing pipeline checks for ZIP entries, native compatibility, hashes, and size including layers. Keep the 250 MB uncompressed limit and use S3 for workflow releases at every ZIP size.
 
 Record the reviewed SHA, workflow run, target account/region/environment, toolchain and lockfile identity, and per-service input fingerprint, versioned S3 object reference, ZIP hash, function version when published, and migration manifest digest. Capture the previous verified active release for rollback. Store content-addressed ZIPs under `releases/dev/<commit>/<service>/<sha256>/` in private, encrypted, TLS-only storage. Verify existing bytes before reusing an object. Keep the active artifact and alias for unchanged service inputs even when the repository SHA changes.
+
+The artifact verifier writes a `candidate_release` JSON record; it is not an active release and may have a null AWS account, workflow run, S3 object version, or function version before publication. The active pointer is `releases/dev/active.json` in the private artifact bucket. Its `active_release` record retains the candidate's commit, workflow, target, toolchain/configuration identities, service fingerprints and artifact digests, and RDS CA layer identity, then fills each exact S3 version ID and published Auth/Core function version. The verifier accepts this pointer only after its schema and versioned object identities validate. Promotion of the pointer occurs only after successful activation and alias verification; it is not currently automated.
 
 For workflow releases, pass the exact S3 object version and code hash to Terraform. Retain existing local ZIP inputs for the manual path. Account for every enabled artifact that Terraform reads during a real plan, including the DB-config ZIP and the RDS CA layer ZIP and checksum where enabled. Reuse their approved inputs and existing verification. Ordinary releases must preserve them. Compare existing input bytes and configuration against the active release before applying.
 

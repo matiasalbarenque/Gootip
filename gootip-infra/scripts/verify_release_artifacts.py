@@ -7,6 +7,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -123,11 +124,64 @@ def load_active_release(path: Path) -> dict:
         raise ValueError(
             f"cannot read active-release record {path}: {error}"
         ) from error
-    if record.get("schema_version") != 1 or not isinstance(
-        record.get("services"), dict
+    if not isinstance(record, dict):
+        raise ValueError("active-release record must be a JSON object")
+    if (
+        record.get("schema_version") != 1
+        or record.get("record_type") != "active_release"
+        or not isinstance(record.get("services"), dict)
+        or not re.fullmatch(r"[0-9a-f]{40}", str(record.get("commit_sha", "")))
+        or record.get("environment") != "dev"
+        or not re.fullmatch(r"[0-9]{12}", str(record.get("aws_account_id", "")))
+        or record.get("region") != "us-east-2"
+        or not isinstance(record.get("workflow_run_id"), str)
+        or not isinstance(record.get("workflow_run_url"), str)
+        or not isinstance(record.get("toolchain"), dict)
+        or not isinstance(record.get("terraform_configuration_sha256"), str)
     ):
         raise ValueError(
-            "active-release record must have schema_version 1 and services"
+            "active-release record must have schema_version 1, record_type "
+            "active_release, commit, target, and services"
+        )
+    if not re.fullmatch(
+        r"[0-9a-f]{64}",
+        str(record["toolchain"].get("provider_lock_sha256", "")),
+    ) or not re.fullmatch(r"[0-9a-f]{64}", record["terraform_configuration_sha256"]):
+        raise ValueError("active-release record has invalid Terraform identity")
+    if set(record["services"]) != set(SERVICES):
+        raise ValueError("active-release record must include exactly auth and core")
+    for service, details in record["services"].items():
+        if (
+            not isinstance(details, dict)
+            or not re.fullmatch(
+                r"[0-9a-f]{64}", str(details.get("input_fingerprint_sha256", ""))
+            )
+            or not re.fullmatch(
+                r"[1-9][0-9]*", str(details.get("function_version", ""))
+            )
+            or not isinstance(details.get("artifacts"), dict)
+            or set(details["artifacts"]) != {"api", "migration"}
+        ):
+            raise ValueError(f"invalid active-release identity for {service}")
+        for artifact in details["artifacts"].values():
+            if (
+                not isinstance(artifact, dict)
+                or not re.fullmatch(r"[0-9a-f]{64}", str(artifact.get("sha256", "")))
+                or not isinstance(artifact.get("s3_key"), str)
+                or not isinstance(artifact.get("s3_version_id"), str)
+                or not artifact["s3_version_id"]
+            ):
+                raise ValueError(f"invalid versioned artifact identity for {service}")
+    layer = record.get("layer")
+    if (
+        not isinstance(layer, dict)
+        or not re.fullmatch(r"[0-9a-f]{64}", str(layer.get("sha256", "")))
+        or not isinstance(layer.get("s3_key"), str)
+        or not isinstance(layer.get("s3_version_id"), str)
+        or not layer["s3_version_id"]
+    ):
+        raise ValueError(
+            "active-release record must include the versioned RDS CA layer"
         )
     return record
 
@@ -145,6 +199,12 @@ def compare_services(
 
 
 def create_record(repo: Path, active_release: Path | None) -> dict:
+    commit = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
     layer_path = repo / "gootip-infra/rds-ca-layer.zip"
     layer_entries, layer_compressed = inspect_archive(layer_path, None)
     layer_uncompressed = sum(layer_entries.values())
@@ -247,9 +307,15 @@ def create_record(repo: Path, active_release: Path | None) -> dict:
                     raise ValueError(
                         f"{path} is missing manifest {manifest_name}"
                     ) from error
+            artifact_sha256 = sha256_file(path)
             artifacts[name] = {
                 "filename": filename,
-                "sha256": sha256_file(path),
+                "sha256": artifact_sha256,
+                "architectures": ["arm64"],
+                "s3_key": (
+                    f"releases/dev/{commit}/{service}/{artifact_sha256}/{filename}"
+                ),
+                "s3_version_id": None,
                 "compressed_bytes": compressed,
                 "uncompressed_bytes": sum(entries.values()),
                 "layer_uncompressed_bytes": layer_uncompressed,
@@ -265,10 +331,12 @@ def create_record(repo: Path, active_release: Path | None) -> dict:
     changed = sorted(services)
     previous_sha = None
     previous_layer_sha = None
+    previous_record_sha = None
     if active_release:
         previous = load_active_release(active_release)
         previous_sha = previous.get("commit_sha")
         previous_layer_sha = previous.get("layer", {}).get("sha256")
+        previous_record_sha = sha256_file(active_release)
         changed = compare_services(
             services,
             previous,
@@ -302,32 +370,69 @@ def create_record(repo: Path, active_release: Path | None) -> dict:
         lock_digest.update(
             (repo / service["directory"] / "pnpm-lock.yaml").read_bytes()
         )
-    commit = subprocess.run(
-        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+    infra_config_digest = hashlib.sha256()
+    tracked_infra = subprocess.run(
+        ["git", "-C", str(repo), "ls-files", "-z", "gootip-infra"],
         check=True,
         capture_output=True,
-        text=True,
-    ).stdout.strip()
+    ).stdout.split(b"\0")
+    for raw in sorted(item for item in tracked_infra if item):
+        relative = Path(raw.decode())
+        if relative.suffix == ".tf" or relative.name == ".terraform.lock.hcl":
+            infra_config_digest.update(relative.as_posix().encode())
+            infra_config_digest.update(b"\0")
+            infra_config_digest.update((repo / relative).read_bytes())
+            infra_config_digest.update(b"\0")
+    layer_sha256 = sha256_file(layer_path)
     return {
         "schema_version": 1,
         "record_type": "candidate_release",
         "commit_sha": commit,
         "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
+        "workflow_run_url": (
+            f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+            f"/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+            if all(
+                os.environ.get(key)
+                for key in (
+                    "GITHUB_SERVER_URL",
+                    "GITHUB_REPOSITORY",
+                    "GITHUB_RUN_ID",
+                )
+            )
+            else None
+        ),
+        "environment": "dev",
+        "aws_account_id": os.environ.get("GOOTIP_AWS_ACCOUNT_ID"),
+        "region": "us-east-2",
         "toolchain": {
             "node": node_version,
             "pnpm": package_manager,
             "pnpm_runtime": pnpm_version,
             "pnpm_lockfiles_sha256": lock_digest.hexdigest(),
+            "terraform": "1.17.1",
+            "provider_lock_sha256": sha256_file(
+                repo / "gootip-infra/.terraform.lock.hcl"
+            ),
         },
         "layer": {
             "filename": "gootip-infra/rds-ca-layer.zip",
-            "sha256": sha256_file(layer_path),
+            "sha256": layer_sha256,
+            "s3_key": (
+                f"releases/dev/{commit}/rds-ca-layer/{layer_sha256}/rds-ca-layer.zip"
+            ),
+            "s3_version_id": None,
             "compressed_bytes": layer_compressed,
             "uncompressed_bytes": layer_uncompressed,
         },
         "previous_active_commit_sha": previous_sha,
+        "previous_active_record_sha256": previous_record_sha,
+        "terraform_configuration_sha256": infra_config_digest.hexdigest(),
         "changed_services": changed,
-        "services": services,
+        "services": {
+            service: {**details, "function_version": None}
+            for service, details in services.items()
+        },
     }
 
 
