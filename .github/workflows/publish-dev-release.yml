@@ -87,9 +87,11 @@ jobs:
             --output "$RUNNER_TEMP/release-bundle/candidate_release.json"
           mkdir -p "$RUNNER_TEMP/release-bundle/gootip-auth" \
             "$RUNNER_TEMP/release-bundle/gootip-core" \
+            "$RUNNER_TEMP/release-bundle/gootip-core/dist/migrations" \
             "$RUNNER_TEMP/release-bundle/gootip-infra"
           cp gootip-auth/lambda.zip gootip-auth/migration-lambda.zip "$RUNNER_TEMP/release-bundle/gootip-auth/"
           cp gootip-core/lambda.zip gootip-core/migration-lambda.zip "$RUNNER_TEMP/release-bundle/gootip-core/"
+          cp gootip-core/dist/migrations/manifest.json "$RUNNER_TEMP/release-bundle/gootip-core/dist/migrations/"
           cp gootip-infra/rds-ca-layer.zip "$RUNNER_TEMP/release-bundle/gootip-infra/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -129,6 +131,9 @@ jobs:
         run: |
           cp "$RUNNER_TEMP/release-bundle/gootip-auth/"*.zip gootip-auth/
           cp "$RUNNER_TEMP/release-bundle/gootip-core/"*.zip gootip-core/
+          mkdir -p gootip-core/dist/migrations
+          cp "$RUNNER_TEMP/release-bundle/gootip-core/dist/migrations/manifest.json" \
+            gootip-core/dist/migrations/
           cp "$RUNNER_TEMP/release-bundle/gootip-infra/rds-ca-layer.zip" gootip-infra/
           python3 gootip-infra/scripts/verify_release_artifacts.py \
             --output "$RUNNER_TEMP/reverified-candidate.json"
