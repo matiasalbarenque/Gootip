@@ -69,6 +69,13 @@ class AwsCliS3:
             error = re.search(r"\(([^)]+)\)", result.stderr)
             if error and error.group(1) == "NoSuchKey":
                 return None
+            if (
+                key == ACTIVE_RELEASE_KEY
+                and error
+                and error.group(1) == "AccessDenied"
+                and "not authorized to perform: s3:ListBucket" in result.stderr
+            ):
+                return None
             raise RuntimeError(f"GetObject failed for {key}: {result.stderr.strip()}")
         return json.loads(result.stdout)
 
