@@ -145,6 +145,18 @@ run "publisher_and_cleanup_are_confined_to_their_s3_namespaces" {
         "releases/dev/*/rds-ca-layer/*/rds-ca-layer.zip",
         "releases/dev/candidates/*/*/*.json",
       ]) &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement
+        if statement.Sid == "ListExactActiveReleaseRecord"
+      ]).Action == "s3:ListBucket" &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement
+        if statement.Sid == "ListExactActiveReleaseRecord"
+      ]).Resource == local.cicd_artifact_bucket_arn &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement
+        if statement.Sid == "ListExactActiveReleaseRecord"
+      ]).Condition.StringEquals["s3:prefix"] == "releases/dev/active.json" &&
       !contains(flatten([for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement.Action]), "s3:DeleteObject") &&
       !contains(flatten([for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement.Action]), "s3:DeleteObjectVersion") &&
       one([

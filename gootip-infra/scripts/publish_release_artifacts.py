@@ -69,13 +69,6 @@ class AwsCliS3:
             error = re.search(r"\(([^)]+)\)", result.stderr)
             if error and error.group(1) == "NoSuchKey":
                 return None
-            if (
-                key == ACTIVE_RELEASE_KEY
-                and error
-                and error.group(1) == "AccessDenied"
-                and "not authorized to perform: s3:ListBucket" in result.stderr
-            ):
-                return None
             raise RuntimeError(f"GetObject failed for {key}: {result.stderr.strip()}")
         return json.loads(result.stdout)
 
@@ -242,9 +235,11 @@ def read_active_release(
 ) -> tuple[dict | None, str | None, str | None]:
     with tempfile.TemporaryDirectory(prefix="gootip-active-release-") as directory:
         path = Path(directory) / "active.json"
+        if ACTIVE_RELEASE_KEY not in s3.list_keys(bucket, ACTIVE_RELEASE_KEY):
+            return None, None, None
         response = s3.get_object(bucket, ACTIVE_RELEASE_KEY, path)
         if response is None:
-            return None, None, None
+            raise RuntimeError("active release disappeared after it was listed")
         version_id = require_version_id(response, ACTIVE_RELEASE_KEY)
         active = verifier.load_active_release(path)
         if active["aws_account_id"] != account_id:
