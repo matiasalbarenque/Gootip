@@ -18,6 +18,8 @@ locals {
   })
 }
 
+# No separate access-log destination is approved for this private artifact bucket.
+#trivy:ignore:AVD-AWS-0089
 resource "aws_s3_bucket" "deployment_artifacts" {
   bucket = local.deployment_artifact_bucket_name
 
@@ -57,6 +59,8 @@ resource "aws_s3_bucket_versioning" "deployment_artifacts" {
   }
 }
 
+# The approved bucket contract requires SSE-S3 and excludes customer-managed KMS keys.
+#trivy:ignore:AVD-AWS-0132
 resource "aws_s3_bucket_server_side_encryption_configuration" "deployment_artifacts" {
   bucket = aws_s3_bucket.deployment_artifacts.id
 

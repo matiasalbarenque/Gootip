@@ -314,6 +314,8 @@ data "aws_iam_policy_document" "cicd_publishing_permissions" {
   }
 }
 
+# PassRole is limited to four exact application/migration roles and Lambda.
+#trivy:ignore:AVD-AWS-0342
 data "aws_iam_policy_document" "cicd_deployment_permissions" {
   statement {
     sid     = "PassOnlyApplicationAndMigrationExecutionRoles"
