@@ -1,0 +1,224 @@
+name: Prepare private dev Terraform plan
+
+on:
+  workflow_dispatch:
+    inputs:
+      plan_id:
+        description: Short operator reference (letters, numbers, dot, underscore, hyphen)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gootip-dev-terraform-planning
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: us-east-2
+      TF_IN_AUTOMATION: "true"
+      TF_VAR_aws_account_id: "254234664925"
+      TF_VAR_alarm_notification_email: ${{ vars.ALARM_NOTIFICATION_EMAIL }}
+      TF_VAR_app_secret_arn: ${{ vars.APP_SECRET_ARN }}
+      TF_VAR_application_runtime_boundary_arn: ${{ vars.APPLICATION_RUNTIME_BOUNDARY_ARN }}
+      TF_VAR_auth_migrator_secret_arn: ${{ vars.AUTH_MIGRATOR_SECRET_ARN }}
+      TF_VAR_auth_runtime_secret_arn: ${{ vars.AUTH_RUNTIME_SECRET_ARN }}
+      TF_VAR_core_migrations_runtime_boundary_arn: ${{ vars.CORE_MIGRATIONS_RUNTIME_BOUNDARY_ARN }}
+      TF_VAR_core_migrator_secret_arn: ${{ vars.CORE_MIGRATOR_SECRET_ARN }}
+      TF_VAR_core_runtime_secret_arn: ${{ vars.CORE_RUNTIME_SECRET_ARN }}
+      TF_VAR_db_master_secret_arn: ${{ vars.DB_MASTER_SECRET_ARN }}
+      TF_VAR_db_operator_secret_arn: ${{ vars.DB_OPERATOR_SECRET_ARN }}
+      TF_VAR_db_tunnel_ami_id: ${{ vars.DB_TUNNEL_AMI_ID }}
+      TF_VAR_deployment_application_client_security_group_id: ${{ vars.DEPLOYMENT_APPLICATION_CLIENT_SECURITY_GROUP_ID }}
+      TF_VAR_deployment_db_tunnel_ami_id: ${{ vars.DEPLOYMENT_DB_TUNNEL_AMI_ID }}
+      TF_VAR_deployment_db_tunnel_subnet_id: ${{ vars.DEPLOYMENT_DB_TUNNEL_SUBNET_ID }}
+      PLAN_ID: ${{ inputs.plan_id }}
+      PLAN_PHASE: adoption
+      PLAN_BUCKET: gootip-deployment-artifacts-254234664925
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.1
+          terraform_wrapper: false
+      - name: Verify trusted ref and plan inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]]
+          [[ "$PLAN_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
+          python3 - <<'PY'
+          import os
+          required = (
+              "TF_VAR_alarm_notification_email",
+              "TF_VAR_app_secret_arn",
+              "TF_VAR_application_runtime_boundary_arn",
+              "TF_VAR_auth_migrator_secret_arn",
+              "TF_VAR_auth_runtime_secret_arn",
+              "TF_VAR_core_migrations_runtime_boundary_arn",
+              "TF_VAR_core_migrator_secret_arn",
+              "TF_VAR_core_runtime_secret_arn",
+              "TF_VAR_db_master_secret_arn",
+              "TF_VAR_db_operator_secret_arn",
+              "TF_VAR_db_tunnel_ami_id",
+              "TF_VAR_deployment_application_client_security_group_id",
+              "TF_VAR_deployment_db_tunnel_ami_id",
+              "TF_VAR_deployment_db_tunnel_subnet_id",
+          )
+          missing = [name for name in required if not os.environ.get(name)]
+          if missing:
+              raise SystemExit("Required repository plan variables are not configured: " + ", ".join(missing))
+          PY
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/planning/gootip-ci-planning
+          role-session-name: plan-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: "254234664925"
+      - name: Verify planning role identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          identity="$(aws sts get-caller-identity --output json)"
+          [[ "$(jq -r .Account <<<"$identity")" == "254234664925" ]]
+          [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-planning/* ]]
+          jq '{Account, Arn}' <<<"$identity"
+      - name: Stage the deployed Auth and Core packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/plan-inputs"
+          python3 gootip-infra/scripts/fetch_live_lambda_inputs.py \
+            --auth-output "$GITHUB_WORKSPACE/gootip-auth/lambda.zip" \
+            --core-output "$GITHUB_WORKSPACE/gootip-core/lambda.zip"
+          ./gootip-infra/scripts/package_rds_ca_layer.sh >/dev/null 2>&1 || {
+            echo "Pinned RDS CA layer packaging failed; private details were withheld." >&2
+            exit 1
+          }
+      - name: Initialize canonical application backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cat >"$RUNNER_TEMP/dev.s3.tfbackend" <<'EOF'
+          bucket              = "gootip-terraform-state-254234664925"
+          key                 = "gootip/dev/terraform.tfstate"
+          region              = "us-east-2"
+          encrypt             = true
+          use_lockfile        = true
+          allowed_account_ids = ["254234664925"]
+          EOF
+          chmod 600 "$RUNNER_TEMP/dev.s3.tfbackend"
+          terraform -chdir=gootip-infra init \
+            -input=false -lockfile=readonly \
+            -backend-config="$RUNNER_TEMP/dev.s3.tfbackend" \
+            >"$RUNNER_TEMP/terraform-init.log" 2>&1 || {
+              echo "Terraform initialization failed; private details were withheld." >&2
+              exit 1
+            }
+      - name: Create a private saved plan
+        id: create-plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          readonly private_dir="$RUNNER_TEMP/private-plan"
+          mkdir -m 700 "$private_dir"
+          readonly plan_file="$private_dir/terraform.tfplan"
+          readonly plan_json="$private_dir/terraform-plan.json"
+          readonly now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          readonly expires="$(python3 -c 'import sys; from datetime import datetime,timedelta,timezone; now=datetime.strptime(sys.argv[1], \"%Y-%m-%dT%H:%M:%SZ\").replace(tzinfo=timezone.utc); print((now+timedelta(hours=24)).isoformat().replace(\"+00:00\",\"Z\"))' "$now")"
+          readonly key_prefix="plans/$PLAN_ID/$GITHUB_RUN_ID"
+          set +e
+          terraform -chdir=gootip-infra plan \
+            -input=false -no-color -detailed-exitcode \
+            -out="$plan_file" \
+            -var-file=environments/dev.tfvars \
+            >"$private_dir/terraform-plan.log" 2>&1
+          result=$?
+          set -e
+          if [[ "$result" != 0 && "$result" != 2 ]]; then
+            echo "Terraform planning failed (exit $result); private details were withheld." >&2
+            exit "$result"
+          fi
+          terraform -chdir=gootip-infra show -json "$plan_file" \
+            >"$plan_json" 2>"$private_dir/terraform-show.log" || {
+              echo "Private plan serialization failed; details were withheld." >&2
+              exit 1
+            }
+          plan_key="$key_prefix/terraform.tfplan"
+          json_key="$key_prefix/terraform-plan.json"
+          aws s3api put-object \
+            --bucket "$PLAN_BUCKET" --key "$plan_key" --body "$plan_file" \
+            --expected-bucket-owner 254234664925 --server-side-encryption AES256 \
+            >"$private_dir/plan-upload.json" 2>"$private_dir/plan-upload.log" || {
+              echo "Private plan upload failed; details were withheld." >&2
+              exit 1
+            }
+          aws s3api put-object \
+            --bucket "$PLAN_BUCKET" --key "$json_key" --body "$plan_json" \
+            --expected-bucket-owner 254234664925 --server-side-encryption AES256 \
+            >"$private_dir/json-upload.json" 2>"$private_dir/json-upload.log" || {
+              echo "Private plan review-data upload failed; details were withheld." >&2
+              exit 1
+            }
+          plan_version="$(jq -er .VersionId "$private_dir/plan-upload.json")"
+          json_version="$(jq -er .VersionId "$private_dir/json-upload.json")"
+          terraform_version="$(terraform version -json | jq -er .terraform_version)"
+          lock_sha="$(sha256sum gootip-infra/.terraform.lock.hcl | cut -d' ' -f1)"
+          plan_sha="$(sha256sum "$plan_file" | cut -d' ' -f1)"
+          config_sha="$(python3 gootip-infra/scripts/deployment_plan_review.py \
+            configuration-hash --repo-root "$GITHUB_WORKSPACE")"
+          python3 gootip-infra/scripts/deployment_plan_review.py summarize \
+            --plan-id "$PLAN_ID-$GITHUB_RUN_ID" \
+            --phase "$PLAN_PHASE" \
+            --commit-sha "$GITHUB_SHA" \
+            --account-id 254234664925 \
+            --region us-east-2 \
+            --terraform-version "$terraform_version" \
+            --provider-lock-sha256 "$lock_sha" \
+            --configuration-sha256 "$config_sha" \
+            --plan-object-key "$plan_key" \
+            --plan-object-version "$plan_version" \
+            --plan-json-object-key "$json_key" \
+            --plan-json-object-version "$json_version" \
+            --created-at "$now" --expires-at "$expires" \
+            --plan-file "$plan_file" --plan-json "$plan_json" \
+            --record-output "$private_dir/plan-record.json" \
+            --summary-output "$private_dir/public-summary.md"
+          python3 gootip-infra/scripts/deployment_plan_review.py verify \
+            --plan-file "$plan_file" --record "$private_dir/plan-record.json" \
+            --expected-plan-id "$PLAN_ID-$GITHUB_RUN_ID" \
+            --expected-phase "$PLAN_PHASE" \
+            --expected-commit-sha "$GITHUB_SHA" \
+            --expected-account-id 254234664925 --expected-region us-east-2 \
+            --expected-terraform-version "$terraform_version" \
+            --expected-provider-lock-sha256 "$lock_sha" \
+            --expected-configuration-sha256 "$config_sha" \
+            --expected-plan-sha256 "$plan_sha" \
+            --now "$now"
+          aws s3api put-object \
+            --bucket "$PLAN_BUCKET" --key "$key_prefix/plan-record.json" \
+            --body "$private_dir/plan-record.json" \
+            --expected-bucket-owner 254234664925 --server-side-encryption AES256 \
+            >"$private_dir/record-upload.json" 2>"$private_dir/record-upload.log" || {
+              echo "Private plan record upload failed; details were withheld." >&2
+              exit 1
+            }
+          cat "$private_dir/public-summary.md" >>"$GITHUB_STEP_SUMMARY"
+          echo "plan_sha256=$(jq -r .plan_sha256 "$private_dir/plan-record.json")" >>"$GITHUB_OUTPUT"
