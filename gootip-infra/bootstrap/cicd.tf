@@ -1,16 +1,20 @@
 locals {
   bootstrap_cicd_admin_policy_arn = "${local.iam_account_arn_prefix}:policy/gootip/bootstrap/GootipBootstrapCicdAdminPermissions"
-  github_repository               = "matiasalbarenque/Gootip"
+  github_repository_owner         = "matiasalbarenque"
+  github_repository_owner_id      = "47302620"
+  github_repository_name          = "Gootip"
+  github_repository_id            = "1448606097"
+  github_oidc_subject_prefix      = "repo:${local.github_repository_owner}@${local.github_repository_owner_id}/${local.github_repository_name}@${local.github_repository_id}"
   github_oidc_issuer_url          = "https://token.actions.githubusercontent.com"
   github_oidc_provider_arn        = "${local.iam_account_arn_prefix}:oidc-provider/token.actions.githubusercontent.com"
   cicd_artifact_bucket            = "gootip-deployment-artifacts-${var.aws_account_id}"
   cicd_artifact_bucket_arn        = "arn:${data.aws_partition.current.partition}:s3:::${local.cicd_artifact_bucket}"
 
   github_oidc_subjects = {
-    planning   = "repo:${local.github_repository}:ref:refs/heads/main"
-    publishing = "repo:${local.github_repository}:ref:refs/heads/main"
-    deployment = "repo:${local.github_repository}:environment:dev"
-    cleanup    = "repo:${local.github_repository}:ref:refs/heads/main"
+    planning   = "${local.github_oidc_subject_prefix}:ref:refs/heads/main"
+    publishing = "${local.github_oidc_subject_prefix}:ref:refs/heads/main"
+    deployment = "${local.github_oidc_subject_prefix}:environment:dev"
+    cleanup    = "${local.github_oidc_subject_prefix}:ref:refs/heads/main"
   }
 
   cicd_roles = {

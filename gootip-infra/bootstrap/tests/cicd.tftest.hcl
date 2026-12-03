@@ -31,12 +31,49 @@ run "ci_roles_keep_distinct_trust_and_policy_boundaries" {
   assert {
     condition = alltrue([
       for purpose, subject in local.github_oidc_subjects : (
+        subject == (
+          purpose == "deployment" ?
+          "repo:matiasalbarenque@47302620/Gootip@1448606097:environment:dev" :
+          "repo:matiasalbarenque@47302620/Gootip@1448606097:ref:refs/heads/main"
+        ) &&
         jsondecode(data.aws_iam_policy_document.cicd_role_trust[purpose].json).Statement[0].Principal.Federated == local.github_oidc_provider_arn &&
         jsondecode(data.aws_iam_policy_document.cicd_role_trust[purpose].json).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com" &&
         jsondecode(data.aws_iam_policy_document.cicd_role_trust[purpose].json).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == subject
       )
     ])
-    error_message = "Every CI role must trust the deterministic provider ARN, exact audience, and dedicated subject."
+    error_message = "Every CI role must trust the exact observed immutable subject, deterministic provider ARN, and audience."
+  }
+}
+
+run "ci_role_trust_rejects_incorrect_subjects" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for purpose, wrong_subject in {
+        planning   = "repo:matiasalbarenque@47302620/Gootip@1448606097:ref:refs/heads/feature/test"
+        publishing = "repo:matiasalbarenque@47302620/Gootip@1448606097:environment:dev"
+        deployment = "repo:matiasalbarenque@47302620/Gootip@1448606097:environment:prod"
+        cleanup    = "repo:matiasalbarenque@47302620/Gootip@1448606097:ref:refs/heads/feature/test"
+        } : (
+        jsondecode(data.aws_iam_policy_document.cicd_role_trust[purpose].json).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] != wrong_subject &&
+        !strcontains(local.github_oidc_subjects[purpose], "*")
+      )
+    ])
+    error_message = "Each CI role must reject a wrong branch/environment subject without wildcard trust."
+  }
+
+  assert {
+    condition = alltrue([
+      for purpose in ["planning", "publishing", "deployment", "cleanup"] : (
+        jsondecode(data.aws_iam_policy_document.cicd_role_trust[purpose].json).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] != (
+          purpose == "deployment" ?
+          "repo:matiasalbarenque/Gootip:environment:dev" :
+          "repo:matiasalbarenque/Gootip:ref:refs/heads/main"
+        )
+      )
+    ])
+    error_message = "Legacy repository-only subjects must not match any CI role trust policy."
   }
 }
 

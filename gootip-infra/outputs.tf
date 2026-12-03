@@ -3,6 +3,16 @@ output "api_url" {
   value       = try(aws_apigatewayv2_api.main[0].api_endpoint, null)
 }
 
+output "deployment_artifact_bucket_name" {
+  description = "Private versioned S3 bucket for deployment plans and release artifacts."
+  value       = aws_s3_bucket.deployment_artifacts.id
+}
+
+output "deployment_artifact_bucket_arn" {
+  description = "ARN of the private deployment artifact bucket."
+  value       = aws_s3_bucket.deployment_artifacts.arn
+}
+
 output "core_api_function_name" {
   description = "Physical name of the isolated Core API Lambda after its separately reviewed activation."
   value       = try(aws_lambda_function.gootip_core[0].function_name, null)
