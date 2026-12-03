@@ -12,6 +12,7 @@ resource "aws_lambda_function" "gootip_auth" {
   memory_size                    = var.lambda_memory
   timeout                        = var.lambda_timeout
   reserved_concurrent_executions = var.lambda_reserved_concurrent_executions
+  publish                        = true
 
   filename         = "${path.module}/../gootip-auth/lambda.zip"
   source_code_hash = filebase64sha256("${path.module}/../gootip-auth/lambda.zip")
@@ -66,6 +67,15 @@ resource "aws_lambda_function" "gootip_auth" {
   }
 }
 
+resource "aws_lambda_alias" "gootip_auth_stable" {
+  count = var.application_runtime_deployment_enabled ? 1 : 0
+
+  name             = "stable"
+  description      = "Stable API alias for the currently serving Auth release."
+  function_name    = aws_lambda_function.gootip_auth[0].function_name
+  function_version = aws_lambda_function.gootip_auth[0].version
+}
+
 resource "aws_lambda_function" "gootip_core" {
   count = var.core_runtime_deployment_enabled ? 1 : 0
 
@@ -78,6 +88,7 @@ resource "aws_lambda_function" "gootip_core" {
   memory_size                    = var.lambda_memory
   timeout                        = var.lambda_timeout
   reserved_concurrent_executions = var.core_lambda_reserved_concurrent_executions
+  publish                        = true
 
   filename         = "${path.module}/../gootip-core/lambda.zip"
   source_code_hash = filebase64sha256("${path.module}/../gootip-core/lambda.zip")
@@ -125,6 +136,15 @@ resource "aws_lambda_function" "gootip_core" {
       error_message = "Core activation requires the exact Core runtime secret, shared runtime boundary, an active Auth issuer, and an HTTPS origin without a path or trailing slash."
     }
   }
+}
+
+resource "aws_lambda_alias" "gootip_core_stable" {
+  count = var.core_runtime_deployment_enabled ? 1 : 0
+
+  name             = "stable"
+  description      = "Stable API alias for the currently serving Core release."
+  function_name    = aws_lambda_function.gootip_core[0].function_name
+  function_version = aws_lambda_function.gootip_core[0].version
 }
 
 # Administrative database bootstrap function. It has no public or scheduled

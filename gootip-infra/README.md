@@ -85,12 +85,51 @@ the reviewed digest is intentionally updated.
 Candidate records are stored at
 `releases/dev/candidates/<commit-sha>/<workflow-run-id>/<record-sha256>.json`.
 The workflow reports the key, record hash, S3 VersionId, changed services, and
-account/run identity. A missing active pointer is allowed only when S3 reports
-`NoSuchKey`; access or other AWS errors stop publication. The publisher can
-read, but cannot write or delete, `releases/dev/active.json`. This workflow
-never promotes the active pointer or deploys an application. Published
-content-addressed versions are retained; the publisher has no release-delete
-permission.
+account/run identity. It lists only the exact `releases/dev/active.json` prefix,
+requires an exact key match before reading, and fails closed on every listing
+error, including `AccessDenied`. The publisher can read, but cannot write or
+delete, `releases/dev/active.json`. This workflow never promotes the active
+pointer or deploys an application. Published content-addressed versions are
+retained; the publisher has no release-delete permission.
+
+## Manual private Terraform planning (SPEC 11)
+
+After `.github/workflows/terraform-plan.yml` is merged, dispatch it from `main`
+with a short plan ID. The workflow stages the exact currently deployed Auth and
+Core `$LATEST` packages and verifies each against Lambda `CodeSha256`, packages
+the pinned CA layer, then plans with Terraform 1.17.1 against the canonical
+application state backend. It uses only the read-only planning role.
+
+Required repository-level GitHub variables (the planning role trusts the exact
+`main` ref, not the `dev` Environment subject):
+
+- Variables: `APP_SECRET_ARN`, `APPLICATION_RUNTIME_BOUNDARY_ARN`,
+  `AUTH_MIGRATOR_SECRET_ARN`, `AUTH_RUNTIME_SECRET_ARN`,
+  `CORE_MIGRATIONS_RUNTIME_BOUNDARY_ARN`, `CORE_MIGRATOR_SECRET_ARN`,
+  `CORE_RUNTIME_SECRET_ARN`, `DB_MASTER_SECRET_ARN`, `DB_OPERATOR_SECRET_ARN`,
+  `DB_TUNNEL_AMI_ID`, `DEPLOYMENT_APPLICATION_CLIENT_SECURITY_GROUP_ID`,
+  `DEPLOYMENT_DB_TUNNEL_AMI_ID`, and `DEPLOYMENT_DB_TUNNEL_SUBNET_ID`.
+- Variable: `ALARM_NOTIFICATION_EMAIL`.
+
+The binary plan, full Terraform JSON, and bound review record are uploaded as
+versioned objects under the private `plans/` prefix. The review record limits
+plan validity to 24 hours; automated object cleanup is step 11 and is not yet
+implemented. The public job summary contains only the plan identity/digest, aggregate action
+counts, and sensitive/destructive flags. It never prints the raw plan, state,
+resource addresses, Terraform environment, or detailed errors. The workflow
+does not apply.
+
+The reviewed workflow and these values must be present on `main` before
+dispatch. The current `dev` Environment has no variables or secrets; do not add
+`environment: dev` to this planning job because that changes the OIDC subject
+and is not trusted by the read-only planning role.
+
+Before any later apply, download the exact plan object version and verify its
+SHA-256 plus plan ID, phase, commit, account, Region, Terraform version, provider
+lock, configuration digest, expiry, and approval reference with
+`scripts/deployment_plan_review.py verify`. Sensitive or destructive plans
+also require explicit authorization tied to the exact plan SHA-256. Never
+regenerate a reviewed plan as a substitute for a mismatched or stale file.
 
 ## SPEC 08 bounded authentication traffic test
 

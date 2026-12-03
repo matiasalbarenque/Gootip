@@ -1,4 +1,16 @@
 mock_provider "aws" {
+  mock_resource "aws_lambda_alias" {
+    defaults = {
+      invoke_arn = "arn:aws:lambda:us-east-2:123456789012:function:mock:stable"
+    }
+  }
+
+  mock_resource "aws_lambda_function" {
+    defaults = {
+      version = "5"
+    }
+  }
+
   mock_data "aws_availability_zones" {
     defaults = {
       names = ["us-east-2a", "us-east-2b", "us-east-2c"]
@@ -81,7 +93,19 @@ run "auth_activation_uses_scoped_identity_and_explicit_routes" {
       length(aws_apigatewayv2_route.core) == 0 &&
       length(aws_lambda_permission.auth_root) == 1 &&
       length(aws_lambda_permission.auth_proxy) == 1 &&
-      length(aws_lambda_permission.auth_discovery) == 1
+      length(aws_lambda_permission.auth_discovery) == 1 &&
+      length(aws_lambda_permission.auth_stable_root) == 1 &&
+      length(aws_lambda_permission.auth_stable_proxy) == 1 &&
+      length(aws_lambda_permission.auth_stable_discovery) == 1 &&
+      aws_lambda_function.gootip_auth[0].publish &&
+      aws_lambda_alias.gootip_auth_stable[0].name == "stable" &&
+      aws_lambda_alias.gootip_auth_stable[0].function_name == aws_lambda_function.gootip_auth[0].function_name &&
+      aws_lambda_permission.auth_root[0].qualifier == null &&
+      aws_lambda_permission.auth_proxy[0].qualifier == null &&
+      aws_lambda_permission.auth_discovery[0].qualifier == null &&
+      aws_lambda_permission.auth_stable_root[0].qualifier == "stable" &&
+      aws_lambda_permission.auth_stable_proxy[0].qualifier == "stable" &&
+      aws_lambda_permission.auth_stable_discovery[0].qualifier == "stable"
     )
     error_message = "Auth activation must expose only explicit Auth and discovery routes with the reviewed concurrency."
   }
@@ -123,6 +147,9 @@ run "core_activation_uses_jwt_and_independent_private_runtime" {
       aws_lambda_function.gootip_core[0].handler == "dist/lambda.handler" &&
       toset(aws_lambda_function.gootip_core[0].architectures) == toset(["arm64"]) &&
       aws_lambda_function.gootip_core[0].reserved_concurrent_executions == 5 &&
+      aws_lambda_function.gootip_core[0].publish &&
+      aws_lambda_alias.gootip_core_stable[0].name == "stable" &&
+      aws_lambda_alias.gootip_core_stable[0].function_name == aws_lambda_function.gootip_core[0].function_name &&
       aws_lambda_function.gootip_core[0].environment[0].variables.CORE_RUNTIME_SECRET_ARN == var.core_runtime_secret_arn &&
       aws_lambda_function.gootip_core[0].environment[0].variables.CORE_PG_POOL_MAX == "2" &&
       !contains(keys(aws_lambda_function.gootip_core[0].environment[0].variables), "SECRET_ARN") &&
@@ -151,6 +178,9 @@ run "core_activation_uses_jwt_and_independent_private_runtime" {
       aws_apigatewayv2_route.core["GET /api/products"].authorization_type == "NONE" &&
       aws_apigatewayv2_route.core["POST /api/categories"].authorization_type == "JWT" &&
       length(aws_lambda_permission.core_route) == 11
+      && length(aws_lambda_permission.core_route_stable) == 11
+      && alltrue([for permission in aws_lambda_permission.core_route : permission.qualifier == null])
+      && alltrue([for permission in aws_lambda_permission.core_route_stable : permission.qualifier == "stable"])
     )
     error_message = "Core must expose only the enumerated routes, protect writes, and scope Lambda invocation to each route."
   }

@@ -49,8 +49,14 @@ resource "aws_apigatewayv2_integration" "auth" {
   api_id                 = aws_apigatewayv2_api.main[0].id
   integration_type       = "AWS_PROXY"
   integration_method     = "POST"
-  integration_uri        = aws_lambda_function.gootip_auth[0].invoke_arn
+  integration_uri        = aws_lambda_alias.gootip_auth_stable[0].invoke_arn
   payload_format_version = "2.0"
+
+  depends_on = [
+    aws_lambda_permission.auth_stable_root,
+    aws_lambda_permission.auth_stable_proxy,
+    aws_lambda_permission.auth_stable_discovery,
+  ]
 }
 
 resource "aws_apigatewayv2_integration" "core" {
@@ -59,8 +65,10 @@ resource "aws_apigatewayv2_integration" "core" {
   api_id                 = aws_apigatewayv2_api.main[0].id
   integration_type       = "AWS_PROXY"
   integration_method     = "POST"
-  integration_uri        = aws_lambda_function.gootip_core[0].invoke_arn
+  integration_uri        = aws_lambda_alias.gootip_core_stable[0].invoke_arn
   payload_format_version = "2.0"
+
+  depends_on = [aws_lambda_permission.core_route_stable]
 }
 
 resource "aws_apigatewayv2_authorizer" "jwt" {
@@ -186,6 +194,54 @@ resource "aws_lambda_permission" "core_route" {
   statement_id  = "AllowCoreRoute${substr(sha1(each.key), 0, 12)}"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.gootip_core[0].function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn = "${aws_apigatewayv2_api.main[0].execution_arn}/$default/${split(" ", each.key)[0]}/${trimprefix(replace(
+    replace(split(" ", each.key)[1], "{id}", "*"),
+    "{proxy+}",
+    "*",
+  ), "/")}"
+}
+
+resource "aws_lambda_permission" "auth_stable_root" {
+  count = var.application_runtime_deployment_enabled ? 1 : 0
+
+  statement_id  = "AllowHttpApiAuthRootStable"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.gootip_auth[0].function_name
+  qualifier     = aws_lambda_alias.gootip_auth_stable[0].name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main[0].execution_arn}/$default/*/api/auth"
+}
+
+resource "aws_lambda_permission" "auth_stable_proxy" {
+  count = var.application_runtime_deployment_enabled ? 1 : 0
+
+  statement_id  = "AllowHttpApiAuthProxyStable"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.gootip_auth[0].function_name
+  qualifier     = aws_lambda_alias.gootip_auth_stable[0].name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main[0].execution_arn}/$default/*/api/auth/*"
+}
+
+resource "aws_lambda_permission" "auth_stable_discovery" {
+  count = var.application_runtime_deployment_enabled ? 1 : 0
+
+  statement_id  = "AllowHttpApiAuthDiscoveryStable"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.gootip_auth[0].function_name
+  qualifier     = aws_lambda_alias.gootip_auth_stable[0].name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main[0].execution_arn}/$default/GET/.well-known/openid-configuration"
+}
+
+resource "aws_lambda_permission" "core_route_stable" {
+  for_each = local.core_api_routes
+
+  statement_id  = "AllowCoreStableRoute${substr(sha1(each.key), 0, 12)}"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.gootip_core[0].function_name
+  qualifier     = aws_lambda_alias.gootip_core_stable[0].name
   principal     = "apigateway.amazonaws.com"
   source_arn = "${aws_apigatewayv2_api.main[0].execution_arn}/$default/${split(" ", each.key)[0]}/${trimprefix(replace(
     replace(split(" ", each.key)[1], "{id}", "*"),
