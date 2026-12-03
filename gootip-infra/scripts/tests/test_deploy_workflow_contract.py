@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+WORKFLOW = Path(__file__).resolve().parents[3] / ".github/workflows/deploy-dev.yml"
+
+
+class DeploymentWorkflowContractTests(unittest.TestCase):
+    def test_two_approval_gates_are_serialized_and_promotion_is_last(self):
+        source = WORKFLOW.read_text()
+        prepare = source.index("  prepare:\n")
+        activation_plan = source.index("  activate-plan:\n")
+        activate = source.index("  activate:\n")
+        smoke = source.index("- name: Run bounded unauthenticated smoke checks")
+        promote = source.index("- name: Promote the verified active release pointer")
+
+        self.assertIn("cancel-in-progress: false", source)
+        self.assertIn("environment: dev", source[prepare:activation_plan])
+        self.assertIn("environment: dev", source[activate:])
+        self.assertIn("needs: [validate, prepare, activate-plan]", source[activate:])
+        self.assertLess(prepare, activation_plan)
+        self.assertLess(activation_plan, activate)
+        self.assertLess(smoke, promote)
+        self.assertIn("Revalidate release state and migration evidence", source[activate:])
+
+    def test_workflow_has_no_unapproved_trigger_or_unconditional_active_write(self):
+        source = WORKFLOW.read_text()
+        self.assertIn("workflow_dispatch:", source)
+        self.assertNotIn("push:", source)
+        self.assertNotIn("workflow_run:", source)
+        self.assertIn("PromoteVerifiedActiveReleasePointer", (WORKFLOW.parents[2] / "gootip-infra/bootstrap/cicd.tf").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

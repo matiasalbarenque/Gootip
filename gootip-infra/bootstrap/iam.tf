@@ -1815,12 +1815,8 @@ resource "aws_iam_role_policy_attachment" "deployment_permissions" {
 }
 
 # SPEC 03 and SPEC 04 expand the SPEC 02.1 PassRole allowlist by exact execution
-# roles only. It stays limited to the
-# Lambda service and grants no Lambda CRUD, which SPEC 07 owns. It is a separate
-# attached policy because GootipTerraformDeployPermissions is already close to the
-# 6144-character managed-policy limit and must not absorb new grants, and an
-# inline policy is not an accepted overflow mechanism.
-# SPEC 02.1 approves this exact-role, Lambda-only PassRole grant.
+# roles only. This human-only managed policy also hosts SPEC 11 alias adoption
+# permissions because the deployment role is at its ten-policy attachment limit.
 #trivy:ignore:AVD-AWS-0342
 data "aws_iam_policy_document" "deployment_administrative_pass_role" {
   statement {
@@ -1839,6 +1835,58 @@ data "aws_iam_policy_document" "deployment_administrative_pass_role" {
       test     = "StringEquals"
       variable = "iam:PassedToService"
       values   = ["lambda.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "PublishAuthAndCoreVersions"
+    effect    = "Allow"
+    actions   = ["lambda:PublishVersion"]
+    resources = [local.auth_api_function_arn, local.core_api_function_arn]
+  }
+
+  statement {
+    sid       = "CreateStableAliases"
+    effect    = "Allow"
+    actions   = ["lambda:CreateAlias"]
+    resources = [local.auth_api_function_arn, local.core_api_function_arn]
+  }
+
+  # GetAlias and UpdateAlias authorize against the parent function ARN, so this
+  # grants access to every alias on only these two functions.
+  statement {
+    sid       = "ReadAndUpdateAliasesOnExactFunctions"
+    effect    = "Allow"
+    actions   = ["lambda:GetAlias", "lambda:UpdateAlias"]
+    resources = [local.auth_api_function_arn, local.core_api_function_arn]
+  }
+
+  # Published version IDs are not known in advance. This read-only qualifier
+  # wildcard covers versions and aliases on only these two exact functions.
+  statement {
+    sid       = "ReadPublishedApiVersionConfiguration"
+    effect    = "Allow"
+    actions   = ["lambda:GetFunctionConfiguration"]
+    resources = ["${local.auth_api_function_arn}:*", "${local.core_api_function_arn}:*"]
+  }
+
+  statement {
+    sid       = "ReadStableAliasPolicies"
+    effect    = "Allow"
+    actions   = ["lambda:GetPolicy"]
+    resources = ["${local.auth_api_function_arn}:stable", "${local.core_api_function_arn}:stable"]
+  }
+
+  statement {
+    sid       = "AddStableAliasPermissions"
+    effect    = "Allow"
+    actions   = ["lambda:AddPermission"]
+    resources = ["${local.auth_api_function_arn}:stable", "${local.core_api_function_arn}:stable"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "lambda:Principal"
+      values   = ["apigateway.amazonaws.com"]
     }
   }
 }

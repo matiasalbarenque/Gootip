@@ -46,7 +46,7 @@ class FakeS3:
         if version is None:
             return None
         path.write_bytes(version[1])
-        return {"VersionId": version[0]}
+        return {"VersionId": version[0], "ETag": '"fake-etag"'}
 
     def put_object(self, bucket, key, path, content_type):
         self.puts += 1
@@ -100,6 +100,7 @@ def make_candidate(root: Path, commit: str, run_id: str) -> dict:
         "environment": "dev",
         "aws_account_id": None,
         "region": "us-east-2",
+        "api_origin": "https://example.execute-api.us-east-2.amazonaws.com",
         "toolchain": {"provider_lock_sha256": "a" * 64},
         "terraform_configuration_sha256": "b" * 64,
         "changed_services": ["auth", "core"],

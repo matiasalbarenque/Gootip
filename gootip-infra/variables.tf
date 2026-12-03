@@ -80,6 +80,30 @@ variable "lambda_timeout" {
   default     = 30
 }
 
+variable "auth_stable_version" {
+  description = "Optional Auth stable-alias version pin for release preparation or activation."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition     = var.auth_stable_version == null || can(regex("^[0-9]+$", var.auth_stable_version))
+    error_message = "auth_stable_version must be null or a numeric published Lambda version."
+  }
+}
+
+variable "core_stable_version" {
+  description = "Optional Core stable-alias version pin for release preparation or activation."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition     = var.core_stable_version == null || can(regex("^[0-9]+$", var.core_stable_version))
+    error_message = "core_stable_version must be null or a numeric published Lambda version."
+  }
+}
+
 variable "lambda_reserved_concurrent_executions" {
   description = "Maximum concurrent executions for the authentication Lambda; must fit the verified account quota."
   type        = number

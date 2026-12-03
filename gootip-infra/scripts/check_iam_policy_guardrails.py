@@ -222,6 +222,8 @@ REVIEWED_WILDCARDS: dict[tuple[str, str, str], str] = {
         "CloudWatch Logs requires Resource * for CreateLogGroup; exact Region, Core log-group name, required Gootip tags, and TagKeys bound creation.",
     ("GootipTerraformDeployApplicationPermissions", "ManageApiFunctions", "Resource"):
         "Only the exact Core function and shared RDS CA layer are named; the layer ARN requires a version wildcard.",
+    ("GootipTerraformDeployAdministrativePassRole", "ReadPublishedApiVersionConfiguration", "Resource"):
+        "Version numbers are assigned at publication time; read-only configuration access is limited to qualifiers of the two exact API functions.",
     ("GootipTerraformDeployObservabilityPermissions", "ManageObsEmail", "Resource"):
         "SNS assigns the subscription ID at Subscribe time; this ARN pattern is confined to subscriptions of the exact Gootip alarm topic.",
     ("GootipTerraformDeployObservabilityPermissions", "ReadBillingPrefs", "Resource"):

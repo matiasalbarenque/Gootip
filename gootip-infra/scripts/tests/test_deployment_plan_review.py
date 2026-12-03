@@ -180,6 +180,87 @@ class DeploymentPlanReviewTests(unittest.TestCase):
                 )
             )
 
+    def test_release_plan_requires_candidate_version_and_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            plan_file = root / "plan.tfplan"
+            plan_file.write_bytes(b"opaque plan")
+            plan_json = root / "plan.json"
+            plan_json.write_text('{"resource_changes":[]}')
+            args = Namespace(
+                plan_id="run-123",
+                phase="prepare",
+                commit_sha="a" * 40,
+                account_id="254234664925",
+                region="us-east-2",
+                terraform_version="1.17.1",
+                provider_lock_sha256="b" * 64,
+                configuration_sha256="c" * 64,
+                plan_object_key="plans/run-123/terraform.tfplan",
+                plan_object_version="plan-v1",
+                plan_json_object_key="plans/run-123/terraform-plan.json",
+                plan_json_object_version="json-v1",
+                created_at="2026-12-03T12:00:00Z",
+                expires_at="2026-12-04T00:00:00Z",
+                plan_file=plan_file,
+                plan_json=plan_json,
+                record_output=root / "record.json",
+                summary_output=root / "summary.md",
+                release_manifest_sha256="d" * 64,
+                artifact_sha256="e" * 64,
+                candidate_record_key="releases/dev/candidates/" + "a" * 40 + "/123/" + "f" * 64 + ".json",
+                candidate_record_version="candidate-v1",
+                candidate_record_sha256="f" * 64,
+            )
+            record, _ = review.create_review_record(args)
+            self.assertEqual(record["candidate_record_version"], "candidate-v1")
+
+            args.candidate_record_version = "null"
+            with self.assertRaisesRegex(review.PlanReviewError, "candidate key"):
+                review.create_review_record(args)
+
+    def test_expired_saved_plan_is_rejected_before_apply(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            plan_file = root / "plan.tfplan"
+            plan_file.write_bytes(b"expired plan")
+            record = {
+                "plan_id": "run-123",
+                "phase": "adoption",
+                "commit_sha": "a" * 40,
+                "aws_account_id": "254234664925",
+                "region": "us-east-2",
+                "terraform_version": "1.17.1",
+                "provider_lock_sha256": "b" * 64,
+                "configuration_sha256": "c" * 64,
+                "plan_sha256": review.sha256_file(plan_file),
+                "created_at": "2026-12-01T12:00:00Z",
+                "expires_at": "2026-12-02T12:00:00Z",
+                "sensitive_changes": False,
+                "destructive_changes": False,
+            }
+            record_file = root / "record.json"
+            record_file.write_text(json.dumps(record))
+            args = Namespace(
+                plan_file=plan_file,
+                record=record_file,
+                expected_plan_id="run-123",
+                expected_phase="adoption",
+                expected_commit_sha="a" * 40,
+                expected_account_id="254234664925",
+                expected_region="us-east-2",
+                expected_terraform_version="1.17.1",
+                expected_provider_lock_sha256="b" * 64,
+                expected_configuration_sha256="c" * 64,
+                expected_plan_sha256=review.sha256_file(plan_file),
+                now="2026-12-03T12:00:00Z",
+                for_apply=True,
+                approval_reference="environment:dev/run/123",
+                risk_approved_plan_sha256=None,
+            )
+            with self.assertRaisesRegex(review.PlanReviewError, "expired"):
+                review.verify_plan(args)
+
 
 if __name__ == "__main__":
     unittest.main()

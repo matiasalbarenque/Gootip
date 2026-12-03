@@ -186,6 +186,25 @@ def create_review_record(args: argparse.Namespace) -> tuple[dict, str]:
         raise PlanReviewError("invalid private plan object key")
     if not args.plan_object_version or args.plan_object_version == "None":
         raise PlanReviewError("missing private plan object version")
+    phase = args.phase
+    if phase not in {"adoption", "prepare", "activate"}:
+        raise PlanReviewError("unsupported plan phase")
+    candidate_key = getattr(args, "candidate_record_key", None)
+    candidate_version = getattr(args, "candidate_record_version", None)
+    candidate_sha = getattr(args, "candidate_record_sha256", None)
+    candidate_values = (candidate_key, candidate_version, candidate_sha)
+    if phase == "adoption":
+        if any(candidate_values):
+            raise PlanReviewError("adoption plans cannot bind a release candidate")
+    elif (
+        not all(candidate_values)
+        or not candidate_key.startswith("releases/dev/candidates/")
+        or not candidate_version
+        or candidate_version == "null"
+        or not SHA256_RE.fullmatch(str(candidate_sha))
+        or not candidate_key.endswith(f"/{candidate_sha}.json")
+    ):
+        raise PlanReviewError("release plans require the exact candidate key, VersionId, and SHA-256")
 
     created = parse_time(args.created_at)
     expires = parse_time(args.expires_at)
@@ -218,6 +237,9 @@ def create_review_record(args: argparse.Namespace) -> tuple[dict, str]:
         "destructive_changes": summary["destructive_changes"],
         "release_manifest_sha256": args.release_manifest_sha256,
         "artifact_sha256": args.artifact_sha256,
+        "candidate_record_key": candidate_key,
+        "candidate_record_version": candidate_version,
+        "candidate_record_sha256": candidate_sha,
         "approval_reference": None,
     }
     summary_payload = json.dumps(
@@ -231,16 +253,19 @@ def create_review_record(args: argparse.Namespace) -> tuple[dict, str]:
         f"- Commit: `{args.commit_sha}`\n"
         f"- Plan SHA-256: `{plan_sha}`\n"
         f"- Expires: `{private_summary['expires_at']}` (maximum 24 hours)\n"
-        f"- Actions: {summary['counts']['create']} create, "
-        f"{summary['counts']['update']} update, "
-        f"{summary['counts']['delete']} delete, "
-        f"{summary['counts']['replace']} replace\n"
-        f"- Sensitive changes: `{'yes' if summary['sensitive_changes'] else 'no'}`\n"
-        f"- Destructive changes: `{'yes' if summary['destructive_changes'] else 'no'}`\n\n"
-        "The full binary plan and machine-readable review data are stored in the "
-        "private plan bucket. This workflow does not apply the plan. Approval must "
-        "identify this exact plan digest; sensitive or destructive changes also "
-        "require explicit authorization tied to the digest.\n"
+        + (f"- Candidate SHA-256: `{candidate_sha}`\n" if candidate_sha else "")
+        + (
+            f"- Actions: {summary['counts']['create']} create, "
+            f"{summary['counts']['update']} update, "
+            f"{summary['counts']['delete']} delete, "
+            f"{summary['counts']['replace']} replace\n"
+            f"- Sensitive changes: `{'yes' if summary['sensitive_changes'] else 'no'}`\n"
+            f"- Destructive changes: `{'yes' if summary['destructive_changes'] else 'no'}`\n\n"
+            "The full binary plan and machine-readable review data are stored in the "
+            "private plan bucket. This workflow does not apply the plan. Approval must "
+            "identify this exact plan digest; sensitive or destructive changes also "
+            "require explicit authorization tied to the digest.\n"
+        )
     )
     return private_summary, public
 
@@ -261,6 +286,16 @@ def verify_plan(args: argparse.Namespace) -> None:
         "configuration_sha256": args.expected_configuration_sha256,
         "plan_sha256": args.expected_plan_sha256,
     }
+    for field in (
+        "candidate_record_key",
+        "candidate_record_version",
+        "candidate_record_sha256",
+        "plan_object_key",
+        "plan_object_version",
+    ):
+        expected = getattr(args, f"expected_{field}", None)
+        if expected is not None:
+            required[field] = expected
     if any(record.get(key) != value for key, value in required.items()):
         raise PlanReviewError("plan review identity does not match apply context")
     if not SHA256_RE.fullmatch(str(record.get("plan_sha256", ""))):
@@ -310,6 +345,9 @@ def parser() -> argparse.ArgumentParser:
     summarize.add_argument("--summary-output", type=Path, required=True)
     summarize.add_argument("--release-manifest-sha256")
     summarize.add_argument("--artifact-sha256")
+    summarize.add_argument("--candidate-record-key")
+    summarize.add_argument("--candidate-record-version")
+    summarize.add_argument("--candidate-record-sha256")
 
     verify = commands.add_parser("verify")
     verify.add_argument("--plan-file", type=Path, required=True)
@@ -323,6 +361,11 @@ def parser() -> argparse.ArgumentParser:
     verify.add_argument("--expected-provider-lock-sha256", required=True)
     verify.add_argument("--expected-configuration-sha256", required=True)
     verify.add_argument("--expected-plan-sha256", required=True)
+    verify.add_argument("--expected-candidate-record-key")
+    verify.add_argument("--expected-candidate-record-version")
+    verify.add_argument("--expected-candidate-record-sha256")
+    verify.add_argument("--expected-plan-object-key")
+    verify.add_argument("--expected-plan-object-version")
     verify.add_argument("--now", default=datetime.now(timezone.utc).isoformat())
     verify.add_argument("--for-apply", action="store_true")
     verify.add_argument("--approval-reference")

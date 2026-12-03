@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -17,6 +18,9 @@ import verify_release_artifacts as verifier
 
 ACTIVE_RELEASE_KEY = "releases/dev/active.json"
 REGION = "us-east-2"
+ADOPTED_BASELINE_PATH = (
+    Path(__file__).resolve().parents[1] / "releases/dev/adopted-baseline.json"
+)
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}")
 RUN_ID_PATTERN = re.compile(r"[0-9]+")
@@ -233,18 +237,69 @@ def verify_reused_version(
 def read_active_release(
     s3: S3Client, bucket: str, account_id: str
 ) -> tuple[dict | None, str | None, str | None]:
+    active, digest, version_id, _ = read_active_release_record(s3, bucket, account_id)
+    return active, digest, version_id
+
+
+def read_active_release_record(
+    s3: S3Client, bucket: str, account_id: str
+) -> tuple[dict | None, str | None, str | None, str | None]:
     with tempfile.TemporaryDirectory(prefix="gootip-active-release-") as directory:
         path = Path(directory) / "active.json"
         if ACTIVE_RELEASE_KEY not in s3.list_keys(bucket, ACTIVE_RELEASE_KEY):
-            return None, None, None
+            return None, None, None, None
         response = s3.get_object(bucket, ACTIVE_RELEASE_KEY, path)
         if response is None:
             raise RuntimeError("active release disappeared after it was listed")
         version_id = require_version_id(response, ACTIVE_RELEASE_KEY)
+        etag = response.get("ETag")
+        if not isinstance(etag, str) or not etag:
+            raise RuntimeError("active release response did not include its ETag")
         active = verifier.load_active_release(path)
         if active["aws_account_id"] != account_id:
             raise RuntimeError("active release belongs to a different AWS account")
-        return active, sha256_file(path), version_id
+        return active, sha256_file(path), version_id, etag
+
+
+def read_adopted_baseline(path: Path = ADOPTED_BASELINE_PATH) -> tuple[dict, str]:
+    try:
+        raw = path.read_bytes()
+        baseline = json.loads(raw)
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError("cannot read the committed adopted-release baseline") from error
+    services = baseline.get("services") if isinstance(baseline, dict) else None
+    if (
+        not isinstance(baseline, dict)
+        or baseline.get("schema_version") != 1
+        or baseline.get("record_type") != "adopted_baseline"
+        or baseline.get("environment") != "dev"
+        or baseline.get("aws_account_id") != "254234664925"
+        or baseline.get("region") != REGION
+        or not re.fullmatch(
+            r"https://[A-Za-z0-9.-]+", str(baseline.get("api_origin", ""))
+        )
+        or not isinstance(services, dict)
+        or set(services) != set(verifier.SERVICES)
+    ):
+        raise ValueError("adopted baseline identity or schema is invalid")
+    for service, details in services.items():
+        if (
+            not isinstance(details, dict)
+            or details.get("function_name") != f"gootip-{service}-dev"
+            or not re.fullmatch(r"[1-9][0-9]*", str(details.get("stable_version", "")))
+            or not SHA256_PATTERN.fullmatch(str(details.get("api_artifact_sha256", "")))
+            or not isinstance(details.get("code_sha256_base64"), str)
+        ):
+            raise ValueError(f"adopted baseline service identity is invalid: {service}")
+        try:
+            code_digest = base64.b64decode(
+                details["code_sha256_base64"], validate=True
+            ).hex()
+        except (ValueError, TypeError) as error:
+            raise ValueError(f"adopted baseline code digest is invalid: {service}") from error
+        if code_digest != details["api_artifact_sha256"]:
+            raise ValueError(f"adopted baseline API hash mismatch: {service}")
+    return baseline, hashlib.sha256(raw).hexdigest()
 
 
 def caller_account_and_role(expected_account: str) -> None:
@@ -269,9 +324,15 @@ def publish_candidate(
     account_id: str,
     repository: str,
 ) -> tuple[dict, str, str, str]:
-    active, active_sha256, active_version_id = read_active_release(
+    (
+        active,
+        active_sha256,
+        active_version_id,
+        active_etag,
+    ) = read_active_release_record(
         s3, bucket, account_id
     )
+    adopted_baseline, adopted_baseline_sha256 = read_adopted_baseline()
     layer_changed = active is None or active["layer"]["sha256"] != candidate["layer"]["sha256"]
     changed_services = (
         sorted(candidate["services"])
@@ -279,10 +340,13 @@ def publish_candidate(
         else verifier.compare_services(candidate["services"], active, layer_changed)
     )
     candidate["aws_account_id"] = account_id
+    candidate["api_origin"] = adopted_baseline["api_origin"]
     candidate["changed_services"] = changed_services
     candidate["previous_active_commit_sha"] = active["commit_sha"] if active else None
     candidate["previous_active_record_sha256"] = active_sha256
     candidate["previous_active_record_version_id"] = active_version_id
+    candidate["previous_active_record_etag"] = active_etag
+    candidate["adopted_baseline_sha256"] = adopted_baseline_sha256
     candidate["candidate_identity"] = {
         "repository": repository,
         "commit_sha": candidate["commit_sha"],
@@ -295,8 +359,15 @@ def publish_candidate(
     for service, service_record in candidate["services"].items():
         previous = active["services"][service] if active else None
         unchanged = previous is not None and service not in changed_services
+        baseline_api_unchanged = False
         if unchanged:
             service_record["function_version"] = previous["function_version"]
+        elif previous is None:
+            baseline_service = adopted_baseline["services"][service]
+            api_sha256 = service_record["artifacts"]["api"]["sha256"]
+            if api_sha256 == baseline_service["api_artifact_sha256"]:
+                baseline_api_unchanged = True
+                service_record["function_version"] = baseline_service["stable_version"]
         for artifact_name, artifact in service_record["artifacts"].items():
             if unchanged:
                 old_artifact = previous["artifacts"][artifact_name]
@@ -326,7 +397,7 @@ def publish_candidate(
                     artifact["sha256"],
                     "application/zip",
                 )
-        if not unchanged:
+        if not unchanged and not baseline_api_unchanged:
             service_record["function_version"] = None
 
     if active and not layer_changed:

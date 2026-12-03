@@ -7,6 +7,72 @@ on:
         description: Short operator reference (letters, numbers, dot, underscore, hyphen)
         required: true
         type: string
+      phase:
+        description: Keep adoption separate from candidate release phases
+        required: true
+        default: adoption
+        type: choice
+        options: [adoption, prepare, activate]
+      candidate_key:
+        description: Exact published candidate record key (prepare/activate only)
+        required: false
+        type: string
+      candidate_version_id:
+        description: Exact S3 VersionId of the candidate record
+        required: false
+        type: string
+      candidate_sha256:
+        description: SHA-256 of the exact candidate record bytes
+        required: false
+        type: string
+      auth_stable_version:
+        description: Stable Auth version for activate phase
+        required: false
+        type: string
+      core_stable_version:
+        description: Stable Core version for activate phase
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      plan_id:
+        required: true
+        type: string
+      phase:
+        required: true
+        type: string
+      candidate_key:
+        required: false
+        type: string
+      candidate_version_id:
+        required: false
+        type: string
+      candidate_sha256:
+        required: false
+        type: string
+      auth_stable_version:
+        required: false
+        type: string
+      core_stable_version:
+        required: false
+        type: string
+    outputs:
+      plan_key:
+        value: ${{ jobs.plan.outputs.plan_key }}
+      plan_version_id:
+        value: ${{ jobs.plan.outputs.plan_version_id }}
+      plan_sha256:
+        value: ${{ jobs.plan.outputs.plan_sha256 }}
+      record_key:
+        value: ${{ jobs.plan.outputs.record_key }}
+      record_version_id:
+        value: ${{ jobs.plan.outputs.record_version_id }}
+      candidate_sha256:
+        value: ${{ jobs.plan.outputs.candidate_sha256 }}
+      auth_stable_version:
+        value: ${{ jobs.plan.outputs.auth_stable_version }}
+      core_stable_version:
+        value: ${{ jobs.plan.outputs.core_stable_version }}
 
 permissions:
   contents: read
@@ -22,6 +88,15 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      plan_key: ${{ steps.create-plan.outputs.plan_key }}
+      plan_version_id: ${{ steps.create-plan.outputs.plan_version_id }}
+      plan_sha256: ${{ steps.create-plan.outputs.plan_sha256 }}
+      record_key: ${{ steps.create-plan.outputs.record_key }}
+      record_version_id: ${{ steps.create-plan.outputs.record_version_id }}
+      candidate_sha256: ${{ steps.create-plan.outputs.candidate_sha256 }}
+      auth_stable_version: ${{ steps.phase-targets.outputs.auth_stable_version }}
+      core_stable_version: ${{ steps.phase-targets.outputs.core_stable_version }}
     env:
       AWS_REGION: us-east-2
       TF_IN_AUTOMATION: "true"
@@ -41,7 +116,12 @@ jobs:
       TF_VAR_deployment_db_tunnel_ami_id: ${{ vars.DEPLOYMENT_DB_TUNNEL_AMI_ID }}
       TF_VAR_deployment_db_tunnel_subnet_id: ${{ vars.DEPLOYMENT_DB_TUNNEL_SUBNET_ID }}
       PLAN_ID: ${{ inputs.plan_id }}
-      PLAN_PHASE: adoption
+      PLAN_PHASE: ${{ inputs.phase }}
+      CANDIDATE_KEY: ${{ inputs.candidate_key }}
+      CANDIDATE_VERSION_ID: ${{ inputs.candidate_version_id }}
+      CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+      INPUT_AUTH_STABLE_VERSION: ${{ inputs.auth_stable_version }}
+      INPUT_CORE_STABLE_VERSION: ${{ inputs.core_stable_version }}
       PLAN_BUCKET: gootip-deployment-artifacts-254234664925
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,6 +140,19 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF" == "refs/heads/main" ]]
           [[ "$PLAN_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
+          [[ "$PLAN_PHASE" == adoption || "$PLAN_PHASE" == prepare || "$PLAN_PHASE" == activate ]]
+          if [[ "$PLAN_PHASE" == adoption ]]; then
+            [[ -z "$CANDIDATE_KEY$CANDIDATE_VERSION_ID$CANDIDATE_SHA256" ]]
+          else
+            [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$GITHUB_SHA"/* ]]
+            [[ "$CANDIDATE_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
+            [[ "$CANDIDATE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+            [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
+          fi
+          if [[ "$PLAN_PHASE" == activate ]]; then
+            [[ "$INPUT_AUTH_STABLE_VERSION" =~ ^[1-9][0-9]*$ ]]
+            [[ "$INPUT_CORE_STABLE_VERSION" =~ ^[1-9][0-9]*$ ]]
+          fi
           python3 - <<'PY'
           import os
           required = (
@@ -82,6 +175,36 @@ jobs:
           if missing:
               raise SystemExit("Required repository plan variables are not configured: " + ", ".join(missing))
           PY
+      - name: Assume publisher role to fetch immutable candidate objects
+        if: env.PLAN_PHASE != 'adoption'
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/publishing/gootip-ci-publishing
+          role-session-name: fetch-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: "254234664925"
+      - name: Fetch and verify the exact candidate and artifact versions
+        if: env.PLAN_PHASE != 'adoption'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/release-inputs"
+          python3 gootip-infra/scripts/release_candidate.py \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version-id "$CANDIDATE_VERSION_ID" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
+            --commit "$GITHUB_SHA" \
+            --artifact-root "$GITHUB_WORKSPACE"
+      - name: Verify publisher identity used for candidate fetch
+        if: env.PLAN_PHASE != 'adoption'
+        shell: bash
+        run: |
+          set -euo pipefail
+          identity="$(aws sts get-caller-identity --output json)"
+          [[ "$(jq -r .Account <<<"$identity")" == "254234664925" ]]
+          [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-publishing/* ]]
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           aws-region: us-east-2
@@ -97,7 +220,8 @@ jobs:
           [[ "$(jq -r .Account <<<"$identity")" == "254234664925" ]]
           [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-planning/* ]]
           jq '{Account, Arn}' <<<"$identity"
-      - name: Stage the deployed Auth and Core packages
+      - name: Stage the adopted live Auth and Core packages
+        if: env.PLAN_PHASE == 'adoption'
         shell: bash
         run: |
           set -euo pipefail
@@ -110,6 +234,29 @@ jobs:
             echo "Pinned RDS CA layer packaging failed; private details were withheld." >&2
             exit 1
           }
+      - name: Pin stable aliases for preparation or activation
+        id: phase-targets
+        if: env.PLAN_PHASE != 'adoption'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$PLAN_PHASE" == prepare ]]; then
+            auth="$(aws lambda get-alias --function-name gootip-auth-dev --name stable --output json)"
+            core="$(aws lambda get-alias --function-name gootip-core-dev --name stable --output json)"
+            [[ "$(jq -r '.FunctionVersion' <<<"$auth")" =~ ^[1-9][0-9]*$ ]]
+            [[ "$(jq -r '.FunctionVersion' <<<"$core")" =~ ^[1-9][0-9]*$ ]]
+            [[ "$(jq -c '.RoutingConfig.AdditionalVersionWeights // {}' <<<"$auth")" == "{}" ]]
+            [[ "$(jq -c '.RoutingConfig.AdditionalVersionWeights // {}' <<<"$core")" == "{}" ]]
+            auth_version="$(jq -r '.FunctionVersion' <<<"$auth")"
+            core_version="$(jq -r '.FunctionVersion' <<<"$core")"
+          else
+            auth_version="$INPUT_AUTH_STABLE_VERSION"
+            core_version="$INPUT_CORE_STABLE_VERSION"
+          fi
+          echo "TF_VAR_auth_stable_version=$auth_version" >>"$GITHUB_ENV"
+          echo "TF_VAR_core_stable_version=$core_version" >>"$GITHUB_ENV"
+          echo "auth_stable_version=$auth_version" >>"$GITHUB_OUTPUT"
+          echo "core_stable_version=$core_version" >>"$GITHUB_OUTPUT"
       - name: Initialize canonical application backend
         shell: bash
         run: |
@@ -143,7 +290,7 @@ jobs:
           readonly plan_json="$private_dir/terraform-plan.json"
           readonly now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           readonly expires="$(python3 -c 'import sys; from datetime import datetime,timedelta,timezone; now=datetime.strptime(sys.argv[1], \"%Y-%m-%dT%H:%M:%SZ\").replace(tzinfo=timezone.utc); print((now+timedelta(hours=24)).isoformat().replace(\"+00:00\",\"Z\"))' "$now")"
-          readonly key_prefix="plans/$PLAN_ID/$GITHUB_RUN_ID"
+          readonly key_prefix="plans/$PLAN_ID/$GITHUB_RUN_ID/$PLAN_PHASE"
           set +e
           terraform -chdir=gootip-infra plan \
             -input=false -no-color -detailed-exitcode \
@@ -161,6 +308,10 @@ jobs:
               echo "Private plan serialization failed; details were withheld." >&2
               exit 1
             }
+          if [[ "$PLAN_PHASE" != adoption ]]; then
+            python3 gootip-infra/scripts/check_release_plan_scope.py \
+              --plan-json "$plan_json" --phase "$PLAN_PHASE"
+          fi
           plan_key="$key_prefix/terraform.tfplan"
           json_key="$key_prefix/terraform-plan.json"
           aws s3api put-object \
@@ -182,6 +333,16 @@ jobs:
           terraform_version="$(terraform version -json | jq -er .terraform_version)"
           lock_sha="$(sha256sum gootip-infra/.terraform.lock.hcl | cut -d' ' -f1)"
           plan_sha="$(sha256sum "$plan_file" | cut -d' ' -f1)"
+          candidate_review_args=()
+          if [[ "$PLAN_PHASE" != adoption ]]; then
+            candidate_review_args+=(
+              --candidate-record-key "$CANDIDATE_KEY"
+              --candidate-record-version "$CANDIDATE_VERSION_ID"
+              --candidate-record-sha256 "$CANDIDATE_SHA256"
+              --release-manifest-sha256 "$CANDIDATE_SHA256"
+              --artifact-sha256 "$CANDIDATE_SHA256"
+            )
+          fi
           config_sha="$(python3 gootip-infra/scripts/deployment_plan_review.py \
             configuration-hash --repo-root "$GITHUB_WORKSPACE")"
           python3 gootip-infra/scripts/deployment_plan_review.py summarize \
@@ -200,7 +361,16 @@ jobs:
             --created-at "$now" --expires-at "$expires" \
             --plan-file "$plan_file" --plan-json "$plan_json" \
             --record-output "$private_dir/plan-record.json" \
-            --summary-output "$private_dir/public-summary.md"
+            --summary-output "$private_dir/public-summary.md" \
+            "${candidate_review_args[@]}"
+          candidate_verify_args=()
+          if [[ "$PLAN_PHASE" != adoption ]]; then
+            candidate_verify_args+=(
+              --expected-candidate-record-key "$CANDIDATE_KEY"
+              --expected-candidate-record-version "$CANDIDATE_VERSION_ID"
+              --expected-candidate-record-sha256 "$CANDIDATE_SHA256"
+            )
+          fi
           python3 gootip-infra/scripts/deployment_plan_review.py verify \
             --plan-file "$plan_file" --record "$private_dir/plan-record.json" \
             --expected-plan-id "$PLAN_ID-$GITHUB_RUN_ID" \
@@ -211,14 +381,23 @@ jobs:
             --expected-provider-lock-sha256 "$lock_sha" \
             --expected-configuration-sha256 "$config_sha" \
             --expected-plan-sha256 "$plan_sha" \
-            --now "$now"
+            --now "$now" \
+            "${candidate_verify_args[@]}"
+          record_upload="$private_dir/record-upload.json"
           aws s3api put-object \
             --bucket "$PLAN_BUCKET" --key "$key_prefix/plan-record.json" \
             --body "$private_dir/plan-record.json" \
             --expected-bucket-owner 254234664925 --server-side-encryption AES256 \
-            >"$private_dir/record-upload.json" 2>"$private_dir/record-upload.log" || {
+            >"$record_upload" 2>"$private_dir/record-upload.log" || {
               echo "Private plan record upload failed; details were withheld." >&2
               exit 1
             }
           cat "$private_dir/public-summary.md" >>"$GITHUB_STEP_SUMMARY"
-          echo "plan_sha256=$(jq -r .plan_sha256 "$private_dir/plan-record.json")" >>"$GITHUB_OUTPUT"
+          {
+            echo "plan_sha256=$plan_sha"
+            echo "plan_key=$plan_key"
+            echo "plan_version_id=$plan_version"
+            echo "record_key=$key_prefix/plan-record.json"
+            echo "record_version_id=$(jq -er .VersionId "$record_upload")"
+            echo "candidate_sha256=${CANDIDATE_SHA256:-}"
+          } >>"$GITHUB_OUTPUT"

@@ -80,6 +80,7 @@ run "auth_activation_uses_scoped_identity_and_explicit_routes" {
     app_secret_arn                               = "arn:aws:secretsmanager:us-east-2:123456789012:secret:gootip-auth-dev-AbCd12"
     auth_runtime_secret_arn                      = "arn:aws:secretsmanager:us-east-2:123456789012:secret:gootip-dev-auth-runtime-AbCd12"
     application_runtime_boundary_arn             = "arn:aws:iam::123456789012:policy/gootip/bootstrap/GootipApplicationRuntimeBoundary"
+    auth_stable_version                          = "1"
     better_auth_url                              = "https://auth.example.test"
   }
 
@@ -100,6 +101,7 @@ run "auth_activation_uses_scoped_identity_and_explicit_routes" {
       aws_lambda_function.gootip_auth[0].publish &&
       aws_lambda_alias.gootip_auth_stable[0].name == "stable" &&
       aws_lambda_alias.gootip_auth_stable[0].function_name == aws_lambda_function.gootip_auth[0].function_name &&
+      aws_lambda_alias.gootip_auth_stable[0].function_version == "1" &&
       aws_lambda_permission.auth_root[0].qualifier == null &&
       aws_lambda_permission.auth_proxy[0].qualifier == null &&
       aws_lambda_permission.auth_discovery[0].qualifier == null &&
@@ -137,6 +139,7 @@ run "core_activation_uses_jwt_and_independent_private_runtime" {
     auth_runtime_secret_arn                      = "arn:aws:secretsmanager:us-east-2:123456789012:secret:gootip-dev-auth-runtime-AbCd12"
     core_runtime_secret_arn                      = "arn:aws:secretsmanager:us-east-2:123456789012:secret:gootip-dev-core-runtime-AbCd12"
     application_runtime_boundary_arn             = "arn:aws:iam::123456789012:policy/gootip/bootstrap/GootipApplicationRuntimeBoundary"
+    core_stable_version                          = "1"
     better_auth_url                              = "https://auth.example.test"
   }
 
@@ -150,6 +153,7 @@ run "core_activation_uses_jwt_and_independent_private_runtime" {
       aws_lambda_function.gootip_core[0].publish &&
       aws_lambda_alias.gootip_core_stable[0].name == "stable" &&
       aws_lambda_alias.gootip_core_stable[0].function_name == aws_lambda_function.gootip_core[0].function_name &&
+      aws_lambda_alias.gootip_core_stable[0].function_version == "1" &&
       aws_lambda_function.gootip_core[0].environment[0].variables.CORE_RUNTIME_SECRET_ARN == var.core_runtime_secret_arn &&
       aws_lambda_function.gootip_core[0].environment[0].variables.CORE_PG_POOL_MAX == "2" &&
       !contains(keys(aws_lambda_function.gootip_core[0].environment[0].variables), "SECRET_ARN") &&
