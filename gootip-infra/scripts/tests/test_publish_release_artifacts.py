@@ -259,17 +259,33 @@ class PublishReleaseArtifactTests(unittest.TestCase):
                 )
 
     @patch("publish_release_artifacts.subprocess.run")
-    def test_only_nosuchkey_is_treated_as_missing(self, run):
+    def test_missing_active_without_list_permission_is_treated_as_missing(self, run):
         client = publisher.AwsCliS3()
         run.return_value = subprocess.CompletedProcess(
             [], 1, "", "An error occurred (NoSuchKey) when calling GetObject"
         )
         self.assertIsNone(client.get_object("bucket", "key", Path("unused")))
         run.return_value = subprocess.CompletedProcess(
+            [],
+            1,
+            "",
+            "An error occurred (AccessDenied) when calling GetObject: "
+            "User is not authorized to perform: s3:ListBucket",
+        )
+        self.assertIsNone(
+            client.get_object(
+                "bucket", publisher.ACTIVE_RELEASE_KEY, Path("unused")
+            )
+        )
+        with self.assertRaisesRegex(RuntimeError, "GetObject failed"):
+            client.get_object("bucket", "other-key", Path("unused"))
+        run.return_value = subprocess.CompletedProcess(
             [], 1, "", "An error occurred (AccessDenied) when calling GetObject"
         )
         with self.assertRaisesRegex(RuntimeError, "GetObject failed"):
-            client.get_object("bucket", "key", Path("unused"))
+            client.get_object(
+                "bucket", publisher.ACTIVE_RELEASE_KEY, Path("unused")
+            )
 
     def test_candidate_hash_mismatch_fails_local_validation(self):
         with tempfile.TemporaryDirectory() as directory:
