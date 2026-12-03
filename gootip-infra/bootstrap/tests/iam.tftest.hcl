@@ -4,6 +4,14 @@ variables {
   deployment_db_tunnel_subnet_id                  = "subnet-0123456789abcdef0"
 }
 
+override_resource {
+  target          = aws_iam_openid_connect_provider.github_actions
+  override_during = plan
+  values = {
+    arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+  }
+}
+
 variable "aws_account_id" {
   type = string
 }
@@ -20,6 +28,45 @@ run "credential_roles_are_disabled_by_default" {
       !contains(flatten([for statement in jsondecode(data.aws_iam_policy_document.source_user_assume_only.json).Statement : statement.Resource]), local.credential_operator_role_arn)
     )
     error_message = "Credential roles and source-user assume grants must remain absent by default."
+  }
+}
+
+run "github_actions_roles_have_exact_oidc_trust" {
+  command = plan
+
+  assert {
+    condition = (
+      toset(keys(aws_iam_role.cicd)) == toset(["planning", "publishing", "deployment", "cleanup"]) &&
+      aws_iam_openid_connect_provider.github_actions.url == "https://token.actions.githubusercontent.com" &&
+      aws_iam_openid_connect_provider.github_actions.arn == "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com" &&
+      toset(aws_iam_openid_connect_provider.github_actions.client_id_list) == toset(["sts.amazonaws.com"])
+    )
+    error_message = "GitHub Actions must use one repository-scoped OIDC provider and four distinct roles."
+  }
+
+  assert {
+    condition = alltrue([
+      for purpose, subject in local.github_oidc_subjects : (
+        one([
+          for statement in jsondecode(data.aws_iam_policy_document.cicd_role_trust[purpose].json).Statement : statement
+          if statement.Sid == "AllowExactGitHubActionsSubject"
+        ]).Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com" &&
+        one([
+          for statement in jsondecode(data.aws_iam_policy_document.cicd_role_trust[purpose].json).Statement : statement
+          if statement.Sid == "AllowExactGitHubActionsSubject"
+        ]).Condition.StringEquals["token.actions.githubusercontent.com:sub"] == subject
+      )
+    ])
+    error_message = "Every CI role must require the exact audience and its dedicated GitHub subject."
+  }
+
+  assert {
+    condition = (
+      local.github_oidc_subjects.planning == local.github_oidc_subjects.publishing &&
+      local.github_oidc_subjects.planning == local.github_oidc_subjects.cleanup &&
+      local.github_oidc_subjects.deployment == "repo:matiasalbarenque/Gootip:environment:dev"
+    )
+    error_message = "Only deployment may trust the dev Environment; the other roles must trust main."
   }
 }
 
@@ -310,7 +357,7 @@ run "bootstrap_split_policy_lifecycle_is_exact" {
       toset([
         for statement in jsondecode(data.aws_iam_policy_document.bootstrap_policy_admin_permissions.json).Statement : statement.Sid
         if contains(flatten([statement.Action]), "iam:CreatePolicy")
-      ]) == toset(["ManageExactDatabaseOperatorPolicy"])
+      ]) == toset(["ManageExactDatabaseOperatorPolicy", "ManageExactCicdAdminPolicy"])
     )
     error_message = "Bootstrap deployment-policy administration must cover only its exact capability and deployment-policy ARNs."
   }

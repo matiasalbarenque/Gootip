@@ -13,7 +13,7 @@ this tool runs without any gitignored local evidence. It renders the post-split
 configuration and proves, statement by statement:
 
 * the deployment role union preserves that partition plus only the exact,
-  recorded SPEC 04 and SPEC 05.2 amendments;
+  recorded SPEC 04, SPEC 05.2, and SPEC 11 amendments;
 * the admin role union preserves the reviewed split-policy lifecycle additions
   plus only the exact, recorded later capability statements;
 * the standing configuration carries no temporary customer-managed-policy
@@ -131,10 +131,48 @@ DATABASE_OPERATOR_STATEMENTS = {
     },
 }
 
-# Exact post-split additions from SPEC 04 and SPEC 05.2. These documents are
+# Exact post-split additions from SPEC 04, SPEC 05.2, and SPEC 11. These documents are
 # deliberately recorded here rather than derived from the rendered policies;
 # otherwise a Terraform policy broadening would approve itself.
 REVIEWED_ADDED_STATEMENTS = {
+    # SPEC 11 adds one bootstrap-owned CI lifecycle capability, separately
+    # attached to the exact bootstrap role to keep the existing policy below IAM's
+    # managed-policy size quota.
+    "ManageExactCicdAdminPolicy": {
+        "Effect": "Allow",
+        "Action": [
+            "iam:CreatePolicy",
+            "iam:CreatePolicyVersion",
+            "iam:DeletePolicy",
+            "iam:DeletePolicyVersion",
+            "iam:GetPolicy",
+            "iam:GetPolicyVersion",
+            "iam:ListPolicyVersions",
+            "iam:SetDefaultPolicyVersion",
+            "iam:TagPolicy",
+            "iam:UntagPolicy",
+        ],
+        "Resource": (
+            "arn:aws:iam::123456789012:policy/gootip/bootstrap/"
+            "GootipBootstrapCicdAdminPermissions"
+        ),
+    },
+    "AttachExactCicdAdminPolicyToBootstrap": {
+        "Effect": "Allow",
+        "Action": ["iam:AttachRolePolicy", "iam:DetachRolePolicy"],
+        "Resource": (
+            "arn:aws:iam::123456789012:role/gootip/bootstrap/"
+            "GootipBootstrapAdmin"
+        ),
+        "Condition": {
+            "ArnEquals": {
+                "iam:PolicyARN": (
+                    "arn:aws:iam::123456789012:policy/gootip/bootstrap/"
+                    "GootipBootstrapCicdAdminPermissions"
+                )
+            }
+        },
+    },
     "ModifyExactSecretsManagerVpcEndpointPolicy": {
         "Effect": "Allow",
         "Action": "ec2:ModifyVpcEndpoint",
@@ -421,6 +459,105 @@ REVIEWED_ADDED_STATEMENTS = {
         "Action": "rds:DescribePendingMaintenanceActions",
         "Resource": "*",
         "Condition": {"StringEquals": {"aws:RequestedRegion": "us-east-2"}},
+    },
+    "CreateArtifactBucket": {
+        "Effect": "Allow",
+        "Action": "s3:CreateBucket",
+        "Resource": "arn:aws:s3:::gootip-deployment-artifacts-123456789012",
+        "Condition": {
+            "ForAllValues:StringEquals": {
+                "aws:TagKeys": ["Name", "project", "env", "managed_by"]
+            },
+            "Null": {"aws:TagKeys": "false"},
+            "StringEquals": {
+                "aws:RequestTag/Name": "gootip-deployment-artifacts-123456789012",
+                "aws:RequestTag/project": "gootip",
+                "aws:RequestTag/env": "dev",
+                "aws:RequestTag/managed_by": "terraform",
+                "aws:RequestedRegion": "us-east-2",
+                "s3:locationconstraint": "us-east-2",
+            },
+        },
+    },
+    "PrivateArtifactBucketAcl": {
+        "Effect": "Allow",
+        "Action": "s3:PutBucketAcl",
+        "Resource": "arn:aws:s3:::gootip-deployment-artifacts-123456789012",
+        "Condition": {"StringEquals": {"s3:x-amz-acl": "private"}},
+    },
+    "ConfigureArtifactObjectLock": {
+        "Effect": "Allow",
+        "Action": "s3:PutBucketObjectLockConfiguration",
+        "Resource": "arn:aws:s3:::gootip-deployment-artifacts-123456789012",
+        "Condition": {
+            "StringEquals": {
+                "aws:RequestedRegion": "us-east-2",
+                "s3:ResourceAccount": "123456789012",
+            }
+        },
+    },
+    "TagArtifactBucket": {
+        "Effect": "Allow",
+        "Action": "s3:TagResource",
+        "Resource": "arn:aws:s3:::gootip-deployment-artifacts-123456789012",
+        "Condition": {
+            "ForAllValues:StringEquals": {
+                "aws:TagKeys": ["Name", "project", "env", "managed_by"]
+            },
+            "Null": {"aws:TagKeys": "false"},
+            "StringEquals": {
+                "aws:RequestTag/Name": "gootip-deployment-artifacts-123456789012",
+                "aws:RequestTag/project": "gootip",
+                "aws:RequestTag/env": "dev",
+                "aws:RequestTag/managed_by": "terraform",
+            },
+        },
+    },
+    "ReadArtifactBucket": {
+        "Effect": "Allow",
+        "Action": [
+            "s3:ListBucket",
+            "s3:GetBucketLocation",
+            "s3:GetBucketPolicy",
+            "s3:GetBucketAcl",
+            "s3:GetBucketCORS",
+            "s3:GetBucketWebsite",
+            "s3:GetBucketVersioning",
+            "s3:GetAccelerateConfiguration",
+            "s3:GetBucketRequestPayment",
+            "s3:GetBucketLogging",
+            "s3:GetLifecycleConfiguration",
+            "s3:GetReplicationConfiguration",
+            "s3:GetEncryptionConfiguration",
+            "s3:GetBucketObjectLockConfiguration",
+            "s3:GetBucketOwnershipControls",
+            "s3:GetBucketPublicAccessBlock",
+            "s3:GetBucketTagging",
+        ],
+        "Resource": "arn:aws:s3:::gootip-deployment-artifacts-123456789012",
+        "Condition": {
+            "StringEquals": {
+                "aws:RequestedRegion": "us-east-2",
+                "s3:ResourceAccount": "123456789012",
+            }
+        },
+    },
+    "ConfigureArtifactBucket": {
+        "Effect": "Allow",
+        "Action": [
+            "s3:PutBucketVersioning",
+            "s3:PutBucketPublicAccessBlock",
+            "s3:PutBucketPolicy",
+            "s3:PutBucketOwnershipControls",
+            "s3:PutEncryptionConfiguration",
+        ],
+        "Resource": "arn:aws:s3:::gootip-deployment-artifacts-123456789012",
+        "Condition": {
+            "StringEquals": {
+                "aws:RequestedRegion": "us-east-2",
+                "s3:ResourceAccount": "123456789012",
+            }
+        },
     },
 }
 
@@ -809,7 +946,7 @@ def main() -> int:
         return 1
 
     print("\nPASS: both role unions match the baseline plus exact reviewed amendments.")
-    print("  deploy: original partition preserved; SPEC 04/05.2 changes match exactly")
+    print("  deploy: original partition preserved; SPEC 04/05.2/11 changes match exactly")
     print("  admin: lifecycle resources and later capability statements match exactly")
     print("  standing configuration carries no temporary CreateExactSplitPolicies grant")
     print("  no SPEC 02.3 diagnostics statement renders in the SPEC 03.1 configuration")

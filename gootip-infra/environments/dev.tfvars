@@ -17,7 +17,7 @@ auth_pg_pool_max                           = 2
 core_lambda_reserved_concurrent_executions = 5
 core_pg_pool_max                           = 2
 api_preparation_enabled                    = false
-core_runtime_deployment_enabled            = false
+core_runtime_deployment_enabled            = true
 auth_rate_limit_enabled                    = true
 auth_rate_limit_rules                      = "/sign-in/*:10:3,/sign-up/*:10:3,/request-password-reset:60:3,/forget-password/*:60:3"
 rds_instance_class                         = "db.t3.micro"
@@ -28,9 +28,9 @@ rds_final_snapshot_identifier          = "gootip-dev-final"
 rds_db_name                            = "gootip"
 rds_db_user                            = "gootip_auth"
 jwt_audience                           = "gootip-auth-dev"
-better_auth_url                        = ""
+better_auth_url                        = "https://nzdgsp46z3.execute-api.us-east-2.amazonaws.com"
 frontend_url                           = "http://localhost:3000"
-application_runtime_deployment_enabled = false
+application_runtime_deployment_enabled = true
 # SPEC 12: keep the existing administrative Lambda and its IAM/SG during the
 # PostgreSQL 18 upgrade and the 24-48h observation period. Its two-phase
 # teardown is a separate, reviewed SPEC 03 operation after that window.

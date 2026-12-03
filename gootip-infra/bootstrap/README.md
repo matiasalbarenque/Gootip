@@ -352,6 +352,13 @@ The network/database deployment capabilities and the admin capability are gated 
 `foundation_policy_expansion_enabled`. The retained policies keep their existing
 physical names, so no retained policy is destroyed and recreated.
 
+SPEC 11 step 4 adds exact deployment-artifact bucket permissions to the
+already-attached `GootipTerraformDeployDatabasePermissions` policy. This policy is
+human-role-only and is not included in any of the four GitHub Actions roles'
+capability attachments. Reusing it preserves the Terraform role's ten-policy
+attachment limit; the bucket grants are constrained to the account-qualified
+artifact bucket and do not include the Terraform state bucket.
+
 To stay within the ten-managed-policy attachment limit after SPEC 10 adds its
 two API capabilities, the four exact foundation-read statements are consolidated
 back into `GootipTerraformDeployPermissions`. Their actions, resources, and

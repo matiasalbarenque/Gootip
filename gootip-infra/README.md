@@ -59,6 +59,39 @@ Run `direnv allow` from `gootip-infra/` to load the file before planning with
 `-var-file=environments/dev.tfvars`. Without direnv, export the same variables
 in the shell before running Terraform. Keep secret values in Secrets Manager.
 
+## Manual dev release-candidate publication (SPEC 11)
+
+After `.github/workflows/publish-dev-release.yml` and its reviewed publisher IAM
+policy are available on `main`, start the workflow manually:
+
+```bash
+gh workflow run publish-dev-release.yml --repo matiasalbarenque/Gootip --ref main
+gh run list --workflow publish-dev-release.yml --repo matiasalbarenque/Gootip --limit 1
+gh run watch <run-id> --repo matiasalbarenque/Gootip
+```
+
+The workflow runs the reusable credential-free CI checks, rebuilds the four
+Auth/Core Lambda ZIPs reproducibly, packages the pinned RDS CA layer, and
+verifies layouts, manifests, hashes, and size limits before assuming the
+publisher role. The publisher job revalidates the transferred bundle before
+requesting OIDC credentials. It reads the exact `releases/dev/active.json`
+object when present, reuses and verifies unchanged service versions, and
+publishes changed content-addressed objects.
+
+The approved regional RDS CA PEM digest is versioned in
+`scripts/rds-ca-bundle.sha256`; a changed upstream bundle fails packaging until
+the reviewed digest is intentionally updated.
+
+Candidate records are stored at
+`releases/dev/candidates/<commit-sha>/<workflow-run-id>/<record-sha256>.json`.
+The workflow reports the key, record hash, S3 VersionId, changed services, and
+account/run identity. A missing active pointer is allowed only when S3 reports
+`NoSuchKey`; access or other AWS errors stop publication. The publisher can
+read, but cannot write or delete, `releases/dev/active.json`. This workflow
+never promotes the active pointer or deploys an application. Published
+content-addressed versions are retained; the publisher has no release-delete
+permission.
+
 ## SPEC 08 bounded authentication traffic test
 
 Run only after the SPEC 04 migration is validated/applied and SPEC 10 explicitly

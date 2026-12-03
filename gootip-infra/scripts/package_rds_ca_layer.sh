@@ -11,12 +11,20 @@ root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bundle_path="$(mktemp)"
 archive_path="$root_dir/rds-ca-layer.zip"
 checksum_path="$root_dir/rds-ca-layer.zip.sha256"
+bundle_sha256_path="$root_dir/scripts/rds-ca-bundle.sha256"
 archive_temp="$(mktemp "${archive_path}.tmp.XXXXXX")"
 trap 'rm -f "$bundle_path" "$archive_temp"' EXIT
 
 curl --fail --silent --show-error --location \
   "https://truststore.pki.rds.amazonaws.com/${region}/${region}-bundle.pem" \
   --output "$bundle_path"
+
+expected_bundle_sha256="$(tr -d '[:space:]' < "$bundle_sha256_path")"
+actual_bundle_sha256="$(shasum -a 256 "$bundle_path" | awk '{print $1}')"
+if [[ "$actual_bundle_sha256" != "$expected_bundle_sha256" ]]; then
+  echo "RDS CA bundle checksum mismatch: expected $expected_bundle_sha256, got $actual_bundle_sha256" >&2
+  exit 1
+fi
 
 grep -q -- '-----BEGIN CERTIFICATE-----' "$bundle_path"
 grep -q -- '-----END CERTIFICATE-----' "$bundle_path"
