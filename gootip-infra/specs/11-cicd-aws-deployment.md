@@ -26,8 +26,9 @@ This section distinguishes repository implementation from remote service evidenc
 | 3 | Complete | Bootstrap provisioning and trust correction are complete. GitHub Actions successfully assumed all four roles through OIDC in diagnostic run [47007620786](https://github.com/matiasalbarenque/Gootip/actions/runs/47007620786); account and assumed-role ARN checks passed. This validates authentication only, not the roles' deployment permissions or an application deployment. |
 | 4 | Candidate storage path verified | The private, versioned, SSE-S3 artifact bucket is provisioned with TLS-only bucket policy, public-access blocks, and bucket-owner enforced ownership. The successful candidate publication exercised the scoped artifact write/read path. |
 | 5 | Implemented; CI planning not exercised | The manual private planning workflow and exact-plan verifier are merged. Required repository variables are configured. Focused tests pass; the manual planning workflow itself has not been dispatched. |
-| 6 | Apply attempted; blocked on IAM | The exact approved plan failed at `lambda:PublishVersion` for both functions. AWS still serves the original `$LATEST` code through the original unqualified integrations. Terraform state advanced to serial 106 and records `publish=true`; no stable aliases or alias permissions were created. Do not retry this consumed plan. |
-| 7–12 | Not implemented | Candidate artifact publication is not application deployment. No application deployment, migration, alias change, or active-pointer promotion has occurred. Continue only within the authorization and review gates in this spec. |
+| 6 | Complete; adopted baseline verified | Auth and Core `stable` aliases point to immutable version `1`; API integrations and qualified permissions were verified, and all five bounded smoke checks passed. These two versions are the initial adoption baseline. The candidate publisher's run `47122366694` is not this baseline. |
+| 7 | In implementation; not deployable yet | `terraform-plan.yml` is present but has no recorded run. Its plan-only AWS workflow has not been exercised; do not rely on it for deployment until a separately authorized manual run validates the private plan and review path. No release workflow, migration, activation, or `active.json` promotion is authorized by this implementation work. |
+| 8–12 | Not implemented | Keep the existing serving release and database unchanged. Continue only after the preceding plan workflow and two independent approval gates have been exercised and reviewed. |
 
 Local verification on 2026-11-13:
 
@@ -109,6 +110,116 @@ Local SPEC 11 step 4 implementation:
 - Step 5/6 implementation and plan evidence (2026-12-03): PR #8 merged as `da5897edcf17557c3969a71ea7c551a2d413ead1`; all six required checks passed. The exact Terraform 1.17.1 plan was `artifacts/plans/spec-11-step-6-alias-adoption-additive-20261203.tfplan`, SHA-256 `9135b67a5cdf1a401c55661864680ad9cc42206bd626c846e8a545afd4c398c4`. Before apply, its age was under 24 hours, the hash and exact 16-create/4-update scope matched, caller was account `254234664925` / `arn:aws:sts::254234664925:assumed-role/GootipTerraformDeploy/gootip-deploy`, and state was lineage `f4031d9b-2183-c01e-38b7-9637ee7e7f07`, serial 105. The plan was generated from the same Terraform configuration as the integrated commit (configuration digest `f812df3e66d7cf657d693f17264c1d54057b058f74c168437fde206734c3cea3`). It contained no deletes/replacements, sensitive changes, or changed outputs. The first plan made with Terraform 1.16.5 remains explicitly rejected.
 - Apply attempt and stop (2026-12-03): Terraform applied only the exact approved filename above and returned failure. AWS denied `lambda:PublishVersion` on the exact Auth and Core function ARNs; request IDs were `0ab7e635-e656-4db1-bf58-bd43c0a7c8d7` and `70b9feb0-0011-4567-ae28-dd4ce1857cf1`. No IAM permission was changed and no retry was attempted. The private apply log is `artifacts/plans/spec-11-step-6-adoption-20261203/apply-terraform-1.17.1.log`. Post-failure reads confirmed the same live Auth/Core code hashes, each function still has only `$LATEST`, no aliases exist, no stable alias permissions exist in Terraform state, and both API integrations still target the unqualified functions. Terraform state retained the same lineage but advanced from serial 105 to 106; it now records `publish=true` on the two Lambda function resources while their version remains `$LATEST`. Treat the plan as consumed and the state as partially updated; any permission correction or new plan requires separate review/authorization.
 - Bounded read-only API checks after the failed apply returned HTTP 200 for `GET /api/health`, `GET /.well-known/openid-configuration` (issuer and `jwks_uri` present), `GET /api/auth/jwks` (one key), and `GET /api/products`. These checks made no application writes. The existing API continued serving because neither integration changed.
+- Alias-adoption IAM preparation (2026-12-03): live IAM inventory showed `GootipTerraformDeployApplicationPermissions` attached to both `GootipTerraformDeploy` and `gootip-ci-deployment`; it was not expanded because that would grant version publishing to CI. The first design put the grants in `GootipTerraformDeployDatabasePermissions`, but its rendered document would exceed the AWS managed-policy 6,144-character limit; its saved plans are marked `REJECTED-policy-size-*` and must not be applied. The design reuses the already-attached, human-only `GootipTerraformDeployAdministrativePassRole` managed policy, avoiding both the shared CI policy and an eleventh policy attachment. The resource scopes below are based on the [AWS Lambda Service Authorization Reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awslambda.html), which identifies the `function` resource type for these actions, and Lambda's documented qualified ARN forms for aliases and versions.
+- The reproducible bootstrap planning entry point is `bootstrap/scripts/plan_spec11_alias_adoption_iam.sh`. It requires the non-secret dev inputs from `.env.aws-dev`, explicitly restores the account/foundation phase flags, maps the existing application and RDS secret ARNs to bootstrap variable names, supplies the exact KMS/VPC endpoint/API IDs and Core route-permission flag, selects `GootipBootstrapAdmin`, removes the default plan CLI argument, and generates a timestamped plan. Its post-plan guard accepts only one in-place update to `aws_iam_policy.deployment_administrative_pass_role`, a change to its `policy` field only, unchanged outputs, the expected existing PassRole statement plus the six reviewed Lambda statements, exact actions/resources/condition, and a rendered policy below the repository's 5,500-character budget. The first attempt with default phase flags generated `REJECTED-unsafe-defaults-spec-11-step-6-alias-adoption-iam-20261203.tfplan` (SHA-256 `cc6b540d6d504b450aa30b296049ccda542a9fb4aa8c55fbb8a70b8c58f39b8b`) and proposed 11 deletes; lifecycle protections stopped planning and it was not applied. A second attempt without the recorded VPC endpoint and Core migration log inputs also proposed unrelated policy changes; it is retained as `REJECTED-unrelated-policy-drift-spec-11-step-6-alias-adoption-iam-20261203.tfplan` (SHA-256 `4f1c21bd969c6efcc43d5133769cac5a3bbdbccf56f990386a08e652f26775fa`) and was not applied. A subsequent otherwise-correct plan was rejected by an obsolete checker assertion expecting an inline policy's `role` field; it is retained as `REJECTED-checker-stale-inline-assertion-spec-11-step-6-alias-adoption-iam-20261203T165403Z.tfplan` (SHA-256 `f3bbda9d2d835a32578efb4735f30f9f39b200186868177f1a0b61a70b1a95f5`) and was not applied.
+- The initial review candidate is `bootstrap/artifacts/plans/spec-11-step-6-alias-adoption-iam-20261203T165451Z.tfplan` (SHA-256 `35281ae8477732ae1056e475f9ff5742d5d74f72898470a32d2282bb28096670`), generated with Terraform 1.17.1. It contained exactly 0 creates, 1 in-place update, 0 deletes, and 0 replacements. It was later applied under separate explicit authorization as recorded below; it is consumed and must not be reused.
+- Broad IAM test comparison used the same dev `TF_VAR_*` inputs and bootstrap provider profile on the current checkout and detached baseline `98ffea3`: each run reported 22 passed, 4 failed, 9 skipped. After moving the grants into the human-only managed policy, the current broad suite again reported 22 passed, 4 failed, 9 skipped. The same four failures occurred on both: the OIDC trust test expects the old owner/repository subject format while configuration uses numeric owner/repository IDs; two runtime-boundary assertions assume only app/RDS or Core-role test ARNs despite ambient role-secret ARNs from `.env.aws-dev`; and the temporary Core-secret creation test conflicts with those same ambient ARNs. These are pre-existing test/input-isolation failures, not regressions from this grant. The focused `alias_adoption.tftest.hcl` verifies exact actions, resources, principal condition, human-only attachment, and policy-size budget. No migration, candidate activation, or `active.json` write occurred.
+- Version-publication recovery analysis: with provider `hashicorp/aws` 6.68.0, refresh records the newest listed version and currently sees `$LATEST`. The provider calls `PublishVersion` on update only when code/config changes or `publish` changes. Since the failed apply persisted `publish=true` in Terraform state and the HCL is already `true`, the next unchanged plan will not publish a version. Do not reuse the consumed adoption plan. A separate reviewable recovery is required: either publish both exact live functions with explicit `lambda:PublishVersion` calls after the IAM grant is approved, then refresh and review a fresh adoption plan; or use a separately approved, targeted Terraform `publish=true -> false` state-only transition followed by a distinct `false -> true` plan that publishes. Neither recovery path is authorized or executed here; both must confirm the live code hashes/configuration before publication and produce a new adoption plan for separate approval.
+
+### 2026-12-03 IAM apply and recovery status
+
+This status update supersedes the earlier "not applied" IAM-candidate status and any recovery wording above that predates the apply. Under explicit user authorization, the exact saved plan `bootstrap/artifacts/plans/spec-11-step-6-alias-adoption-iam-20261203T165451Z.tfplan` (SHA-256 `35281ae8477732ae1056e475f9ff5742d5d74f72898470a32d2282bb28096670`) was applied with Terraform 1.17.1 after confirming the caller, plan age/hash/scope, and bootstrap state. Apply reported 0 added, 1 changed, 0 destroyed. The active `GootipTerraformDeployAdministrativePassRole` policy is default version `v5`, 1,879 compact characters, and `AttachmentCount=1`; it is attached to `GootipTerraformDeploy` and absent from `gootip-ci-deployment`. Bootstrap state lineage remains `17e4ec99-368a-0e0f-2f6b-dfef74b4610d`, serial advanced from 195 to 196. The saved plan is consumed.
+
+Post-apply effective-permission checking found a blocker: `lambda:GetAlias` for `stable` was denied using the deployment-role profile; AWS reported the authorization resource as the unqualified Auth function ARN, while the applied statement scoped `GetAlias` to the qualified `:stable` ARN. The deployment role has no `iam:SimulatePrincipalPolicy`; the existing diagnostic identity `gootip-dev` was available, so no simulation grant was added. `GetPolicy` for qualifier `stable` returned `ResourceNotFound`. The deployment role's read-only observations confirmed only `$LATEST` for Auth and Core, with code hashes `/ckrvTYtqrcFFmvJrAdUgIYvIr5IJeNPD82etTu0M+0=` and `tamAPDL1nn8RWVRLLMFzlVMSvqOmpPnUT7xLGmCuCOg=` respectively. The API Gateway integrations still point to unqualified functions. No versions, aliases, Lambda permissions, integrations, migrations, or activation state changed.
+
+Publication/adoption proposal for separate review only: after a separately approved IAM correction and re-verification of the exact live code hashes, publish each exact Auth/Core function once with `lambda:PublishVersion`; then refresh through a new application plan and independently review the adoption plan. The expected application plan should be limited to stable aliases, alias-qualified Lambda permissions, and API Gateway integration changes, with no deletes, replacements, migrations, or activation resources. Since Terraform state already has `publish=true`, an unchanged plan will not publish. Do not use a `false -> true` toggle without its own separately reviewed plan. This proposal was not executed.
+
+### 2026-12-03 corrected IAM apply and verification
+
+After the user authorized preparation only, the authorization-reference review corrected the scope matrix:
+
+| Actions | Resource scope in candidate | AWS authorization interpretation |
+| --- | --- | --- |
+| `lambda:PublishVersion`, `lambda:CreateAlias` | Exact unqualified Auth/Core function ARNs | Function-level APIs; no qualifier is granted. |
+| `lambda:GetAlias`, `lambda:UpdateAlias` | Exact unqualified Auth/Core function ARNs | AWS authorizes these against the parent function resource. This necessarily permits reading/updating aliases on either named function; IAM cannot narrow these grants to only `stable`. |
+| `lambda:GetFunctionConfiguration` | Exact Auth/Core function ARNs with `:*` qualifier | Read-only configuration reads for published versions and aliases whose qualifier is determined at runtime; scope remains limited to the two named functions. |
+| `lambda:GetPolicy`, `lambda:AddPermission` | Exact Auth/Core `:stable` alias ARNs | Alias policy read/write only; `AddPermission` retains `StringEquals lambda:Principal = apigateway.amazonaws.com`. |
+
+The focused Terraform test asserts these function/qualifier shapes and checks the exact actions, resources, condition, policy attachment, and size budget. `terraform test -filter=tests/alias_adoption.tftest.hcl` passed. The IAM Access Analyzer `ValidatePolicy` run reported no findings for the rendered policy. The existing diagnostic profile `gootip-dev` also simulated the proposed Lambda statements without adding permissions: `PublishVersion`, `CreateAlias`, `GetAlias`, and `UpdateAlias` were allowed only on the unqualified function ARN; `GetFunctionConfiguration` was allowed on `:stable` and numeric `:42`, not unqualified; `GetPolicy` and condition-qualified `AddPermission` were allowed on `:stable`, not unqualified or `:42`. This is custom-policy/resource-scope evidence, not a simulation of the deployment role's full effective permissions.
+
+The guarded generator `bootstrap/scripts/plan_spec11_alias_adoption_iam.sh` was updated to require this matrix and the canonical dev inputs. The resulting plan was `bootstrap/artifacts/plans/spec-11-step-6-alias-adoption-iam-20261203T173256Z.tfplan`, SHA-256 `0392970f0277b888a358e26cf312be4181bbf02c47d37f3e965232857f24ecb7`. Before apply, its age was under ten minutes, the hash and exact scope matched, the caller was `arn:aws:sts::254234664925:assumed-role/GootipBootstrapAdmin/gootip-bootstrap`, and bootstrap state was lineage `17e4ec99-368a-0e0f-2f6b-dfef74b4610d`, serial 196. Terraform 1.17.1 reported exactly 0 creates, 1 in-place update, 0 deletes, and 0 replacements: only the `policy` field of `aws_iam_policy.deployment_administrative_pass_role`; outputs were unchanged. Under the user's subsequent explicit apply authorization, that exact plan was applied and Terraform reported 0 added, 1 changed, 0 destroyed. The plan is consumed. The active policy is version `v6`, 2,129 compact characters, `AttachmentCount=1`, attached to `GootipTerraformDeploy` and not `gootip-ci-deployment`; bootstrap state advanced to serial 197 with lineage unchanged.
+
+Read-only calls using `GootipTerraformDeploy` now return `ResourceNotFoundException` (not `AccessDenied`) for `GetAlias(stable)` and `GetPolicy(stable)` on both Auth and Core. `ListVersionsByFunction` still shows only `$LATEST` for each function. Thus authorization now passes the previous blocker, but the stable aliases and their policies do not yet exist. No version publication, alias adoption, migration, API integration change, or `active.json` update was performed. These require separate authorization.
+
+### 2026-12-03 authorized live publication and adoption
+
+Under the user's explicit publication-only authorization, each operation used `AWS_PROFILE=gootip-terraform-deploy`, `AWS_REGION=us-east-2`, and one CLI attempt with `--code-sha256` and the just-read `--revision-id`. Before each call, STS identity was verified as `arn:aws:sts::254234664925:assumed-role/GootipTerraformDeploy/gootip-deploy`; live code hash and configuration were checked against the adoption baseline and local ZIP; reserved concurrency was 5; `ListVersionsByFunction` showed only `$LATEST`; and `GetAlias(stable)` returned `ResourceNotFoundException`. Auth's pre-publication `RevisionId` was `66e61a43-9dd3-4652-8c5d-2eb42531c685`; its code hash was `/ckrvTYtqrcFFmvJrAdUgIYvIr5IJeNPD82etTu0M+0=`. Core's pre-publication `RevisionId` was `121de275-44ec-4dad-b615-d5a177f35d83`; its code hash was `tamAPDL1nn8RWVRLLMFzlVMSvqOmpPnUT7xLGmCuCOg=`. Both configurations matched the recorded baseline (Node.js 24, `dist/lambda.handler`, arm64, RDS CA layer v1, 512 MB, 30 seconds, exact execution roles, VPC/subnets/security groups, environment references, logging/tracing, and reserved concurrency). The local `lambda.zip` hashes matched their live `CodeSha256` values.
+
+`PublishVersion` returned Auth version `1` and Core version `1`. Read-only checks of both qualified versions confirmed the expected code hashes and configuration matched `$LATEST`; version listings now contain only `$LATEST` and `1`. `GetAlias(stable)` remains `ResourceNotFoundException` for both functions. No code/configuration update, alias, permission, traffic shift, migration, integration change, or `active.json` write occurred.
+
+Using the canonical inputs loaded by `.envrc`/`.env.aws-dev` plus `environments/dev.tfvars`, a new application plan was generated with Terraform 1.17.1: `artifacts/plans/spec-11-step-6-adoption-after-live-publication-20261203T175211Z.tfplan`, SHA-256 `32ef7c1471e1f4edacffe6532dcc4149b8a62a0ad34cf537a3103104218d6d52`. It has exactly 16 creates, 2 in-place updates, 0 deletes, 0 replacements, and no output changes. The aliases target Auth version `1` and Core version `1`; the 14 new Lambda permissions invoke only those `stable` aliases from the existing API's exact routes. The two in-place changes are only the existing Auth/Core API integration URIs; Terraform configuration references the respective aliases. The plan contains no Lambda code/configuration update, migration resource, or activation action. Application state remains lineage `f4031d9b-2183-c01e-38b7-9637ee7e7f07`, serial 106; planning made no state or AWS changes beyond the two authorized version publications. This plan was later applied under the subsequent explicit authorization below; treat it as consumed.
+
+
+#### Step 6 completion, adopted baseline, and post-apply evidence
+
+The exact saved plan above was applied with the verified `GootipTerraformDeploy` identity after rechecking its SHA-256, freshness, state, and the approved hashes of Auth/Core version `1`. Terraform reported 16 added, 2 changed, and 0 destroyed. Application state lineage remains `f4031d9b-2183-c01e-38b7-9637ee7e7f07`, serial `107`; state reads show both stable aliases target version `1` and both existing integration URIs now contain the respective `:stable` qualifier.
+
+This is the initial adopted serving baseline, not candidate run `47122366694`:
+
+| Service | Stable alias | Adopted function version | `CodeSha256` |
+| --- | --- | --- | --- |
+| Auth | `gootip-auth-dev:stable` | `1` | `/ckrvTYtqrcFFmvJrAdUgIYvIr5IJeNPD82etTu0M+0=` |
+| Core | `gootip-core-dev:stable` | `1` | `tamAPDL1nn8RWVRLLMFzlVMSvqOmpPnUT7xLGmCuCOg=` |
+
+Keep this adoption evidence immutable as the rollback baseline. It is not a
+candidate release record and it does not make the candidate publisher's output
+active. `releases/dev/active.json` was not written as part of step 6 and remains
+untouched.
+
+Read-only AWS verification found Auth alias policy statements `AllowHttpApiAuthRootStable`, `AllowHttpApiAuthProxyStable`, and `AllowHttpApiAuthDiscoveryStable` (3 total), plus 11 Core route statements. All grant `lambda:InvokeFunction` to `apigateway.amazonaws.com`, use exact API route source ARNs, and were read through each `:stable` qualifier. The `$default` stage has `AutoDeploy=true`; the Auth and Core HTTP API integrations are `AWS_PROXY`, payload format 2.0, and point to the corresponding stable alias invoke ARNs. Both aliases currently target version `1`.
+
+Bounded read-only smoke checks against `https://nzdgsp46z3.execute-api.us-east-2.amazonaws.com` completed at `2026-12-03T18:00:52Z` (5 GET requests, no credentials and no application writes): `/api/health` returned 200 with `status=ok`; `/.well-known/openid-configuration` returned 200 with the expected issuer and JWKS URI; `/api/auth/jwks` returned 200 with one key; `/api/products` returned 200; and unauthenticated `GET /api/admin/products` returned the expected 401. All checks passed. No further versions were published, no migration ran, and the candidate was not activated; `active.json` remains untouched.
+
+### Step 7 local design and authorization boundary
+
+The manual private planning workflow has no GitHub Actions run in the repository
+history as of this implementation pass. Its dispatch creates versioned private
+S3 plan objects, so local work does not exercise or dispatch it. A separately
+authorized plan-only run must verify that workflow's role assumption, saved-plan
+upload, review record, sanitized summary, and exact-plan verifier before any
+deployment workflow may rely on it. This is a deployment prerequisite.
+
+The local implementation adds a manually dispatched release workflow restricted
+to `main`, with one non-canceling concurrency lock across both approval waits.
+It is not enabled for use yet: the private planning workflow has not been
+exercised, the IAM plan below is awaiting approval, and no workflow was
+dispatched. `prepare` and
+`activate` are distinct plans and distinct `dev` Environment jobs/approvals.
+`auth_stable_version` and `core_stable_version` now let phase plans pin aliases
+to explicit published versions: a preparation plan can update package bytes
+while retaining the baseline aliases; an activation plan can then change only
+the selected alias targets. When unset, existing behavior continues to follow
+the provider-published version. Preparation may update candidate API and
+migration-runner packages/versions but must pin both serving aliases and
+preserve routes/integrations. It then invokes
+only the candidate migration runner versions through their `deployment` aliases:
+Auth `validate`/review/`apply`/post-apply `validate`, and Core's corresponding
+history-digest protocol. Require an empty pending set, matching commit and
+manifest digests, coherent executed version and history response, and reconcile
+uncertain invokes with `validate` before considering any retry. Any failure,
+unknown result, or changed history blocks activation. No application service or
+route is switched during preparation.
+
+After the second approval, activation must revalidate migration history, apply
+the exact unexpired activation plan, read back both stable aliases and API
+integrations, then run bounded release smoke checks. Only after all those checks
+pass may a separately tested promotion helper construct an `active_release`
+record from the selected candidate plus verified function versions, exact S3
+object VersionIds, migration manifests, activation plan digest, and smoke
+evidence. Promotion must conditionally replace the exact `active.json` object
+version observed before the release; a lost race or mismatched version stops
+without retrying an unconditional write. An uploaded candidate is never
+automatically considered this baseline or promoted active.
+
+The proposed IAM correction in `bootstrap/cicd.tf` grants the CI deployment role
+only `s3:PutObject` on
+`arn:aws:s3:::gootip-deployment-artifacts-254234664925/releases/dev/active.json`;
+it adds no delete or broader artifact access, and the publisher role remains
+without that grant. The promotion helper is implemented but cannot write until
+the dedicated IAM permission is approved and applied. The exact reviewed IAM
+plan is prepared separately from the release implementation; see the handoff
+for its filename and hash. No workflow dispatch, IAM apply, migration,
+activation, or `active.json` write was performed in this pass.
 
 ### Step 6 adoption plan detail
 
@@ -278,7 +389,7 @@ Apply downloads and verifies the exact saved plan and original inputs. An expire
 
 ### Terraform ownership and activation protocol
 
-Terraform owns Lambda code, configuration, versions, aliases, and API integrations. First adopt the currently serving Auth and Core code and configuration in a separately reviewed transition. Publish or identify a matching immutable version for each, verify code and configuration, then switch the existing integrations in place to their stable application aliases with qualified invocation permissions. Preserve the shared API origin, explicit routes, and JWT authorizer. Capture the adopted versions as the initial active release.
+Terraform owns Lambda code, configuration, versions, aliases, and API integrations. Step 6 adopted the currently serving Auth and Core code as immutable version `1`, verified each digest, and switched the existing integrations in place to their stable aliases with qualified invocation permissions. Preserve the shared API origin, explicit routes, and JWT authorizer. These exact versions are the initial adopted rollback baseline; they are not automatically an `active.json` release.
 
 Use `prepare` and `activate` inputs to separate migration preparation from application activation. Preparation pins the active code, configuration, versions, and routes. It can publish a candidate runner when required. Each migration must leave the serving release compatible during the approval wait and if activation is interrupted. Ordinary release plans preserve runtime identities, private networking, database protection, and administrative code. Terraform owns alias changes, including rollback.
 
@@ -303,8 +414,8 @@ Record observed alias targets separately from smoke-test status. If activation s
 
 ### C. Migration-gated release
 
-6. Adopt the live Auth and Core releases into stable aliases through a separately reviewed Terraform transition. Verify the unchanged API origin, route and authorizer behavior, and adopted versions.
-7. Add the serialized manual release workflow. Run checks and builds before cloud jobs, publish the exact artifacts for the reviewed SHA, and confirm that unchanged services keep their active inputs.
+6. **Complete.** Adopt the live Auth and Core releases into stable aliases through a separately reviewed Terraform transition. Verify the unchanged API origin, route and authorizer behavior, and adopted versions.
+7. Add the serialized manual release workflow. Run checks and builds before cloud jobs, publish the exact artifacts for the reviewed SHA, and confirm that unchanged services keep their active inputs. Do not depend on `terraform-plan.yml` until its plan-only workflow has been separately exercised and its private review path verified.
 8. Generate the preparation plan and apply its exact file after the first `dev` approval. Prove preparation leaves both serving releases and routes intact and that migration prerequisites still hold. Stop on missing bootstrap prerequisites.
 9. Validate or apply required migrations through the corresponding qualified runner and verify the recorded version, manifest, and history. Block activation on a failed or unresolved outcome.
 10. Generate the activation plan and require a fresh `dev` approval. Revalidate the migration result and apply the saved plan. Verify the active aliases and run bounded smoke checks against the existing API. Cover JWKS, database-backed Auth, a public Core catalog read, an authorized protected Core operation using disposable data, and denial of an unauthorized write.
@@ -331,7 +442,7 @@ Record observed alias targets separately from smoke-test status. If activation s
 
 ### Release and operation
 
-- [ ] Adoption preserves the existing API and routes traffic through Terraform-owned stable aliases. Preparation leaves the serving code and configuration intact.
+- [x] Step 6 adoption preserves the existing API and routes traffic through Terraform-owned stable aliases. Preparation must leave the serving code and configuration intact.
 - [ ] Qualified Auth/Core migrations use their own protocol and verified artifact/history identities. Failure or uncertainty prevents activation, including after the approval wait. Unchanged services retain their releases.
 - [ ] The dev smoke checks pass against the recorded release and preserve existing authorization, runtime hardening, and aggregate connection headroom.
 - [ ] Used and abandoned private plans are removed within the required retention window. Reports and rollback inputs are retained. Recovery covers failed migration, smoke failure, and cancellation without automatic SQL rollback.

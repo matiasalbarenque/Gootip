@@ -1,0 +1,370 @@
+name: Deploy verified dev release
+
+on:
+  workflow_dispatch:
+    inputs:
+      plan_id:
+        description: Short reference for both saved plans
+        required: true
+        type: string
+      candidate_key:
+        description: Exact candidate record S3 key published from this commit
+        required: true
+        type: string
+      candidate_version_id:
+        description: Exact S3 VersionId of the candidate record
+        required: true
+        type: string
+      candidate_sha256:
+        description: SHA-256 of the exact candidate record bytes
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gootip-dev-release-deployment
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    outputs:
+      candidate_key: ${{ steps.validate.outputs.candidate_key }}
+      candidate_version_id: ${{ steps.validate.outputs.candidate_version_id }}
+      candidate_sha256: ${{ steps.validate.outputs.candidate_sha256 }}
+    steps:
+      - name: Validate trusted release identity
+        id: validate
+        env:
+          PLAN_ID: ${{ inputs.plan_id }}
+          CANDIDATE_KEY: ${{ inputs.candidate_key }}
+          CANDIDATE_VERSION_ID: ${{ inputs.candidate_version_id }}
+          CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$PLAN_ID" =~ ^[A-Za-z0-9._-]{1,78}$ ]]
+          [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$GITHUB_SHA"/* ]]
+          [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
+          [[ "$CANDIDATE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$CANDIDATE_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
+          {
+            echo "candidate_key=$CANDIDATE_KEY"
+            echo "candidate_version_id=$CANDIDATE_VERSION_ID"
+            echo "candidate_sha256=$CANDIDATE_SHA256"
+          } >>"$GITHUB_OUTPUT"
+
+  prepare-plan:
+    needs: validate
+    uses: ./.github/workflows/terraform-plan.yml
+    with:
+      plan_id: ${{ inputs.plan_id }}-p
+      phase: prepare
+      candidate_key: ${{ needs.validate.outputs.candidate_key }}
+      candidate_version_id: ${{ needs.validate.outputs.candidate_version_id }}
+      candidate_sha256: ${{ needs.validate.outputs.candidate_sha256 }}
+
+  prepare:
+    needs: [validate, prepare-plan]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      auth_stable_version: ${{ steps.resolve.outputs.auth_stable_version }}
+      core_stable_version: ${{ steps.resolve.outputs.core_stable_version }}
+      auth_runner_version: ${{ steps.resolve.outputs.auth_runner_version }}
+      core_runner_version: ${{ steps.resolve.outputs.core_runner_version }}
+      migration_results: ${{ steps.migrations.outputs.results }}
+    env:
+      CANDIDATE_KEY: ${{ needs.validate.outputs.candidate_key }}
+      CANDIDATE_VERSION_ID: ${{ needs.validate.outputs.candidate_version_id }}
+      CANDIDATE_SHA256: ${{ needs.validate.outputs.candidate_sha256 }}
+      PLAN_KEY: ${{ needs.prepare-plan.outputs.plan_key }}
+      PLAN_VERSION_ID: ${{ needs.prepare-plan.outputs.plan_version_id }}
+      PLAN_SHA256: ${{ needs.prepare-plan.outputs.plan_sha256 }}
+      PLAN_RECORD_KEY: ${{ needs.prepare-plan.outputs.record_key }}
+      PLAN_RECORD_VERSION_ID: ${{ needs.prepare-plan.outputs.record_version_id }}
+      PLAN_ID: ${{ inputs.plan_id }}-p-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.1
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/deployment/gootip-ci-deployment
+          role-session-name: prepare-${{ github.run_id }}
+          role-duration-seconds: 3600
+          allowed-account-ids: "254234664925"
+      - name: Verify deployment identity and exact release preconditions
+        shell: bash
+        run: |
+          set -euo pipefail
+          identity="$(aws sts get-caller-identity --output json)"
+          [[ "$(jq -r .Account <<<"$identity")" == 254234664925 ]]
+          [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-deployment/* ]]
+          python3 gootip-infra/scripts/release_candidate.py \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version-id "$CANDIDATE_VERSION_ID" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
+            --commit "$GITHUB_SHA" \
+            --artifact-root "$GITHUB_WORKSPACE"
+          python3 gootip-infra/scripts/verify_release_state.py preflight \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --baseline gootip-infra/releases/dev/adopted-baseline.json \
+            --output "$RUNNER_TEMP/release-preflight.json"
+      - name: Fetch and verify the exact approved prepare plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/fetch_reviewed_plan.py \
+            --bucket gootip-deployment-artifacts-254234664925 \
+            --plan-key "$PLAN_KEY" \
+            --plan-version-id "$PLAN_VERSION_ID" \
+            --plan-sha256 "$PLAN_SHA256" \
+            --record-key "$PLAN_RECORD_KEY" \
+            --record-version-id "$PLAN_RECORD_VERSION_ID" \
+            --expected-plan-id "$PLAN_ID" \
+            --expected-phase prepare \
+            --expected-commit-sha "$GITHUB_SHA" \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version-id "$CANDIDATE_VERSION_ID" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
+            --terraform-version 1.17.1 \
+            --provider-lock-sha256 "$(sha256sum gootip-infra/.terraform.lock.hcl | cut -d' ' -f1)" \
+            --configuration-sha256 "$(python3 gootip-infra/scripts/deployment_plan_review.py configuration-hash --repo-root "$GITHUB_WORKSPACE")" \
+            --approval-reference "environment:dev/run/$GITHUB_RUN_ID/prepare" \
+            --output-dir "$RUNNER_TEMP/verified-prepare-plan" \
+            --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      - name: Apply the exact reviewed prepare plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat >"$RUNNER_TEMP/dev.s3.tfbackend" <<'EOF'
+          bucket              = "gootip-terraform-state-254234664925"
+          key                 = "gootip/dev/terraform.tfstate"
+          region              = "us-east-2"
+          encrypt             = true
+          use_lockfile        = true
+          allowed_account_ids = ["254234664925"]
+          EOF
+          chmod 600 "$RUNNER_TEMP/dev.s3.tfbackend"
+          terraform -chdir=gootip-infra init -input=false -lockfile=readonly \
+            -backend-config="$RUNNER_TEMP/dev.s3.tfbackend" \
+            >"$RUNNER_TEMP/terraform-init.log" 2>&1 || {
+              echo "Terraform initialization failed; private details were withheld." >&2
+              exit 1
+            }
+          terraform -chdir=gootip-infra apply -input=false -no-color \
+            "$RUNNER_TEMP/verified-prepare-plan/terraform.tfplan" \
+            >"$RUNNER_TEMP/terraform-apply.log" 2>&1 || {
+              echo "Prepare apply failed; private details were withheld." >&2
+              exit 1
+            }
+        env:
+          TF_IN_AUTOMATION: "true"
+      - name: Resolve exact published API and migration runner versions
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/prepared_release_versions.py \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --output "$RUNNER_TEMP/prepared-versions.json"
+          echo "auth_stable_version=$(jq -r '.auth.api_version' "$RUNNER_TEMP/prepared-versions.json")" >>"$GITHUB_OUTPUT"
+          echo "core_stable_version=$(jq -r '.core.api_version' "$RUNNER_TEMP/prepared-versions.json")" >>"$GITHUB_OUTPUT"
+          echo "auth_runner_version=$(jq -r '.auth.runner_version' "$RUNNER_TEMP/prepared-versions.json")" >>"$GITHUB_OUTPUT"
+          echo "core_runner_version=$(jq -r '.core.runner_version' "$RUNNER_TEMP/prepared-versions.json")" >>"$GITHUB_OUTPUT"
+      - name: Validate and apply candidate database migrations
+        id: migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/migration_protocol.py \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --auth-runner-version "${{ steps.resolve.outputs.auth_runner_version }}" \
+            --core-runner-version "${{ steps.resolve.outputs.core_runner_version }}" \
+            --run-id-prefix "release-${GITHUB_RUN_ID}" \
+            --output "$RUNNER_TEMP/migration-results.json"
+          python3 gootip-infra/scripts/verify_migration_results.py \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --results "$RUNNER_TEMP/migration-results.json" \
+            --auth-runner-version "${{ steps.resolve.outputs.auth_runner_version }}" \
+            --core-runner-version "${{ steps.resolve.outputs.core_runner_version }}"
+          echo "results=$(jq -c . "$RUNNER_TEMP/migration-results.json")" >>"$GITHUB_OUTPUT"
+
+  activate-plan:
+    needs: [validate, prepare]
+    uses: ./.github/workflows/terraform-plan.yml
+    with:
+      plan_id: ${{ inputs.plan_id }}-a
+      phase: activate
+      candidate_key: ${{ needs.validate.outputs.candidate_key }}
+      candidate_version_id: ${{ needs.validate.outputs.candidate_version_id }}
+      candidate_sha256: ${{ needs.validate.outputs.candidate_sha256 }}
+      auth_stable_version: ${{ needs.prepare.outputs.auth_stable_version }}
+      core_stable_version: ${{ needs.prepare.outputs.core_stable_version }}
+
+  activate:
+    needs: [validate, prepare, activate-plan]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CANDIDATE_KEY: ${{ needs.validate.outputs.candidate_key }}
+      CANDIDATE_VERSION_ID: ${{ needs.validate.outputs.candidate_version_id }}
+      CANDIDATE_SHA256: ${{ needs.validate.outputs.candidate_sha256 }}
+      PLAN_KEY: ${{ needs.activate-plan.outputs.plan_key }}
+      PLAN_VERSION_ID: ${{ needs.activate-plan.outputs.plan_version_id }}
+      PLAN_SHA256: ${{ needs.activate-plan.outputs.plan_sha256 }}
+      PLAN_RECORD_KEY: ${{ needs.activate-plan.outputs.record_key }}
+      PLAN_RECORD_VERSION_ID: ${{ needs.activate-plan.outputs.record_version_id }}
+      PLAN_ID: ${{ inputs.plan_id }}-a-${{ github.run_id }}
+      AUTH_STABLE_VERSION: ${{ needs.prepare.outputs.auth_stable_version }}
+      CORE_STABLE_VERSION: ${{ needs.prepare.outputs.core_stable_version }}
+      AUTH_RUNNER_VERSION: ${{ needs.prepare.outputs.auth_runner_version }}
+      CORE_RUNNER_VERSION: ${{ needs.prepare.outputs.core_runner_version }}
+      MIGRATION_RESULTS: ${{ needs.prepare.outputs.migration_results }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.1
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/deployment/gootip-ci-deployment
+          role-session-name: activate-${{ github.run_id }}
+          role-duration-seconds: 3600
+          allowed-account-ids: "254234664925"
+      - name: Revalidate release state and migration evidence
+        shell: bash
+        env:
+          AUTH_VERSION: ${{ needs.prepare.outputs.auth_stable_version }}
+          CORE_VERSION: ${{ needs.prepare.outputs.core_stable_version }}
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/release_candidate.py \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version-id "$CANDIDATE_VERSION_ID" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
+            --commit "$GITHUB_SHA" \
+            --artifact-root "$GITHUB_WORKSPACE"
+          python3 gootip-infra/scripts/verify_release_state.py preflight \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --baseline gootip-infra/releases/dev/adopted-baseline.json \
+            --output "$RUNNER_TEMP/activation-preflight.json"
+          printf '%s' "$MIGRATION_RESULTS" >"$RUNNER_TEMP/migration-results.json"
+          python3 gootip-infra/scripts/verify_migration_results.py \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --results "$RUNNER_TEMP/migration-results.json" \
+            --auth-runner-version "$AUTH_RUNNER_VERSION" \
+            --core-runner-version "$CORE_RUNNER_VERSION"
+      - name: Fetch and verify the exact approved activation plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/fetch_reviewed_plan.py \
+            --bucket gootip-deployment-artifacts-254234664925 \
+            --plan-key "$PLAN_KEY" \
+            --plan-version-id "$PLAN_VERSION_ID" \
+            --plan-sha256 "$PLAN_SHA256" \
+            --record-key "$PLAN_RECORD_KEY" \
+            --record-version-id "$PLAN_RECORD_VERSION_ID" \
+            --expected-plan-id "$PLAN_ID" \
+            --expected-phase activate \
+            --expected-commit-sha "$GITHUB_SHA" \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version-id "$CANDIDATE_VERSION_ID" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
+            --terraform-version 1.17.1 \
+            --provider-lock-sha256 "$(sha256sum gootip-infra/.terraform.lock.hcl | cut -d' ' -f1)" \
+            --configuration-sha256 "$(python3 gootip-infra/scripts/deployment_plan_review.py configuration-hash --repo-root "$GITHUB_WORKSPACE")" \
+            --approval-reference "environment:dev/run/$GITHUB_RUN_ID/activate" \
+            --output-dir "$RUNNER_TEMP/verified-activate-plan" \
+            --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      - name: Apply the exact reviewed activation plan
+        shell: bash
+        env:
+          TF_IN_AUTOMATION: "true"
+        run: |
+          set -euo pipefail
+          cat >"$RUNNER_TEMP/dev.s3.tfbackend" <<'EOF'
+          bucket              = "gootip-terraform-state-254234664925"
+          key                 = "gootip/dev/terraform.tfstate"
+          region              = "us-east-2"
+          encrypt             = true
+          use_lockfile        = true
+          allowed_account_ids = ["254234664925"]
+          EOF
+          chmod 600 "$RUNNER_TEMP/dev.s3.tfbackend"
+          terraform -chdir=gootip-infra init -input=false -lockfile=readonly \
+            -backend-config="$RUNNER_TEMP/dev.s3.tfbackend" \
+            >"$RUNNER_TEMP/terraform-init.log" 2>&1 || {
+              echo "Terraform initialization failed; private details were withheld." >&2
+              exit 1
+            }
+          terraform -chdir=gootip-infra apply -input=false -no-color \
+            "$RUNNER_TEMP/verified-activate-plan/terraform.tfplan" \
+            >"$RUNNER_TEMP/terraform-apply.log" 2>&1 || {
+              echo "Activation apply failed; active pointer was not changed." >&2
+              exit 1
+            }
+      - name: Verify stable aliases and API integrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/verify_release_state.py aliases \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --expected-auth-version "$AUTH_STABLE_VERSION" \
+            --expected-core-version "$CORE_STABLE_VERSION" \
+            >"$RUNNER_TEMP/alias-verification.json"
+      - name: Run bounded unauthenticated smoke checks
+        id: smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/dev_release_smoke.py \
+            --origin https://nzdgsp46z3.execute-api.us-east-2.amazonaws.com \
+            --output "$RUNNER_TEMP/smoke-report.json"
+      - name: Promote the verified active release pointer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/promote_active_release.py \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version "$CANDIDATE_VERSION_ID" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
+            --activation-plan-sha256 "$PLAN_SHA256" \
+            --migration-results "$RUNNER_TEMP/migration-results.json" \
+            --smoke-report "$RUNNER_TEMP/smoke-report.json" \
+            --auth-runner-version "$AUTH_RUNNER_VERSION" \
+            --core-runner-version "$CORE_RUNNER_VERSION" \
+            --baseline gootip-infra/releases/dev/adopted-baseline.json \
+            --workflow-run-id "$GITHUB_RUN_ID" \
+            --workflow-run-url "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --output "$RUNNER_TEMP/active-pointer-result.json"

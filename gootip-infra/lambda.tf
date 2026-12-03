@@ -70,10 +70,13 @@ resource "aws_lambda_function" "gootip_auth" {
 resource "aws_lambda_alias" "gootip_auth_stable" {
   count = var.application_runtime_deployment_enabled ? 1 : 0
 
-  name             = "stable"
-  description      = "Stable API alias for the currently serving Auth release."
-  function_name    = aws_lambda_function.gootip_auth[0].function_name
-  function_version = aws_lambda_function.gootip_auth[0].version
+  name          = "stable"
+  description   = "Stable API alias for the currently serving Auth release."
+  function_name = aws_lambda_function.gootip_auth[0].function_name
+  function_version = coalesce(
+    var.auth_stable_version,
+    aws_lambda_function.gootip_auth[0].version,
+  )
 }
 
 resource "aws_lambda_function" "gootip_core" {
@@ -141,10 +144,13 @@ resource "aws_lambda_function" "gootip_core" {
 resource "aws_lambda_alias" "gootip_core_stable" {
   count = var.core_runtime_deployment_enabled ? 1 : 0
 
-  name             = "stable"
-  description      = "Stable API alias for the currently serving Core release."
-  function_name    = aws_lambda_function.gootip_core[0].function_name
-  function_version = aws_lambda_function.gootip_core[0].version
+  name          = "stable"
+  description   = "Stable API alias for the currently serving Core release."
+  function_name = aws_lambda_function.gootip_core[0].function_name
+  function_version = coalesce(
+    var.core_stable_version,
+    aws_lambda_function.gootip_core[0].version,
+  )
 }
 
 # Administrative database bootstrap function. It has no public or scheduled

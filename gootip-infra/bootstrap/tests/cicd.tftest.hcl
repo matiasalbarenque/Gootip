@@ -199,6 +199,21 @@ run "deployment_passrole_and_capabilities_exclude_admin_and_db_config" {
 
   assert {
     condition = (
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "PromoteVerifiedActiveReleasePointer"
+      ]).Action == "s3:PutObject" &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "PromoteVerifiedActiveReleasePointer"
+      ]).Resource == "${local.cicd_artifact_bucket_arn}/releases/dev/active.json" &&
+      !contains(flatten([for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement.Action if statement.Sid == "PromoteVerifiedActiveReleasePointer"]), "s3:DeleteObject")
+    )
+    error_message = "Only the deployment role may write the exact active pointer, without delete access."
+  }
+
+  assert {
+    condition = (
       toset(one([
         for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
         if statement.Sid == "PassOnlyApplicationAndMigrationExecutionRoles"
@@ -261,6 +276,8 @@ run "human_deployment_artifact_bucket_permissions_are_exact_and_not_ci_shared" {
 
   variables {
     foundation_policy_expansion_enabled = true
+    eligibility_gate_passed             = true
+    secrets_manager_kms_key_arn         = "arn:aws:kms:us-east-2:254234664925:key/01234567-89ab-cdef-0123-456789abcdef"
   }
 
   assert {

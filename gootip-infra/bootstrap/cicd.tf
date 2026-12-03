@@ -358,6 +358,13 @@ data "aws_iam_policy_document" "cicd_deployment_permissions" {
       "${local.cicd_artifact_bucket_arn}/releases/dev/active.json",
     ]
   }
+
+  statement {
+    sid       = "PromoteVerifiedActiveReleasePointer"
+    effect    = "Allow"
+    actions   = ["s3:PutObject"]
+    resources = ["${local.cicd_artifact_bucket_arn}/releases/dev/active.json"]
+  }
 }
 
 data "aws_iam_policy_document" "cicd_cleanup_permissions" {

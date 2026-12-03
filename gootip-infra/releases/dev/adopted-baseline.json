@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "record_type": "adopted_baseline",
+  "environment": "dev",
+  "aws_account_id": "254234664925",
+  "region": "us-east-2",
+  "adopted_at": "2026-12-03T18:00:52Z",
+  "application_state": {
+    "lineage": "f4031d9b-2183-c01e-38b7-9637ee7e7f07",
+    "serial": 107
+  },
+  "adoption_plan": {
+    "path": "gootip-infra/artifacts/plans/spec-11-step-6-adoption-after-live-publication-20261203T175211Z.tfplan",
+    "sha256": "32ef7c1471e1f4edacffe6532dcc4149b8a62a0ad34cf537a3103104218d6d52"
+  },
+  "api_origin": "https://nzdgsp46z3.execute-api.us-east-2.amazonaws.com",
+  "services": {
+    "auth": {
+      "function_name": "gootip-auth-dev",
+      "stable_version": "1",
+      "code_sha256_base64": "/ckrvTYtqrcFFmvJrAdUgIYvIr5IJeNPD82etTu0M+0=",
+      "api_artifact_sha256": "fdc92bbd362daab705166bc9ac075480862f22be4825e34f0fcd9eb53bb433ed"
+    },
+    "core": {
+      "function_name": "gootip-core-dev",
+      "stable_version": "1",
+      "code_sha256_base64": "tamAPDL1nn8RWVRLLMFzlVMSvqOmpPnUT7xLGmCuCOg=",
+      "api_artifact_sha256": "b5a9803c32f59e7f1159544b2cc173955312bea3a6a4f9d44fbc4b1a60ae08e8"
+    }
+  }
+}

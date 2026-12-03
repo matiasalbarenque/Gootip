@@ -559,6 +559,59 @@ REVIEWED_ADDED_STATEMENTS = {
             }
         },
     },
+    # SPEC 11 alias adoption adds only the exact Auth/Core API functions and
+    # stable aliases to the human-only deployment role policy.
+    "PublishAuthAndCoreVersions": {
+        "Effect": "Allow",
+        "Action": "lambda:PublishVersion",
+        "Resource": [
+            "arn:aws:lambda:us-east-2:123456789012:function:gootip-auth-dev",
+            "arn:aws:lambda:us-east-2:123456789012:function:gootip-core-dev",
+        ],
+    },
+    "CreateStableAliases": {
+        "Effect": "Allow",
+        "Action": "lambda:CreateAlias",
+        "Resource": [
+            "arn:aws:lambda:us-east-2:123456789012:function:gootip-auth-dev",
+            "arn:aws:lambda:us-east-2:123456789012:function:gootip-core-dev",
+        ],
+    },
+    "ReadAndUpdateAliasesOnExactFunctions": {
+        "Effect": "Allow",
+        "Action": ["lambda:GetAlias", "lambda:UpdateAlias"],
+        "Resource": [
+            "arn:aws:lambda:us-east-2:123456789012:function:gootip-auth-dev",
+            "arn:aws:lambda:us-east-2:123456789012:function:gootip-core-dev",
+        ],
+    },
+    "ReadPublishedApiVersionConfiguration": {
+        "Effect": "Allow",
+        "Action": "lambda:GetFunctionConfiguration",
+        "Resource": [
+            "arn:aws:lambda:us-east-2:123456789012:function:gootip-auth-dev:*",
+            "arn:aws:lambda:us-east-2:123456789012:function:gootip-core-dev:*",
+        ],
+    },
+    "ReadStableAliasPolicies": {
+        "Effect": "Allow",
+        "Action": "lambda:GetPolicy",
+        "Resource": [
+            "arn:aws:lambda:us-east-2:123456789012:function:gootip-auth-dev:stable",
+            "arn:aws:lambda:us-east-2:123456789012:function:gootip-core-dev:stable",
+        ],
+    },
+    "AddStableAliasPermissions": {
+        "Effect": "Allow",
+        "Action": "lambda:AddPermission",
+        "Resource": [
+            "arn:aws:lambda:us-east-2:123456789012:function:gootip-auth-dev:stable",
+            "arn:aws:lambda:us-east-2:123456789012:function:gootip-core-dev:stable",
+        ],
+        "Condition": {
+            "StringEquals": {"lambda:Principal": "apigateway.amazonaws.com"}
+        },
+    },
 }
 
 # The Region-scoped Availability Zone read is folded into the existing

@@ -6,7 +6,7 @@ account guards, bootstrap, and state; SPEC 01 is historical where it conflicts.
 
 ## Mandatory conventions
 
-Read `.agents/project-conventions/SKILL.md` before creating/editing any `.tf`, `.tfvars`, or spec. It overrides defaults.
+Read `.agents/skills/project-conventions/SKILL.md` before creating/editing any `.tf`, `.tfvars`, or spec. It overrides defaults.
 
 - Layout: flat files in root (`main.tf`, `providers.tf`, `variables.tf`, `outputs.tf`, plus `lambda.tf`, `api-gateway.tf`, `iam.tf`, `rds.tf`, `secrets.tf`, `network.tf`). Var files only in `environments/` (`dev.tfvars`, later `prod.tfvars`).
 - HCL identifiers: lowercase `snake_case` only. Physical AWS names use lowercase hyphens (e.g. `gootip-auth-dev`). Every taggable resource gets `project`, `env`, `managed_by = "terraform"`.
