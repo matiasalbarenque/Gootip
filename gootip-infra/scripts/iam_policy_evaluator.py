@@ -103,7 +103,7 @@ class IsolatedRoot:
 BOOTSTRAP_CORE_STATE = IsolatedRoot(
     name="bootstrap",
     source_root=BOOTSTRAP_ROOT,
-    source_files=("iam.tf", "secrets.tf", "state.tf", "variables.tf"),
+    source_files=("iam.tf", "cicd.tf", "secrets.tf", "state.tf", "variables.tf"),
     variables={
         "deployment_application_client_security_group_id": "sg-0123456789abcdef0",
         "deployment_db_tunnel_ami_id": "ami-0123456789abcdef0",
@@ -152,7 +152,7 @@ FIXTURE_DB_OPERATOR_SECRET_ARN = (
 BOOTSTRAP_MAXIMUM = IsolatedRoot(
     name="bootstrap-maximum",
     source_root=BOOTSTRAP_ROOT,
-    source_files=("iam.tf", "secrets.tf", "state.tf", "variables.tf"),
+    source_files=("iam.tf", "cicd.tf", "secrets.tf", "state.tf", "variables.tf"),
     variables={
         "deployment_application_client_security_group_id": "sg-0123456789abcdef0",
         "deployment_db_tunnel_ami_id": "ami-0123456789abcdef0",
@@ -180,7 +180,7 @@ BOOTSTRAP_MAXIMUM = IsolatedRoot(
 BOOTSTRAP_STANDING = IsolatedRoot(
     name="bootstrap-standing",
     source_root=BOOTSTRAP_ROOT,
-    source_files=("iam.tf", "secrets.tf", "state.tf", "variables.tf"),
+    source_files=("iam.tf", "cicd.tf", "secrets.tf", "state.tf", "variables.tf"),
     variables={
         "deployment_application_client_security_group_id": "sg-0123456789abcdef0",
         "deployment_db_tunnel_ami_id": "ami-0123456789abcdef0",

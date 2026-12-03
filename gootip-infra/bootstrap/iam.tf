@@ -3855,6 +3855,37 @@ data "aws_iam_policy_document" "bootstrap_policy_admin_permissions" {
     resources = [local.database_operator_policy_arn]
   }
 
+  statement {
+    sid    = "ManageExactCicdAdminPolicy"
+    effect = "Allow"
+    actions = [
+      "iam:CreatePolicy",
+      "iam:CreatePolicyVersion",
+      "iam:DeletePolicy",
+      "iam:DeletePolicyVersion",
+      "iam:GetPolicy",
+      "iam:GetPolicyVersion",
+      "iam:ListPolicyVersions",
+      "iam:SetDefaultPolicyVersion",
+      "iam:TagPolicy",
+      "iam:UntagPolicy",
+    ]
+    resources = [local.bootstrap_cicd_admin_policy_arn]
+  }
+
+  statement {
+    sid       = "AttachExactCicdAdminPolicyToBootstrap"
+    effect    = "Allow"
+    actions   = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
+    resources = [local.bootstrap_role_arn]
+
+    condition {
+      test     = "ArnEquals"
+      variable = "iam:PolicyARN"
+      values   = [local.bootstrap_cicd_admin_policy_arn]
+    }
+  }
+
 }
 
 resource "aws_iam_policy" "bootstrap_policy_admin_permissions" {
@@ -3880,6 +3911,98 @@ resource "aws_iam_policy" "bootstrap_policy_admin_permissions" {
 resource "aws_iam_role_policy_attachment" "bootstrap_policy_admin_permissions" {
   role       = aws_iam_role.bootstrap_admin.name
   policy_arn = aws_iam_policy.bootstrap_policy_admin_permissions.arn
+}
+
+data "aws_iam_policy_document" "bootstrap_cicd_admin_permissions" {
+  statement {
+    sid    = "ManageExactCicdRoles"
+    effect = "Allow"
+    actions = [
+      "iam:CreateRole",
+      "iam:DeleteRole",
+      "iam:GetRole",
+      "iam:ListAttachedRolePolicies",
+      "iam:ListRolePolicies",
+      "iam:TagRole",
+      "iam:UntagRole",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:UpdateRole",
+    ]
+    resources = values(local.cicd_role_arns)
+  }
+
+  statement {
+    sid       = "AttachOnlyReviewedCicdPolicies"
+    effect    = "Allow"
+    actions   = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
+    resources = values(local.cicd_role_arns)
+
+    condition {
+      test     = "ArnEquals"
+      variable = "iam:PolicyARN"
+      values = concat(
+        values(local.cicd_policy_arns),
+        local.cicd_deployment_capability_policy_arns,
+      )
+    }
+  }
+
+  statement {
+    sid    = "ManageExactCicdPolicies"
+    effect = "Allow"
+    actions = [
+      "iam:CreatePolicy",
+      "iam:CreatePolicyVersion",
+      "iam:DeletePolicy",
+      "iam:DeletePolicyVersion",
+      "iam:GetPolicy",
+      "iam:GetPolicyVersion",
+      "iam:ListPolicyTags",
+      "iam:ListPolicyVersions",
+      "iam:SetDefaultPolicyVersion",
+      "iam:TagPolicy",
+      "iam:UntagPolicy",
+    ]
+    resources = values(local.cicd_policy_arns)
+  }
+
+  statement {
+    sid    = "ManageExactGitHubActionsOidcProvider"
+    effect = "Allow"
+    actions = [
+      "iam:AddClientIDToOpenIDConnectProvider",
+      "iam:CreateOpenIDConnectProvider",
+      "iam:DeleteOpenIDConnectProvider",
+      "iam:GetOpenIDConnectProvider",
+      "iam:ListOpenIDConnectProviderTags",
+      "iam:RemoveClientIDFromOpenIDConnectProvider",
+      "iam:TagOpenIDConnectProvider",
+      "iam:UntagOpenIDConnectProvider",
+      "iam:UpdateOpenIDConnectProviderThumbprint",
+    ]
+    resources = [local.github_oidc_provider_arn]
+  }
+}
+
+resource "aws_iam_policy" "bootstrap_cicd_admin_permissions" {
+  name        = "GootipBootstrapCicdAdminPermissions"
+  path        = "/gootip/bootstrap/"
+  description = "Bootstrap-owned lifecycle permissions for the exact GitHub Actions identities."
+  policy      = data.aws_iam_policy_document.bootstrap_cicd_admin_permissions.json
+
+  tags = {
+    Name       = "GootipBootstrapCicdAdminPermissions"
+    project    = var.project
+    env        = var.env
+    managed_by = "terraform"
+  }
+
+  depends_on = [aws_iam_policy.bootstrap_policy_admin_permissions]
+}
+
+resource "aws_iam_role_policy_attachment" "bootstrap_cicd_admin_permissions" {
+  role       = aws_iam_role.bootstrap_admin.name
+  policy_arn = aws_iam_policy.bootstrap_cicd_admin_permissions.arn
 }
 
 data "aws_iam_policy_document" "bootstrap_deployment_policy_admin_permissions" {

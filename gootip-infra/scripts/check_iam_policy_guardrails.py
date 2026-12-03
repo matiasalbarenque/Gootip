@@ -168,6 +168,18 @@ INSTANCE_SUFFIX_PATTERN = re.compile(r"\[[^\]]+\]$")
 # physical policy name, the statement ID, and the wildcard field. A wildcard
 # without an entry, or an entry without a wildcard, fails the check.
 REVIEWED_WILDCARDS: dict[tuple[str, str, str], str] = {
+    ("gootip-ci-planning", "ReadRegionalTerraformInventory", "Resource"):
+        "The bundled EC2, RDS, Logs, and Service Quotas inventory actions do not all support resource-level scoping; the grant is limited to us-east-2.",
+    ("gootip-ci-planning", "ReadAndWritePrivatePlanObjects", "Resource"):
+        "Saved plans require arbitrary per-run object keys, but only below the dedicated private plans/ prefix.",
+    ("gootip-ci-planning", "ReadExactApplicationFunctions", "Resource"):
+        "Lambda layer versions and function versions are dynamic; access is limited to the exact named application functions and foundation layer.",
+    ("gootip-ci-publishing", "PublishAndVerifyContentAddressedReleaseObjects", "Resource"):
+        "Release hashes and filenames are generated per build; publishing is restricted to the fixed dev release key layout.",
+    ("gootip-ci-deployment", "ReadPublishedReleaseAndActiveRecords", "Resource"):
+        "Deployment consumes dynamic versioned release and plan keys, restricted to dev releases and private plans.",
+    ("gootip-ci-cleanup", "DeleteOnlyPrivatePlanObjectsAndVersions", "Resource"):
+        "Plan IDs and object versions are dynamic; deletion is restricted to the dedicated private plans/ prefix.",
     ("GootipApplicationRuntimeBoundary", "DenyIamAndStsEscalation", "Resource"):
         "IAM and STS escalation denies must cover every resource.",
     ("GootipApplicationRuntimeBoundary", "DenyHumanAndStateBucketAccess", "Resource"):

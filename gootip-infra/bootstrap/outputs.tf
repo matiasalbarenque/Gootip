@@ -8,6 +8,11 @@ output "deployment_role_arn" {
   value       = aws_iam_role.terraform_deploy.arn
 }
 
+output "cicd_role_arns" {
+  description = "ARNs of the separate GitHub Actions OIDC roles."
+  value       = { for purpose, role in aws_iam_role.cicd : purpose => role.arn }
+}
+
 output "application_runtime_boundary_arn" {
   description = "ARN of the bootstrap-owned permissions boundary for application runtime roles."
   value       = aws_iam_policy.application_runtime_boundary.arn

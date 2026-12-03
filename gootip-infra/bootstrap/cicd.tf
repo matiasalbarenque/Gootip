@@ -1,0 +1,406 @@
+locals {
+  bootstrap_cicd_admin_policy_arn = "${local.iam_account_arn_prefix}:policy/gootip/bootstrap/GootipBootstrapCicdAdminPermissions"
+  github_repository               = "matiasalbarenque/Gootip"
+  github_oidc_issuer_url          = "https://token.actions.githubusercontent.com"
+  github_oidc_provider_arn        = "${local.iam_account_arn_prefix}:oidc-provider/token.actions.githubusercontent.com"
+  cicd_artifact_bucket            = "gootip-deployment-artifacts-${var.aws_account_id}"
+  cicd_artifact_bucket_arn        = "arn:${data.aws_partition.current.partition}:s3:::${local.cicd_artifact_bucket}"
+
+  github_oidc_subjects = {
+    planning   = "repo:${local.github_repository}:ref:refs/heads/main"
+    publishing = "repo:${local.github_repository}:ref:refs/heads/main"
+    deployment = "repo:${local.github_repository}:environment:dev"
+    cleanup    = "repo:${local.github_repository}:ref:refs/heads/main"
+  }
+
+  cicd_roles = {
+    planning   = { name = "gootip-ci-planning", path = "/gootip/cicd/planning/" }
+    publishing = { name = "gootip-ci-publishing", path = "/gootip/cicd/publishing/" }
+    deployment = { name = "gootip-ci-deployment", path = "/gootip/cicd/deployment/" }
+    cleanup    = { name = "gootip-ci-cleanup", path = "/gootip/cicd/cleanup/" }
+  }
+
+  cicd_role_arns = {
+    for purpose, role in local.cicd_roles :
+    purpose => "${local.iam_account_arn_prefix}:role${role.path}${role.name}"
+  }
+
+  cicd_policy_arns = {
+    for purpose in ["planning", "publishing", "deployment", "cleanup"] :
+    purpose => "${local.iam_account_arn_prefix}:policy/gootip/cicd/gootip-ci-${purpose}"
+  }
+
+  cicd_deployment_capability_policy_arns = [
+    local.deployment_policy_arn,
+    local.deployment_auth_migrations_policy_arn,
+    local.deployment_core_migrations_policy_arn,
+    local.deployment_application_policy_arn,
+    local.deployment_api_gateway_policy_arn,
+  ]
+
+  cicd_application_role_arns = [
+    local.administrative_role_arn,
+    local.auth_migrations_role_arn,
+    local.core_migrations_role_arn,
+    local.auth_api_role_arn,
+    local.core_api_role_arn,
+  ]
+
+  cicd_application_policy_arns = [
+    local.runtime_boundary_arn,
+    local.db_config_secrets_policy_arn,
+    local.auth_migrations_secrets_policy_arn,
+    local.auth_migrations_logs_policy_arn,
+    local.auth_migrations_vpc_policy_arn,
+    local.core_migrations_secrets_policy_arn,
+    local.core_migrations_logs_policy_arn,
+    local.core_migrations_vpc_policy_arn,
+    local.auth_api_secrets_policy_arn,
+    local.auth_api_logs_policy_arn,
+    local.auth_api_vpc_policy_arn,
+    local.core_api_secrets_policy_arn,
+    local.core_api_logs_policy_arn,
+    local.core_api_vpc_policy_arn,
+  ]
+}
+
+data "aws_iam_policy_document" "cicd_role_trust" {
+  for_each = local.cicd_roles
+
+  statement {
+    sid     = "AllowExactGitHubActionsSubject"
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [local.github_oidc_provider_arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = [local.github_oidc_subjects[each.key]]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "cicd_planning_permissions" {
+  statement {
+    sid       = "ListOnlyApplicationStateAndLocks"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [local.state_bucket_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:prefix"
+      values   = [local.application_state_key, local.application_lock_key]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:ResourceAccount"
+      values   = [var.aws_account_id]
+    }
+  }
+
+  statement {
+    sid       = "ReadApplicationStateBucketRegion"
+    effect    = "Allow"
+    actions   = ["s3:GetBucketLocation"]
+    resources = [local.state_bucket_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:ResourceAccount"
+      values   = [var.aws_account_id]
+    }
+  }
+
+  statement {
+    sid       = "ReadApplicationStateOnly"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = [local.application_state_object_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:ResourceAccount"
+      values   = [var.aws_account_id]
+    }
+  }
+
+  statement {
+    sid       = "ManageApplicationPlanLockOnly"
+    effect    = "Allow"
+    actions   = ["s3:DeleteObject", "s3:GetObject", "s3:PutObject"]
+    resources = [local.application_lock_object_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:ResourceAccount"
+      values   = [var.aws_account_id]
+    }
+  }
+
+  statement {
+    sid       = "ReadAndWritePrivatePlanObjects"
+    effect    = "Allow"
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${local.cicd_artifact_bucket_arn}/plans/*"]
+  }
+
+  statement {
+    sid       = "ListPrivatePlanPrefix"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [local.cicd_artifact_bucket_arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["plans/*"]
+    }
+  }
+
+  statement {
+    sid    = "ReadRegionalTerraformInventory"
+    effect = "Allow"
+    actions = [
+      "ec2:DescribeAvailabilityZones",
+      "ec2:DescribeNetworkInterfaces",
+      "ec2:DescribeRouteTables",
+      "ec2:DescribeSecurityGroups",
+      "ec2:DescribeSubnets",
+      "ec2:DescribeVpcEndpoints",
+      "ec2:DescribeVpcs",
+      "logs:DescribeLogGroups",
+      "rds:DescribeDBEngineVersions",
+      "rds:DescribeDBInstances",
+      "rds:DescribeDBParameterGroups",
+      "rds:DescribeDBSnapshots",
+      "rds:DescribeDBSubnetGroups",
+      "rds:DescribeOrderableDBInstanceOptions",
+      "rds:DescribePendingMaintenanceActions",
+      "servicequotas:ListServiceQuotas",
+    ]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.aws_region]
+    }
+  }
+
+  statement {
+    sid    = "ReadExactApplicationFunctions"
+    effect = "Allow"
+    actions = [
+      "lambda:GetAlias",
+      "lambda:GetFunction",
+      "lambda:GetFunctionCodeSigningConfig",
+      "lambda:GetFunctionConcurrency",
+      "lambda:GetFunctionConfiguration",
+      "lambda:GetLayerVersion",
+      "lambda:GetPolicy",
+      "lambda:ListTags",
+      "lambda:ListVersionsByFunction",
+    ]
+    resources = [
+      local.db_config_function_arn,
+      local.auth_migrations_function_arn,
+      local.core_migrations_function_arn,
+      local.auth_api_function_arn,
+      local.core_api_function_arn,
+      "${local.foundation_layer_arn}:*",
+    ]
+  }
+
+  statement {
+    sid    = "ReadExactApplicationRoles"
+    effect = "Allow"
+    actions = [
+      "iam:GetRole",
+      "iam:ListAttachedRolePolicies",
+      "iam:ListRolePolicies",
+    ]
+    resources = local.cicd_application_role_arns
+  }
+
+  statement {
+    sid       = "ReadExactApplicationPolicies"
+    effect    = "Allow"
+    actions   = ["iam:GetPolicy", "iam:GetPolicyVersion"]
+    resources = local.cicd_application_policy_arns
+  }
+
+  dynamic "statement" {
+    for_each = var.api_gateway_read_id == null ? [] : [true]
+
+    content {
+      sid       = "ReadOnlyPreparedHttpApi"
+      effect    = "Allow"
+      actions   = ["apigateway:GET"]
+      resources = [local.api_gateway_read_arn, "${local.api_gateway_read_arn}/*"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "cicd_publishing_permissions" {
+  statement {
+    sid       = "ReadReleaseBucketRegion"
+    effect    = "Allow"
+    actions   = ["s3:GetBucketLocation"]
+    resources = [local.cicd_artifact_bucket_arn]
+  }
+
+  statement {
+    sid       = "ListDevReleaseObjects"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [local.cicd_artifact_bucket_arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["releases/dev/*"]
+    }
+  }
+
+  statement {
+    sid       = "PublishAndVerifyContentAddressedReleaseObjects"
+    effect    = "Allow"
+    actions   = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"]
+    resources = ["${local.cicd_artifact_bucket_arn}/releases/dev/*/*/*/*"]
+  }
+}
+
+data "aws_iam_policy_document" "cicd_deployment_permissions" {
+  statement {
+    sid     = "PassOnlyApplicationAndMigrationExecutionRoles"
+    effect  = "Allow"
+    actions = ["iam:PassRole"]
+    resources = [
+      local.auth_migrations_role_arn,
+      local.core_migrations_role_arn,
+      local.auth_api_role_arn,
+      local.core_api_role_arn,
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["lambda.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid     = "ReadPublishedReleaseAndActiveRecords"
+    effect  = "Allow"
+    actions = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = [
+      "${local.cicd_artifact_bucket_arn}/plans/*",
+      "${local.cicd_artifact_bucket_arn}/releases/dev/*/*/*/*",
+      "${local.cicd_artifact_bucket_arn}/releases/dev/active.json",
+    ]
+  }
+}
+
+data "aws_iam_policy_document" "cicd_cleanup_permissions" {
+  statement {
+    sid       = "ListOnlyPrivatePlanVersions"
+    effect    = "Allow"
+    actions   = ["s3:ListBucketVersions"]
+    resources = [local.cicd_artifact_bucket_arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["plans/*"]
+    }
+  }
+
+  statement {
+    sid       = "DeleteOnlyPrivatePlanObjectsAndVersions"
+    effect    = "Allow"
+    actions   = ["s3:DeleteObject", "s3:DeleteObjectVersion"]
+    resources = ["${local.cicd_artifact_bucket_arn}/plans/*"]
+  }
+}
+
+resource "aws_iam_openid_connect_provider" "github_actions" {
+  url            = local.github_oidc_issuer_url
+  client_id_list = ["sts.amazonaws.com"]
+
+  tags = {
+    Name       = "gootip-github-actions"
+    project    = var.project
+    env        = var.env
+    managed_by = "terraform"
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.bootstrap_cicd_admin_permissions]
+}
+
+resource "aws_iam_role" "cicd" {
+  for_each = local.cicd_roles
+
+  name                 = each.value.name
+  path                 = each.value.path
+  assume_role_policy   = data.aws_iam_policy_document.cicd_role_trust[each.key].json
+  max_session_duration = 3600
+
+  tags = {
+    Name       = each.value.name
+    project    = var.project
+    env        = var.env
+    managed_by = "terraform"
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.bootstrap_cicd_admin_permissions]
+}
+
+resource "aws_iam_policy" "cicd" {
+  for_each = local.cicd_roles
+
+  name        = "gootip-ci-${each.key}"
+  path        = "/gootip/cicd/"
+  description = "Gootip GitHub Actions ${each.key} permissions."
+  policy = {
+    planning   = data.aws_iam_policy_document.cicd_planning_permissions.json
+    publishing = data.aws_iam_policy_document.cicd_publishing_permissions.json
+    deployment = data.aws_iam_policy_document.cicd_deployment_permissions.json
+    cleanup    = data.aws_iam_policy_document.cicd_cleanup_permissions.json
+  }[each.key]
+
+  tags = {
+    Name       = "gootip-ci-${each.key}"
+    project    = var.project
+    env        = var.env
+    managed_by = "terraform"
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.bootstrap_cicd_admin_permissions]
+}
+
+resource "aws_iam_role_policy_attachment" "cicd" {
+  for_each = local.cicd_roles
+
+  role       = aws_iam_role.cicd[each.key].name
+  policy_arn = aws_iam_policy.cicd[each.key].arn
+}
+
+resource "aws_iam_role_policy_attachment" "cicd_deployment_capabilities" {
+  for_each = toset(local.cicd_deployment_capability_policy_arns)
+
+  role       = aws_iam_role.cicd["deployment"].name
+  policy_arn = each.value
+}

@@ -135,6 +135,44 @@ DATABASE_OPERATOR_STATEMENTS = {
 # deliberately recorded here rather than derived from the rendered policies;
 # otherwise a Terraform policy broadening would approve itself.
 REVIEWED_ADDED_STATEMENTS = {
+    # SPEC 11 adds one bootstrap-owned CI lifecycle capability, separately
+    # attached to the exact bootstrap role to keep the existing policy below IAM's
+    # managed-policy size quota.
+    "ManageExactCicdAdminPolicy": {
+        "Effect": "Allow",
+        "Action": [
+            "iam:CreatePolicy",
+            "iam:CreatePolicyVersion",
+            "iam:DeletePolicy",
+            "iam:DeletePolicyVersion",
+            "iam:GetPolicy",
+            "iam:GetPolicyVersion",
+            "iam:ListPolicyVersions",
+            "iam:SetDefaultPolicyVersion",
+            "iam:TagPolicy",
+            "iam:UntagPolicy",
+        ],
+        "Resource": (
+            "arn:aws:iam::123456789012:policy/gootip/bootstrap/"
+            "GootipBootstrapCicdAdminPermissions"
+        ),
+    },
+    "AttachExactCicdAdminPolicyToBootstrap": {
+        "Effect": "Allow",
+        "Action": ["iam:AttachRolePolicy", "iam:DetachRolePolicy"],
+        "Resource": (
+            "arn:aws:iam::123456789012:role/gootip/bootstrap/"
+            "GootipBootstrapAdmin"
+        ),
+        "Condition": {
+            "ArnEquals": {
+                "iam:PolicyARN": (
+                    "arn:aws:iam::123456789012:policy/gootip/bootstrap/"
+                    "GootipBootstrapCicdAdminPermissions"
+                )
+            }
+        },
+    },
     "ModifyExactSecretsManagerVpcEndpointPolicy": {
         "Effect": "Allow",
         "Action": "ec2:ModifyVpcEndpoint",
