@@ -175,7 +175,9 @@ REVIEWED_WILDCARDS: dict[tuple[str, str, str], str] = {
     ("gootip-ci-planning", "ReadExactApplicationFunctions", "Resource"):
         "Lambda layer versions and function versions are dynamic; access is limited to the exact named application functions and foundation layer.",
     ("gootip-ci-publishing", "PublishAndVerifyContentAddressedReleaseObjects", "Resource"):
-        "Release hashes and filenames are generated per build; publishing is restricted to the fixed dev release key layout.",
+        "Release hashes are generated per build; access is limited to the five fixed service/filename layouts under dev releases.",
+    ("gootip-ci-publishing", "PublishAndVerifyCandidateRecords", "Resource"):
+        "Candidate identities and record hashes are generated per run; access is limited to the dedicated candidates/ prefix and JSON records.",
     ("gootip-ci-deployment", "ReadPublishedReleaseAndActiveRecords", "Resource"):
         "Deployment consumes dynamic versioned release and plan keys, restricted to dev releases and private plans.",
     ("gootip-ci-cleanup", "DeleteOnlyPrivatePlanObjectsAndVersions", "Resource"):

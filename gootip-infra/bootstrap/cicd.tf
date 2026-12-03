@@ -275,15 +275,42 @@ data "aws_iam_policy_document" "cicd_publishing_permissions" {
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["releases/dev/*"]
+      values = [
+        "releases/dev/*/auth/*/lambda.zip",
+        "releases/dev/*/auth/*/migration-lambda.zip",
+        "releases/dev/*/core/*/lambda.zip",
+        "releases/dev/*/core/*/migration-lambda.zip",
+        "releases/dev/*/rds-ca-layer/*/rds-ca-layer.zip",
+        "releases/dev/candidates/*/*/*.json",
+      ]
     }
   }
 
   statement {
-    sid       = "PublishAndVerifyContentAddressedReleaseObjects"
+    sid     = "PublishAndVerifyContentAddressedReleaseObjects"
+    effect  = "Allow"
+    actions = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"]
+    resources = [
+      "${local.cicd_artifact_bucket_arn}/releases/dev/*/auth/*/lambda.zip",
+      "${local.cicd_artifact_bucket_arn}/releases/dev/*/auth/*/migration-lambda.zip",
+      "${local.cicd_artifact_bucket_arn}/releases/dev/*/core/*/lambda.zip",
+      "${local.cicd_artifact_bucket_arn}/releases/dev/*/core/*/migration-lambda.zip",
+      "${local.cicd_artifact_bucket_arn}/releases/dev/*/rds-ca-layer/*/rds-ca-layer.zip",
+    ]
+  }
+
+  statement {
+    sid       = "ReadExactActiveReleaseRecord"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["${local.cicd_artifact_bucket_arn}/releases/dev/active.json"]
+  }
+
+  statement {
+    sid       = "PublishAndVerifyCandidateRecords"
     effect    = "Allow"
     actions   = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"]
-    resources = ["${local.cicd_artifact_bucket_arn}/releases/dev/*/*/*/*"]
+    resources = ["${local.cicd_artifact_bucket_arn}/releases/dev/candidates/*/*/*.json"]
   }
 }
 

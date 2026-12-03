@@ -1,0 +1,164 @@
+name: Publish dev release candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gootip-dev-release-publishing
+  cancel-in-progress: false
+
+jobs:
+  main-ref:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - name: Require the trusted main branch
+        run: |
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || {
+            echo "This publisher must be dispatched from main." >&2
+            exit 1
+          }
+
+  checks:
+    if: github.ref == 'refs/heads/main'
+    needs: main-ref
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  package:
+    if: github.ref == 'refs/heads/main'
+    needs: checks
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: gootip-auth/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: |
+            gootip-auth/pnpm-lock.yaml
+            gootip-core/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: gootip-auth
+      - run: pnpm install --frozen-lockfile
+        working-directory: gootip-core
+      - name: Build the four release archives
+        env:
+          MIGRATION_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          (cd gootip-auth && pnpm build:lambda && pnpm lambda:zip && pnpm build:migration-lambda && pnpm migration-lambda:zip)
+          (cd gootip-core && pnpm build:lambda && pnpm lambda:zip && pnpm build:migration-lambda && pnpm migration-lambda:zip)
+      - name: Verify reproducible builds
+        env:
+          MIGRATION_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/first-build/auth" "$RUNNER_TEMP/first-build/core"
+          cp gootip-auth/lambda.zip gootip-auth/migration-lambda.zip "$RUNNER_TEMP/first-build/auth/"
+          cp gootip-core/lambda.zip gootip-core/migration-lambda.zip "$RUNNER_TEMP/first-build/core/"
+          (cd gootip-auth && pnpm build:lambda && pnpm lambda:zip && pnpm build:migration-lambda && pnpm migration-lambda:zip)
+          (cd gootip-core && pnpm build:lambda && pnpm lambda:zip && pnpm build:migration-lambda && pnpm migration-lambda:zip)
+          for project in auth core; do
+            for archive in lambda.zip migration-lambda.zip; do
+              cmp "$RUNNER_TEMP/first-build/$project/$archive" "gootip-$project/$archive"
+            done
+          done
+      - name: Package the pinned RDS CA layer
+        run: ./scripts/package_rds_ca_layer.sh
+        working-directory: gootip-infra
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Verify archive layout, hashes, manifests, and size limits
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-bundle"
+          python3 gootip-infra/scripts/verify_release_artifacts.py \
+            --output "$RUNNER_TEMP/release-bundle/candidate_release.json"
+          mkdir -p "$RUNNER_TEMP/release-bundle/gootip-auth" \
+            "$RUNNER_TEMP/release-bundle/gootip-core" \
+            "$RUNNER_TEMP/release-bundle/gootip-infra"
+          cp gootip-auth/lambda.zip gootip-auth/migration-lambda.zip "$RUNNER_TEMP/release-bundle/gootip-auth/"
+          cp gootip-core/lambda.zip gootip-core/migration-lambda.zip "$RUNNER_TEMP/release-bundle/gootip-core/"
+          cp gootip-infra/rds-ca-layer.zip "$RUNNER_TEMP/release-bundle/gootip-infra/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-dev-release-inputs
+          path: ${{ runner.temp }}/release-bundle
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [checks, package]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: gootip-auth/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-dev-release-inputs
+          path: ${{ runner.temp }}/release-bundle
+      - name: Revalidate transferred inputs before AWS credentials
+        env:
+          MIGRATION_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          cp "$RUNNER_TEMP/release-bundle/gootip-auth/"*.zip gootip-auth/
+          cp "$RUNNER_TEMP/release-bundle/gootip-core/"*.zip gootip-core/
+          cp "$RUNNER_TEMP/release-bundle/gootip-infra/rds-ca-layer.zip" gootip-infra/
+          python3 gootip-infra/scripts/verify_release_artifacts.py \
+            --output "$RUNNER_TEMP/reverified-candidate.json"
+          cmp "$RUNNER_TEMP/reverified-candidate.json" \
+            "$RUNNER_TEMP/release-bundle/candidate_release.json"
+          python3 gootip-infra/scripts/publish_release_artifacts.py validate \
+            --candidate "$RUNNER_TEMP/release-bundle/candidate_release.json" \
+            --artifact-root "$GITHUB_WORKSPACE" \
+            --commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID"
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/publishing/gootip-ci-publishing
+          role-session-name: publish-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: "254234664925"
+      - name: Verify publisher identity
+        run: |
+          identity="$(aws sts get-caller-identity --output json)"
+          [[ "$(jq -r .Account <<<"$identity")" == "254234664925" ]]
+          [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-publishing/* ]]
+          jq '{Account, Arn}' <<<"$identity"
+      - name: Publish verified release candidate
+        run: |
+          python3 gootip-infra/scripts/publish_release_artifacts.py publish \
+            --candidate "$RUNNER_TEMP/release-bundle/candidate_release.json" \
+            --artifact-root "$GITHUB_WORKSPACE" \
+            --commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --account-id 254234664925 \
+            --bucket gootip-deployment-artifacts-254234664925 \
+            --repository "$GITHUB_REPOSITORY"

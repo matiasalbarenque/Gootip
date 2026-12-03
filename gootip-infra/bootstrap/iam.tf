@@ -1251,8 +1251,213 @@ data "aws_iam_policy_document" "deployment_network_permissions" {
   }
 }
 
+data "aws_iam_policy_document" "deployment_artifact_bucket_permissions" {
+  statement {
+    sid       = "CreateArtifactBucket"
+    effect    = "Allow"
+    actions   = ["s3:CreateBucket"]
+    resources = [local.cicd_artifact_bucket_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.aws_region]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:locationconstraint"
+      values   = [var.aws_region]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Name"
+      values   = [local.cicd_artifact_bucket]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/project"
+      values   = [var.project]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/env"
+      values   = [var.env]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/managed_by"
+      values   = ["terraform"]
+    }
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "aws:TagKeys"
+      values   = ["Name", "project", "env", "managed_by"]
+    }
+
+    condition {
+      test     = "Null"
+      variable = "aws:TagKeys"
+      values   = ["false"]
+    }
+  }
+
+  # The AWS provider creates the bucket with the private canned ACL and sends
+  # request tags. Keep both create-time auxiliary grants at this exact bucket.
+  statement {
+    sid       = "PrivateArtifactBucketAcl"
+    effect    = "Allow"
+    actions   = ["s3:PutBucketAcl"]
+    resources = [local.cicd_artifact_bucket_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:x-amz-acl"
+      values   = ["private"]
+    }
+  }
+
+  statement {
+    sid       = "ConfigureArtifactObjectLock"
+    effect    = "Allow"
+    actions   = ["s3:PutBucketObjectLockConfiguration"]
+    resources = [local.cicd_artifact_bucket_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.aws_region]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:ResourceAccount"
+      values   = [var.aws_account_id]
+    }
+  }
+
+  statement {
+    sid    = "TagArtifactBucket"
+    effect = "Allow"
+    actions = [
+      "s3:TagResource",
+    ]
+    resources = [local.cicd_artifact_bucket_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Name"
+      values   = [local.cicd_artifact_bucket]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/project"
+      values   = [var.project]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/env"
+      values   = [var.env]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/managed_by"
+      values   = ["terraform"]
+    }
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "aws:TagKeys"
+      values   = ["Name", "project", "env", "managed_by"]
+    }
+
+    condition {
+      test     = "Null"
+      variable = "aws:TagKeys"
+      values   = ["false"]
+    }
+  }
+
+  # The aws_s3_bucket provider resource reads these configurations even when
+  # dedicated resources manage their writes. S3express is intentionally omitted:
+  # this is a general-purpose bucket, not a directory bucket.
+  statement {
+    sid    = "ReadArtifactBucket"
+    effect = "Allow"
+    actions = [
+      "s3:ListBucket",
+      "s3:GetBucketLocation",
+      "s3:GetBucketPolicy",
+      "s3:GetBucketAcl",
+      "s3:GetBucketCORS",
+      "s3:GetBucketWebsite",
+      "s3:GetBucketVersioning",
+      "s3:GetAccelerateConfiguration",
+      "s3:GetBucketRequestPayment",
+      "s3:GetBucketLogging",
+      "s3:GetLifecycleConfiguration",
+      "s3:GetReplicationConfiguration",
+      "s3:GetEncryptionConfiguration",
+      "s3:GetBucketObjectLockConfiguration",
+      "s3:GetBucketOwnershipControls",
+      "s3:GetBucketPublicAccessBlock",
+      "s3:GetBucketTagging",
+    ]
+    resources = [local.cicd_artifact_bucket_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.aws_region]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:ResourceAccount"
+      values   = [var.aws_account_id]
+    }
+  }
+
+  statement {
+    sid    = "ConfigureArtifactBucket"
+    effect = "Allow"
+    actions = [
+      "s3:PutBucketVersioning",
+      "s3:PutBucketPublicAccessBlock",
+      "s3:PutBucketPolicy",
+      "s3:PutBucketOwnershipControls",
+      "s3:PutEncryptionConfiguration",
+    ]
+    resources = [local.cicd_artifact_bucket_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.aws_region]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:ResourceAccount"
+      values   = [var.aws_account_id]
+    }
+  }
+}
+
 data "aws_iam_policy_document" "deployment_database_permissions" {
   count = var.foundation_policy_expansion_enabled ? 1 : 0
+
+  # Reuse this already-attached human-only capability rather than adding an
+  # eleventh managed policy or granting bucket control through a CI-shared policy.
+  source_policy_documents = [data.aws_iam_policy_document.deployment_artifact_bucket_permissions.json]
 
   # Account attributes expose the Free Plan's effective RDS limits without
   # reading credentials, database content, or a secret value.

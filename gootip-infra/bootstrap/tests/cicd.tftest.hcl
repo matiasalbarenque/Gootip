@@ -124,11 +124,45 @@ run "publisher_and_cleanup_are_confined_to_their_s3_namespaces" {
 
   assert {
     condition = (
-      one([
+      toset(one([
         for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement
         if statement.Sid == "PublishAndVerifyContentAddressedReleaseObjects"
-      ]).Resource == "${local.cicd_artifact_bucket_arn}/releases/dev/*/*/*/*" &&
+        ]).Resource) == toset([
+        "${local.cicd_artifact_bucket_arn}/releases/dev/*/auth/*/lambda.zip",
+        "${local.cicd_artifact_bucket_arn}/releases/dev/*/auth/*/migration-lambda.zip",
+        "${local.cicd_artifact_bucket_arn}/releases/dev/*/core/*/lambda.zip",
+        "${local.cicd_artifact_bucket_arn}/releases/dev/*/core/*/migration-lambda.zip",
+        "${local.cicd_artifact_bucket_arn}/releases/dev/*/rds-ca-layer/*/rds-ca-layer.zip",
+      ]) &&
+      toset(one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement
+        if statement.Sid == "ListDevReleaseObjects"
+        ]).Condition.StringLike["s3:prefix"]) == toset([
+        "releases/dev/*/auth/*/lambda.zip",
+        "releases/dev/*/auth/*/migration-lambda.zip",
+        "releases/dev/*/core/*/lambda.zip",
+        "releases/dev/*/core/*/migration-lambda.zip",
+        "releases/dev/*/rds-ca-layer/*/rds-ca-layer.zip",
+        "releases/dev/candidates/*/*/*.json",
+      ]) &&
       !contains(flatten([for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement.Action]), "s3:DeleteObject") &&
+      !contains(flatten([for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement.Action]), "s3:DeleteObjectVersion") &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement
+        if statement.Sid == "ReadExactActiveReleaseRecord"
+      ]).Action == "s3:GetObject" &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement
+        if statement.Sid == "ReadExactActiveReleaseRecord"
+      ]).Resource == "${local.cicd_artifact_bucket_arn}/releases/dev/active.json" &&
+      toset(flatten([one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement
+        if statement.Sid == "PublishAndVerifyCandidateRecords"
+      ]).Action])) == toset(["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"]) &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement
+        if statement.Sid == "PublishAndVerifyCandidateRecords"
+      ]).Resource == "${local.cicd_artifact_bucket_arn}/releases/dev/candidates/*/*/*.json" &&
       one([
         for statement in jsondecode(data.aws_iam_policy_document.cicd_cleanup_permissions.json).Statement : statement
         if statement.Sid == "DeleteOnlyPrivatePlanObjectsAndVersions"
@@ -140,10 +174,11 @@ run "publisher_and_cleanup_are_confined_to_their_s3_namespaces" {
 
   assert {
     condition = (
-      !contains(flatten([for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement.Resource]), "${local.cicd_artifact_bucket_arn}/releases/dev/active.json") &&
+      !contains(flatten([for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement.Action if statement.Sid == "ReadExactActiveReleaseRecord"]), "s3:PutObject") &&
+      !contains(flatten([for statement in jsondecode(data.aws_iam_policy_document.cicd_publishing_permissions.json).Statement : statement.Action if statement.Sid == "ReadExactActiveReleaseRecord"]), "s3:DeleteObject") &&
       !contains(flatten([for statement in jsondecode(data.aws_iam_policy_document.cicd_cleanup_permissions.json).Statement : statement.Resource]), "${local.cicd_artifact_bucket_arn}/releases/dev/*")
     )
-    error_message = "Publishing cannot promote the active pointer, and cleanup cannot access release objects."
+    error_message = "Publishing may only read the exact active pointer and cannot write or delete it; cleanup cannot access releases."
   }
 }
 
@@ -206,5 +241,210 @@ run "bootstrap_can_manage_only_the_exact_cicd_identities" {
       length(data.aws_iam_policy_document.bootstrap_cicd_admin_permissions.json) < 6144
     )
     error_message = "Bootstrap lifecycle grants must remain bound to the four exact CI roles and policies."
+  }
+}
+
+run "human_deployment_artifact_bucket_permissions_are_exact_and_not_ci_shared" {
+  command = plan
+
+  variables {
+    foundation_policy_expansion_enabled = true
+  }
+
+  assert {
+    condition = (
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "CreateArtifactBucket"
+      ]).Action == "s3:CreateBucket" &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "CreateArtifactBucket"
+      ]).Resource == local.cicd_artifact_bucket_arn &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "CreateArtifactBucket"
+      ]).Condition.StringEquals["aws:RequestedRegion"] == var.aws_region &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "CreateArtifactBucket"
+      ]).Condition.StringEquals["s3:locationconstraint"] == var.aws_region &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "CreateArtifactBucket"
+      ]).Condition.StringEquals["aws:RequestTag/Name"] == local.cicd_artifact_bucket &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "CreateArtifactBucket"
+      ]).Condition.StringEquals["aws:RequestTag/project"] == var.project &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "CreateArtifactBucket"
+      ]).Condition.StringEquals["aws:RequestTag/env"] == var.env &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "CreateArtifactBucket"
+      ]).Condition.StringEquals["aws:RequestTag/managed_by"] == "terraform" &&
+      toset(one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "CreateArtifactBucket"
+      ]).Condition["ForAllValues:StringEquals"]["aws:TagKeys"]) == toset(["Name", "project", "env", "managed_by"]) &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "CreateArtifactBucket"
+      ]).Condition.Null["aws:TagKeys"] == "false"
+    )
+    error_message = "Bucket creation must use the exact account-qualified bucket, Region, and complete allowlisted request tags."
+  }
+
+  assert {
+    condition = (
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "TagArtifactBucket"
+      ]).Resource == local.cicd_artifact_bucket_arn &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "TagArtifactBucket"
+      ]).Condition.StringEquals["aws:RequestTag/Name"] == local.cicd_artifact_bucket &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "TagArtifactBucket"
+      ]).Condition.StringEquals["aws:RequestTag/project"] == var.project &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "TagArtifactBucket"
+      ]).Condition.StringEquals["aws:RequestTag/env"] == var.env &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "TagArtifactBucket"
+      ]).Condition.StringEquals["aws:RequestTag/managed_by"] == "terraform" &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "TagArtifactBucket"
+      ]).Condition.Null["aws:TagKeys"] == "false"
+    )
+    error_message = "TagResource may only write the four exact required bucket tags."
+  }
+
+  assert {
+    condition = (
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "PrivateArtifactBucketAcl"
+      ]).Resource == local.cicd_artifact_bucket_arn &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "PrivateArtifactBucketAcl"
+      ]).Condition.StringEquals["s3:x-amz-acl"] == "private" &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "ConfigureArtifactObjectLock"
+      ]).Resource == local.cicd_artifact_bucket_arn
+    )
+    error_message = "CreateBucket auxiliary permissions must remain limited to its private ACL and exact bucket."
+  }
+
+  assert {
+    condition = (
+      toset(flatten([one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "ReadArtifactBucket"
+        ]).Action])) == toset([
+        "s3:ListBucket",
+        "s3:GetBucketLocation",
+        "s3:GetBucketPolicy",
+        "s3:GetBucketAcl",
+        "s3:GetBucketCORS",
+        "s3:GetBucketWebsite",
+        "s3:GetBucketVersioning",
+        "s3:GetAccelerateConfiguration",
+        "s3:GetBucketRequestPayment",
+        "s3:GetBucketLogging",
+        "s3:GetLifecycleConfiguration",
+        "s3:GetReplicationConfiguration",
+        "s3:GetEncryptionConfiguration",
+        "s3:GetBucketObjectLockConfiguration",
+        "s3:GetBucketOwnershipControls",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketTagging",
+      ]) &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "ReadArtifactBucket"
+      ]).Resource == local.cicd_artifact_bucket_arn &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "ReadArtifactBucket"
+      ]).Condition.StringEquals["s3:ResourceAccount"] == var.aws_account_id
+    )
+    error_message = "Terraform refresh reads must be limited to the exact deployment artifact bucket and owning account."
+  }
+
+  assert {
+    condition = (
+      toset(flatten([one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "ConfigureArtifactBucket"
+        ]).Action])) == toset([
+        "s3:PutBucketVersioning",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutBucketPolicy",
+        "s3:PutBucketOwnershipControls",
+        "s3:PutEncryptionConfiguration",
+      ]) &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "ConfigureArtifactBucket"
+      ]).Resource == local.cicd_artifact_bucket_arn &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement : statement
+        if statement.Sid == "ConfigureArtifactBucket"
+      ]).Condition.StringEquals["s3:ResourceAccount"] == var.aws_account_id &&
+      alltrue([
+        for statement in jsondecode(data.aws_iam_policy_document.deployment_database_permissions[0].json).Statement :
+        statement.Resource == local.cicd_artifact_bucket_arn &&
+        alltrue([for action in flatten([statement.Action]) : !strcontains(action, "*") && !startswith(action, "s3:Delete")])
+        if contains([
+          "CreateArtifactBucket",
+          "PrivateArtifactBucketAcl",
+          "ConfigureArtifactObjectLock",
+          "TagArtifactBucket",
+          "ReadArtifactBucket",
+          "ConfigureArtifactBucket",
+        ], statement.Sid)
+      ])
+    )
+    error_message = "Bucket controls must grant only the requested writes and every artifact statement must name the exact bucket."
+  }
+
+  assert {
+    condition = (
+      aws_iam_role_policy_attachment.deployment_database_permissions[0].role == aws_iam_role.terraform_deploy.name &&
+      !contains(local.cicd_deployment_capability_policy_arns, local.deployment_database_policy_arn) &&
+      alltrue(flatten([
+        for document in [
+          data.aws_iam_policy_document.cicd_planning_permissions.json,
+          data.aws_iam_policy_document.cicd_publishing_permissions.json,
+          data.aws_iam_policy_document.cicd_deployment_permissions.json,
+          data.aws_iam_policy_document.cicd_cleanup_permissions.json,
+          ] : [
+          for statement in jsondecode(document).Statement : alltrue([
+            for action in flatten([statement.Action]) : !contains([
+              "s3:CreateBucket",
+              "s3:TagResource",
+              "s3:PutBucketAcl",
+              "s3:PutBucketObjectLockConfiguration",
+              "s3:PutBucketVersioning",
+              "s3:PutBucketPublicAccessBlock",
+              "s3:PutBucketPolicy",
+              "s3:PutBucketOwnershipControls",
+              "s3:PutEncryptionConfiguration",
+            ], action)
+          ])
+        ]
+      ]))
+    )
+    error_message = "Artifact bucket administration must attach only to the human Terraform role, not any of the four CI roles."
   }
 }
