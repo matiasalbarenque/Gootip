@@ -146,23 +146,12 @@ Live code/configuration comparison:
 
 The plan was made from exact ZIP downloads whose bytes were checked against each live `CodeSha256`; its before/after `code_sha256` values are identical. The published candidate remains excluded as a release bundle because its Core migration artifact is not the deployed migration code, and this adoption does not authorize migration work.
 
-Trivy findings observed during this change are existing configuration findings, not caused by alias adoption:
+Trivy scope comparison for the required `Infrastructure` check:
 
-| ID | Severity | Existing finding |
-| --- | --- | --- |
-| AWS-0132 | HIGH | Artifact/state buckets use SSE-S3 rather than a customer-managed key; this follows the existing SPEC 02.1 storage contract. |
-| AWS-0342 | MEDIUM | Scoped `iam:PassRole` statements in CI/deployment IAM; these are constrained to the reviewed exact roles and Lambda service. |
-| AWS-0066 | LOW | Existing Lambda functions have tracing disabled. |
-| AWS-0017 | LOW | Existing CloudWatch log groups do not use a customer-managed KMS key. |
-| AWS-0077 | MEDIUM | RDS backup retention is one day under the current dev configuration. |
-| AWS-0089 | LOW | State and artifact buckets have no server access logging configured. |
-| AWS-0095 | HIGH | Operational alarm SNS topic is unencrypted; the SPEC 06 exception applies only to this topic because its alerts contain no secrets or personal data. |
-| AWS-0133 | LOW | RDS Performance Insights is disabled. |
-| AWS-0176 | MEDIUM | RDS IAM database authentication is disabled. |
-| AWS-0178 | MEDIUM | VPC Flow Logs are disabled. |
-| AWS-0098 | LOW | Secrets Manager containers use the AWS-managed key, as required by the existing secrets contract. |
-
-These findings do affect the required `Infrastructure` CI check: `.github/workflows/ci.yml` runs `trivy config --exit-code 1 .`, so the current findings make that job fail. No broad Trivy ignore or new exception was added. Resolve or narrowly document the accepted baseline findings separately before expecting that required check to pass.
+- The CI-pinned tool is Trivy 0.76.2 and the exact command is `trivy config --exit-code 1 .`.
+- I ran that same version and command against clean source archives of base `main` (`e3b60806d9a1488cd0028381a404dc80610f9a38`) and the PR merge ref (`f227d72a4306563a36c94dc3e515cf71c0447e2f`) with the same Trivy bundle digest. Both returned exit 0 and zero misconfigurations. This shows no Trivy regression in the PR and no baseline finding that fails this source scan.
+- The earlier local report was a scope/version mismatch: it used Trivy 0.76.0 against the working directory, which contained an ignored full Terraform plan JSON. Trivy treated that JSON as a `terraformplan-snapshot`; its materialized snapshot no longer carries the source HCL's inline ignores and emitted findings for snapshot resources. Those snapshot findings are not present in the clean checkout used by CI and are not evidence that the required check fails.
+- Existing source exceptions remain narrow and documented at the resource blocks: AWS-0095 on the operational alarm topic, AWS-0017 on the named log groups, AWS-0089/AWS-0132 on the deployment artifact bucket, AWS-0178 on the dev VPC, AWS-0077/AWS-0133/AWS-0176 on the dev RDS instance, and AWS-0342 on exact PassRole statements. The PR adds no Trivy ignore or exception.
 
 ## Scope
 
