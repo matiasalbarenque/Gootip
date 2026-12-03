@@ -287,6 +287,19 @@ data "aws_iam_policy_document" "cicd_publishing_permissions" {
   }
 
   statement {
+    sid       = "ListExactActiveReleaseRecord"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [local.cicd_artifact_bucket_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:prefix"
+      values   = ["releases/dev/active.json"]
+    }
+  }
+
+  statement {
     sid     = "PublishAndVerifyContentAddressedReleaseObjects"
     effect  = "Allow"
     actions = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"]

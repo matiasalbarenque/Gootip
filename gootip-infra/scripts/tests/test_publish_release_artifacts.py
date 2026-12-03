@@ -116,8 +116,14 @@ def make_candidate(root: Path, commit: str, run_id: str) -> dict:
 def active_from_candidate(candidate: dict) -> dict:
     active = json.loads(json.dumps(candidate))
     active["record_type"] = "active_release"
+    active["aws_account_id"] = "123456789012"
     for service in active["services"].values():
         service["function_version"] = "5"
+        for artifact in service["artifacts"].values():
+            artifact["s3_version_id"] = artifact["s3_version_id"] or "artifact-version"
+    active["layer"]["s3_version_id"] = (
+        active["layer"]["s3_version_id"] or "layer-version"
+    )
     return active
 
 
@@ -259,33 +265,17 @@ class PublishReleaseArtifactTests(unittest.TestCase):
                 )
 
     @patch("publish_release_artifacts.subprocess.run")
-    def test_missing_active_without_list_permission_is_treated_as_missing(self, run):
+    def test_access_denied_is_never_treated_as_missing(self, run):
         client = publisher.AwsCliS3()
         run.return_value = subprocess.CompletedProcess(
             [], 1, "", "An error occurred (NoSuchKey) when calling GetObject"
         )
         self.assertIsNone(client.get_object("bucket", "key", Path("unused")))
         run.return_value = subprocess.CompletedProcess(
-            [],
-            1,
-            "",
-            "An error occurred (AccessDenied) when calling GetObject: "
-            "User is not authorized to perform: s3:ListBucket",
-        )
-        self.assertIsNone(
-            client.get_object(
-                "bucket", publisher.ACTIVE_RELEASE_KEY, Path("unused")
-            )
-        )
-        with self.assertRaisesRegex(RuntimeError, "GetObject failed"):
-            client.get_object("bucket", "other-key", Path("unused"))
-        run.return_value = subprocess.CompletedProcess(
             [], 1, "", "An error occurred (AccessDenied) when calling GetObject"
         )
         with self.assertRaisesRegex(RuntimeError, "GetObject failed"):
-            client.get_object(
-                "bucket", publisher.ACTIVE_RELEASE_KEY, Path("unused")
-            )
+            client.get_object("bucket", publisher.ACTIVE_RELEASE_KEY, Path("unused"))
 
     def test_candidate_hash_mismatch_fails_local_validation(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -304,20 +294,50 @@ class PublishReleaseArtifactTests(unittest.TestCase):
             publisher.read_active_release(s3, "bucket", "123456789012"),
             (None, None, None),
         )
-        s3.errors[publisher.ACTIVE_RELEASE_KEY] = RuntimeError("AccessDenied")
+        s3.add_object(
+            "bucket",
+            publisher.ACTIVE_RELEASE_KEY + ".unrelated",
+            "other-version",
+            b"not the active pointer",
+        )
+        self.assertEqual(
+            publisher.read_active_release(s3, "bucket", "123456789012"),
+            (None, None, None),
+        )
+        s3.list_errors[publisher.ACTIVE_RELEASE_KEY] = RuntimeError(
+            "ListObjects AccessDenied"
+        )
         with self.assertRaisesRegex(RuntimeError, "AccessDenied"):
             publisher.read_active_release(s3, "bucket", "123456789012")
 
-    def test_active_get_permission_error_is_not_treated_as_missing(self):
+    def test_present_active_pointer_is_read_and_validated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            candidate = make_candidate(Path(directory), "a" * 40, "101")
+            active = active_from_candidate(candidate)
+            payload = json.dumps(active).encode()
+            s3 = FakeS3()
+            s3.add_object(
+                "bucket",
+                publisher.ACTIVE_RELEASE_KEY,
+                "active-version",
+                payload,
+            )
+            record, digest, version_id = publisher.read_active_release(
+                s3, "bucket", "123456789012"
+            )
+        self.assertEqual(record["record_type"], "active_release")
+        self.assertEqual(digest, hashlib.sha256(payload).hexdigest())
+        self.assertEqual(version_id, "active-version")
+
+    def test_malformed_active_pointer_stops_publication(self):
         s3 = FakeS3()
         s3.add_object(
             "bucket",
             publisher.ACTIVE_RELEASE_KEY,
             "active-version",
-            b'{"record_type":"active_release"}',
+            b'{"record_type":"not-active"}',
         )
-        s3.errors[publisher.ACTIVE_RELEASE_KEY] = RuntimeError("AccessDenied")
-        with self.assertRaisesRegex(RuntimeError, "AccessDenied"):
+        with self.assertRaisesRegex(ValueError, "active-release record"):
             publisher.read_active_release(s3, "bucket", "123456789012")
 
     def test_unchanged_services_reuse_active_versions(self):
