@@ -262,6 +262,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          readonly init_log="$RUNNER_TEMP/terraform-init.log"
           cat >"$RUNNER_TEMP/dev.s3.tfbackend" <<'EOF'
           bucket              = "gootip-terraform-state-254234664925"
           key                 = "gootip/dev/terraform.tfstate"
@@ -271,13 +272,25 @@ jobs:
           allowed_account_ids = ["254234664925"]
           EOF
           chmod 600 "$RUNNER_TEMP/dev.s3.tfbackend"
+          set +e
           terraform -chdir=gootip-infra init \
             -input=false -lockfile=readonly \
             -backend-config="$RUNNER_TEMP/dev.s3.tfbackend" \
-            >"$RUNNER_TEMP/terraform-init.log" 2>&1 || {
-              echo "Terraform initialization failed; private details were withheld." >&2
-              exit 1
-            }
+            >"$init_log" 2>&1
+          result=$?
+          set -e
+          if [[ "$result" != 0 ]]; then
+            if python3 gootip-infra/scripts/private_plan_diagnostics.py \
+              --log-file "$init_log" --plan-id "$PLAN_ID" \
+              --run-id "$GITHUB_RUN_ID" --phase "$PLAN_PHASE" --stage init \
+              >/dev/null 2>&1; then
+              echo "Terraform initialization failed; its diagnostic is private and expires after 24 hours." \
+                >>"$GITHUB_STEP_SUMMARY"
+            else
+              echo "Terraform initialization failed; private diagnostic capture failed." >&2
+            fi
+            exit "$result"
+          fi
       - name: Create a private saved plan
         id: create-plan
         shell: bash
@@ -300,14 +313,41 @@ jobs:
           result=$?
           set -e
           if [[ "$result" != 0 && "$result" != 2 ]]; then
-            echo "Terraform planning failed (exit $result); private details were withheld." >&2
+            if python3 gootip-infra/scripts/private_plan_diagnostics.py \
+              --log-file "$private_dir/terraform-plan.log" --plan-id "$PLAN_ID" \
+              --run-id "$GITHUB_RUN_ID" --phase "$PLAN_PHASE" --stage plan \
+              >/dev/null 2>&1; then
+              echo "Terraform planning failed; its diagnostic is private and expires after 24 hours." \
+                >>"$GITHUB_STEP_SUMMARY"
+            else
+              echo "Terraform planning failed; private diagnostic capture failed." >&2
+            fi
             exit "$result"
           fi
+          set +e
           terraform -chdir=gootip-infra show -json "$plan_file" \
-            >"$plan_json" 2>"$private_dir/terraform-show.log" || {
-              echo "Private plan serialization failed; details were withheld." >&2
-              exit 1
-            }
+            >"$plan_json" 2>"$private_dir/terraform-show.stderr"
+          result=$?
+          set -e
+          if [[ "$result" != 0 ]]; then
+            {
+              echo "Terraform show stdout:"
+              cat "$plan_json"
+              echo
+              echo "Terraform show stderr:"
+              cat "$private_dir/terraform-show.stderr"
+            } >"$private_dir/terraform-show.log"
+            if python3 gootip-infra/scripts/private_plan_diagnostics.py \
+              --log-file "$private_dir/terraform-show.log" --plan-id "$PLAN_ID" \
+              --run-id "$GITHUB_RUN_ID" --phase "$PLAN_PHASE" --stage show \
+              >/dev/null 2>&1; then
+              echo "Terraform plan serialization failed; its diagnostic is private and expires after 24 hours." \
+                >>"$GITHUB_STEP_SUMMARY"
+            else
+              echo "Terraform plan serialization failed; private diagnostic capture failed." >&2
+            fi
+            exit "$result"
+          fi
           if [[ "$PLAN_PHASE" != adoption ]]; then
             python3 gootip-infra/scripts/check_release_plan_scope.py \
               --plan-json "$plan_json" --phase "$PLAN_PHASE"
