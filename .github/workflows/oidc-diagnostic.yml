@@ -1,0 +1,104 @@
+name: OIDC diagnostic
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  planning:
+    name: Verify planning role
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    permissions:
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502 # v4.2.1
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/planning/gootip-ci-planning
+          role-session-name: oidc-diagnostic-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: "254234664925"
+      - name: Verify assumed identity
+        shell: bash
+        run: |
+          identity="$(aws sts get-caller-identity --output json)"
+          account="$(jq -r .Account <<<"$identity")"
+          arn="$(jq -r .Arn <<<"$identity")"
+          [[ "$account" == "254234664925" ]]
+          [[ "$arn" == arn:aws:sts::254234664925:assumed-role/gootip-ci-planning/* ]]
+          jq '{Account, Arn}' <<<"$identity"
+
+  publishing:
+    name: Verify publishing role
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    permissions:
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502 # v4.2.1
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/publishing/gootip-ci-publishing
+          role-session-name: oidc-diagnostic-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: "254234664925"
+      - name: Verify assumed identity
+        shell: bash
+        run: |
+          identity="$(aws sts get-caller-identity --output json)"
+          account="$(jq -r .Account <<<"$identity")"
+          arn="$(jq -r .Arn <<<"$identity")"
+          [[ "$account" == "254234664925" ]]
+          [[ "$arn" == arn:aws:sts::254234664925:assumed-role/gootip-ci-publishing/* ]]
+          jq '{Account, Arn}' <<<"$identity"
+
+  deployment:
+    name: Verify deployment role
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    environment: dev
+    permissions:
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502 # v4.2.1
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/deployment/gootip-ci-deployment
+          role-session-name: oidc-diagnostic-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: "254234664925"
+      - name: Verify assumed identity
+        shell: bash
+        run: |
+          identity="$(aws sts get-caller-identity --output json)"
+          account="$(jq -r .Account <<<"$identity")"
+          arn="$(jq -r .Arn <<<"$identity")"
+          [[ "$account" == "254234664925" ]]
+          [[ "$arn" == arn:aws:sts::254234664925:assumed-role/gootip-ci-deployment/* ]]
+          jq '{Account, Arn}' <<<"$identity"
+
+  cleanup:
+    name: Verify cleanup role
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    permissions:
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502 # v4.2.1
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/cleanup/gootip-ci-cleanup
+          role-session-name: oidc-diagnostic-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: "254234664925"
+      - name: Verify assumed identity
+        shell: bash
+        run: |
+          identity="$(aws sts get-caller-identity --output json)"
+          account="$(jq -r .Account <<<"$identity")"
+          arn="$(jq -r .Arn <<<"$identity")"
+          [[ "$account" == "254234664925" ]]
+          [[ "$arn" == arn:aws:sts::254234664925:assumed-role/gootip-ci-cleanup/* ]]
+          jq '{Account, Arn}' <<<"$identity"
