@@ -57,6 +57,7 @@ arn:aws:s3:::private-bucket. RequestID: secret-request-id
             workflow,
         )
         self.assertIn("s3api get-object", workflow)
+        self.assertIn('tee -a "$GITHUB_STEP_SUMMARY"', workflow)
         self.assertNotIn("terraform plan", workflow)
         self.assertNotIn("s3api put-object", workflow)
         self.assertNotIn("s3api delete-object", workflow)

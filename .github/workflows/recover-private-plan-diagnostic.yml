@@ -58,6 +58,6 @@ jobs:
           fi
 
           python3 gootip-infra/scripts/summarize_private_plan_diagnostic.py \
-            "$diagnostic" >>"$GITHUB_STEP_SUMMARY"
+            "$diagnostic" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "Diagnostic content was processed in the job and was not emitted." \
             >>"$GITHUB_STEP_SUMMARY"
