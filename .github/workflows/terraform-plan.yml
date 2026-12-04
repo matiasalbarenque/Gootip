@@ -299,14 +299,34 @@ jobs:
           result=$?
           set -e
           if [[ "$result" != 0 ]]; then
-            if python3 gootip-infra/scripts/private_plan_diagnostics.py \
+            readonly diagnostic_key="plans/$PLAN_ID/$GITHUB_RUN_ID/$PLAN_PHASE/terraform-init-diagnostic.log"
+            readonly capture_record="$RUNNER_TEMP/terraform-init-diagnostic-capture.json"
+            readonly capture_stderr="$RUNNER_TEMP/terraform-init-diagnostic-capture.stderr"
+            set +e
+            python3 gootip-infra/scripts/private_plan_diagnostics.py \
               --log-file "$init_log" --plan-id "$PLAN_ID" \
               --run-id "$GITHUB_RUN_ID" --phase "$PLAN_PHASE" --stage init \
-              >/dev/null 2>&1; then
-              echo "Terraform initialization failed; its diagnostic is private and expires after 24 hours." \
-                >>"$GITHUB_STEP_SUMMARY"
+              >"$capture_record" 2>"$capture_stderr"
+            capture_status=$?
+            set -e
+            if [[ -s "$capture_record" ]] && jq -e --arg key "$diagnostic_key" \
+              '.key == $key and (.status | type == "string")' "$capture_record" >/dev/null 2>&1; then
+              recorded_key="$(jq -r .key "$capture_record")"
+              upload_status="$(jq -r .status "$capture_record")"
+              version_id="$(jq -r '.version_id // "unavailable"' "$capture_record")"
             else
-              echo "Terraform initialization failed; private diagnostic capture failed." >&2
+              recorded_key="$diagnostic_key"
+              upload_status="capture helper failed before reporting a result"
+              version_id="unavailable"
+            fi
+            {
+              echo "Private Terraform diagnostic capture:"
+              echo "- Key: \`s3://$PLAN_BUCKET/$recorded_key\`"
+              echo "- Upload and verification result: \`$upload_status\`"
+              echo "- VersionId: \`$version_id\`"
+            } >>"$GITHUB_STEP_SUMMARY"
+            if [[ "$capture_status" != 0 ]]; then
+              echo "Private Terraform diagnostic upload or verification failed; details withheld." >&2
             fi
             exit "$result"
           fi
@@ -332,14 +352,34 @@ jobs:
           result=$?
           set -e
           if [[ "$result" != 0 && "$result" != 2 ]]; then
-            if python3 gootip-infra/scripts/private_plan_diagnostics.py \
+            readonly diagnostic_key="plans/$PLAN_ID/$GITHUB_RUN_ID/$PLAN_PHASE/terraform-plan-diagnostic.log"
+            readonly capture_record="$RUNNER_TEMP/terraform-plan-diagnostic-capture.json"
+            readonly capture_stderr="$RUNNER_TEMP/terraform-plan-diagnostic-capture.stderr"
+            set +e
+            python3 gootip-infra/scripts/private_plan_diagnostics.py \
               --log-file "$private_dir/terraform-plan.log" --plan-id "$PLAN_ID" \
               --run-id "$GITHUB_RUN_ID" --phase "$PLAN_PHASE" --stage plan \
-              >/dev/null 2>&1; then
-              echo "Terraform planning failed; its diagnostic is private and expires after 24 hours." \
-                >>"$GITHUB_STEP_SUMMARY"
+              >"$capture_record" 2>"$capture_stderr"
+            capture_status=$?
+            set -e
+            if [[ -s "$capture_record" ]] && jq -e --arg key "$diagnostic_key" \
+              '.key == $key and (.status | type == "string")' "$capture_record" >/dev/null 2>&1; then
+              recorded_key="$(jq -r .key "$capture_record")"
+              upload_status="$(jq -r .status "$capture_record")"
+              version_id="$(jq -r '.version_id // "unavailable"' "$capture_record")"
             else
-              echo "Terraform planning failed; private diagnostic capture failed." >&2
+              recorded_key="$diagnostic_key"
+              upload_status="capture helper failed before reporting a result"
+              version_id="unavailable"
+            fi
+            {
+              echo "Private Terraform diagnostic capture:"
+              echo "- Key: \`s3://$PLAN_BUCKET/$recorded_key\`"
+              echo "- Upload and verification result: \`$upload_status\`"
+              echo "- VersionId: \`$version_id\`"
+            } >>"$GITHUB_STEP_SUMMARY"
+            if [[ "$capture_status" != 0 ]]; then
+              echo "Private Terraform diagnostic upload or verification failed; details withheld." >&2
             fi
             exit "$result"
           fi
@@ -356,14 +396,34 @@ jobs:
               echo "Terraform show stderr:"
               cat "$private_dir/terraform-show.stderr"
             } >"$private_dir/terraform-show.log"
-            if python3 gootip-infra/scripts/private_plan_diagnostics.py \
+            readonly diagnostic_key="plans/$PLAN_ID/$GITHUB_RUN_ID/$PLAN_PHASE/terraform-show-diagnostic.log"
+            readonly capture_record="$RUNNER_TEMP/terraform-show-diagnostic-capture.json"
+            readonly capture_stderr="$RUNNER_TEMP/terraform-show-diagnostic-capture.stderr"
+            set +e
+            python3 gootip-infra/scripts/private_plan_diagnostics.py \
               --log-file "$private_dir/terraform-show.log" --plan-id "$PLAN_ID" \
               --run-id "$GITHUB_RUN_ID" --phase "$PLAN_PHASE" --stage show \
-              >/dev/null 2>&1; then
-              echo "Terraform plan serialization failed; its diagnostic is private and expires after 24 hours." \
-                >>"$GITHUB_STEP_SUMMARY"
+              >"$capture_record" 2>"$capture_stderr"
+            capture_status=$?
+            set -e
+            if [[ -s "$capture_record" ]] && jq -e --arg key "$diagnostic_key" \
+              '.key == $key and (.status | type == "string")' "$capture_record" >/dev/null 2>&1; then
+              recorded_key="$(jq -r .key "$capture_record")"
+              upload_status="$(jq -r .status "$capture_record")"
+              version_id="$(jq -r '.version_id // "unavailable"' "$capture_record")"
             else
-              echo "Terraform plan serialization failed; private diagnostic capture failed." >&2
+              recorded_key="$diagnostic_key"
+              upload_status="capture helper failed before reporting a result"
+              version_id="unavailable"
+            fi
+            {
+              echo "Private Terraform diagnostic capture:"
+              echo "- Key: \`s3://$PLAN_BUCKET/$recorded_key\`"
+              echo "- Upload and verification result: \`$upload_status\`"
+              echo "- VersionId: \`$version_id\`"
+            } >>"$GITHUB_STEP_SUMMARY"
+            if [[ "$capture_status" != 0 ]]; then
+              echo "Private Terraform diagnostic upload or verification failed; details withheld." >&2
             fi
             exit "$result"
           fi

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import io
 import os
-import tempfile
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -32,43 +34,69 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
                 diagnostics.diagnostic_key(*values)
 
     @patch("private_plan_diagnostics.subprocess.run")
-    def test_upload_is_versioned_encrypted_and_does_not_expose_aws_errors(self, run):
-        run.return_value.returncode = 0
-        run.return_value.stdout = json.dumps({"VersionId": "version-1"})
+    def test_upload_is_versioned_encrypted_and_verified_by_exact_version(self, run):
         with tempfile.TemporaryDirectory() as directory:
             log_file = Path(directory) / "terraform.log"
-            summary_file = Path(directory) / "summary.md"
             log_file.write_text("private terraform output")
-            with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_file)}):
-                key, version = diagnostics.upload_diagnostic(
-                    log_file,
-                    plan_id="plan-1",
-                    run_id="12345",
-                    phase="prepare",
-                    stage="plan",
-                )
-            summary = summary_file.read_text()
+            run.side_effect = [
+                subprocess.CompletedProcess(
+                    args=[],
+                    returncode=0,
+                    stdout=json.dumps({"VersionId": "version-1"}),
+                    stderr="",
+                ),
+                subprocess.CompletedProcess(
+                    args=[],
+                    returncode=0,
+                    stdout=json.dumps(
+                        {
+                            "VersionId": "version-1",
+                            "ContentLength": log_file.stat().st_size,
+                            "ServerSideEncryption": "AES256",
+                        }
+                    ),
+                    stderr="",
+                ),
+            ]
+            key, version = diagnostics.upload_diagnostic(
+                log_file,
+                plan_id="plan-1",
+                run_id="12345",
+                phase="prepare",
+                stage="plan",
+            )
         self.assertEqual(
             key, "plans/plan-1/12345/prepare/terraform-plan-diagnostic.log"
         )
         self.assertEqual(version, "version-1")
-        self.assertIn(f"s3://{diagnostics.BUCKET}/{key}", summary)
-        self.assertIn("`version-1`", summary)
-        self.assertNotIn("private terraform output", summary)
-        command = run.call_args.args[0]
-        self.assertEqual(command[command.index("--bucket") + 1], diagnostics.BUCKET)
+        put_command = run.call_args_list[0].args[0]
         self.assertEqual(
-            command[command.index("--expected-bucket-owner") + 1], "254234664925"
+            put_command[put_command.index("--bucket") + 1], diagnostics.BUCKET
         )
         self.assertEqual(
-            command[command.index("--server-side-encryption") + 1], "AES256"
+            put_command[put_command.index("--expected-bucket-owner") + 1],
+            "254234664925",
         )
+        self.assertEqual(
+            put_command[put_command.index("--server-side-encryption") + 1],
+            "AES256",
+        )
+        head_command = run.call_args_list[1].args[0]
+        self.assertEqual(head_command[1:3], ["s3api", "head-object"])
+        self.assertEqual(
+            head_command[head_command.index("--key") + 1],
+            key,
+        )
+        self.assertNotIn("--version-id", head_command)
 
     @patch("private_plan_diagnostics.subprocess.run")
-    def test_failed_upload_raises_only_sanitized_error(self, run):
-        run.return_value.returncode = 1
-        run.return_value.stdout = ""
-        run.return_value.stderr = "private AWS error detail"
+    def test_failed_upload_raises_sanitized_error_with_key_and_status(self, run):
+        run.return_value = subprocess.CompletedProcess(
+            args=[],
+            returncode=1,
+            stdout="",
+            stderr="private AWS error detail",
+        )
         with tempfile.TemporaryDirectory() as directory:
             log_file = Path(directory) / "terraform.log"
             log_file.write_text("private terraform output")
@@ -81,6 +109,64 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
                     stage="plan",
                 )
         self.assertNotIn("private AWS error detail", str(raised.exception))
+        self.assertEqual(
+            raised.exception.key,
+            "plans/plan-1/12345/prepare/terraform-plan-diagnostic.log",
+        )
+        self.assertEqual(raised.exception.status, "upload_failed")
+
+    @patch("private_plan_diagnostics.subprocess.run")
+    def test_cli_reports_key_and_version_when_verification_fails(self, run):
+        with tempfile.TemporaryDirectory() as directory:
+            log_file = Path(directory) / "terraform.log"
+            log_file.write_text("private terraform output")
+            run.side_effect = [
+                subprocess.CompletedProcess(
+                    args=[],
+                    returncode=0,
+                    stdout=json.dumps({"VersionId": "version-2"}),
+                    stderr="",
+                ),
+                subprocess.CompletedProcess(
+                    args=[],
+                    returncode=1,
+                    stdout="",
+                    stderr="private AWS head error",
+                ),
+            ]
+            output = io.StringIO()
+            error = io.StringIO()
+            with (
+                patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "private_plan_diagnostics.py",
+                        "--log-file",
+                        str(log_file),
+                        "--plan-id",
+                        "plan-1",
+                        "--run-id",
+                        "12345",
+                        "--phase",
+                        "prepare",
+                        "--stage",
+                        "plan",
+                    ],
+                ),
+                patch("sys.stdout", output),
+                patch("sys.stderr", error),
+            ):
+                result = diagnostics.main()
+        self.assertEqual(result, 1)
+        record = json.loads(output.getvalue())
+        self.assertEqual(
+            record["key"],
+            "plans/plan-1/12345/prepare/terraform-plan-diagnostic.log",
+        )
+        self.assertEqual(record["version_id"], "version-2")
+        self.assertEqual(record["status"], "uploaded_unverified")
+        self.assertNotIn("private AWS head error", error.getvalue())
 
     def test_workflow_captures_each_terraform_command_without_echoing_raw_logs(self):
         workflow = (
@@ -89,14 +175,27 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
         self.assertEqual(workflow.count("private_plan_diagnostics.py"), 3)
         for stage in ("init", "plan", "show"):
             self.assertIn(f"--stage {stage}", workflow)
-        self.assertIn("diagnostic is private and expires after 24 hours", workflow)
+        self.assertIn("Private Terraform diagnostic capture:", workflow)
+        self.assertEqual(workflow.count("Upload and verification result:"), 3)
+        self.assertEqual(workflow.count("VersionId:"), 3)
+        self.assertEqual(workflow.count("terraform-plan-diagnostic-capture.json"), 1)
+        self.assertIn("terraform-init-diagnostic-capture.json", workflow)
+        self.assertIn("terraform-show-diagnostic-capture.json", workflow)
+        self.assertNotIn(
+            "private_plan_diagnostics.py \\\n"
+            "          > /dev/null",
+            workflow,
+        )
         self.assertNotIn('cat "$private_dir/terraform-plan.log"', workflow)
         diagnostics_source = (
             Path(__file__).resolve().parents[1] / "private_plan_diagnostics.py"
         ).read_text()
-        self.assertIn("GITHUB_STEP_SUMMARY", diagnostics_source)
-        self.assertIn("s3://{BUCKET}/{key}", diagnostics_source)
-        self.assertIn("Version ID:", diagnostics_source)
+        self.assertIn('"key": key', diagnostics_source)
+        self.assertIn('"version_id": version_id', diagnostics_source)
+        self.assertIn('"head-object"', diagnostics_source)
+        self.assertIn('metadata.get("VersionId") != version_id', diagnostics_source)
+        self.assertIn('"ContentLength"', diagnostics_source)
+        self.assertIn('"ServerSideEncryption"', diagnostics_source)
 
     def test_workflow_stages_live_db_config_before_initializing_terraform(self):
         workflow = (
@@ -145,6 +244,7 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
             "s3:GetBucketTagging",
             "s3:GetBucketVersioning",
             "s3:GetBucketWebsite",
+            "s3:ListTagsForResource",
             "s3:GetEncryptionConfiguration",
             "s3:GetLifecycleConfiguration",
             "s3:GetReplicationConfiguration",
@@ -154,10 +254,15 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
             "ec2:DescribeInstanceAttribute",
             "ec2:DescribeInstanceCreditSpecifications",
             "ec2:DescribeInstances",
+            "ec2:DescribeInstanceStatus",
             "ec2:DescribeInstanceTypes",
             "ec2:DescribePrefixLists",
             "ec2:DescribeSecurityGroupRules",
+            "ec2:DescribeTags",
             "ec2:DescribeVolumes",
+            "cloudwatch:DescribeAlarms",
+            "cloudwatch:ListTagsForResource",
+            "lambda:GetPolicy",
             "s3:GetBucketPolicy",
             "logs:ListTagsForResource",
             "rds:DescribeDBParameters",
@@ -171,6 +276,10 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
             self.assertIn(action, policy)
         self.assertIn("local.db_config_logs_policy_arn", policy)
         self.assertIn("local.db_config_vpc_policy_arn", policy)
+        self.assertIn("local.cicd_auth_stable_function_arn", policy)
+        self.assertIn("local.cicd_core_stable_function_arn", policy)
+        self.assertIn("function:gootip-auth-${var.env}:stable", policy)
+        self.assertIn("function:gootip-core-${var.env}:stable", policy)
         self.assertIn('apis/nzdgsp46z3"', policy)
         self.assertIn('"apigateway:GET"', policy)
         refresh_policy = policy.split(
@@ -194,6 +303,23 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
         )[1].split("\n  statement {", 1)[0]
         self.assertIn('resources = ["*"]', regional_reads)
         self.assertIn('"aws:RequestedRegion"', regional_reads)
+        self.assertIn("values   = [var.aws_region]", regional_reads)
+        self.assertIn('"ec2:DescribeTags"', regional_reads)
+        self.assertIn('"ec2:DescribeInstanceStatus"', regional_reads)
+        stable_lambda_reads = refresh_policy.split(
+            'sid    = "ReadExactStableLambdaPolicies"',
+            1,
+        )[1].split("\n  statement {", 1)[0]
+        self.assertIn('"lambda:GetPolicy"', stable_lambda_reads)
+        self.assertIn("local.cicd_auth_stable_function_arn", stable_lambda_reads)
+        self.assertIn("local.cicd_core_stable_function_arn", stable_lambda_reads)
+        alarm_reads = refresh_policy.split(
+            'sid    = "ReadExactOperationalAlarms"',
+            1,
+        )[1].split("\n  statement {", 1)[0]
+        self.assertIn('"cloudwatch:DescribeAlarms"', alarm_reads)
+        self.assertIn('"cloudwatch:ListTagsForResource"', alarm_reads)
+        self.assertIn("local.observability_alarm_arns", alarm_reads)
         for resource_scope in (
             "resources = [local.cicd_artifact_bucket_arn]",
             "resources = [local.observability_topic_arn]",
@@ -204,6 +330,13 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
         ):
             self.assertIn(resource_scope, refresh_policy)
         self.assertIn("s3:ResourceAccount", refresh_policy)
+        artifact_bucket_reads = refresh_policy.split(
+            'sid    = "ReadExactReleaseArtifactBucketConfiguration"',
+            1,
+        )[1].split("\n  statement {", 1)[0]
+        self.assertIn('"s3:ListTagsForResource"', artifact_bucket_reads)
+        self.assertIn("local.cicd_artifact_bucket_arn", artifact_bucket_reads)
+        self.assertIn('variable = "s3:ResourceAccount"', artifact_bucket_reads)
         self.assertIn("aws:ResourceTag/purpose", refresh_policy)
         self.assertNotIn("sns:ListSubscriptionsByTopic", refresh_policy)
         generic_attach = admin_policy.split(
