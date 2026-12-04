@@ -140,10 +140,18 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
             "s3:GetEncryptionConfiguration",
             "s3:ListBucket",
             "ec2:DescribeVpcAttribute",
+            "ec2:DescribeInstanceConnectEndpoints",
+            "ec2:DescribeInstances",
+            "ec2:DescribePrefixLists",
+            "ec2:DescribeSecurityGroupRules",
+            "s3:GetBucketPolicy",
             "logs:ListTagsForResource",
             "rds:DescribeDBParameters",
+            "rds:ListTagsForResource",
             "sns:GetTopicAttributes",
+            "sns:ListTagsForResource",
             "budgets:ViewBudget",
+            "budgets:ListTagsForResource",
         ):
             self.assertIn(action, policy)
         self.assertIn("local.db_config_logs_policy_arn", policy)
@@ -158,12 +166,27 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
         ]
         for write_action in (
             "s3:PutObject",
+            "s3:PutBucketPolicy",
             "iam:PassRole",
             "iam:CreateRole",
             "apigateway:POST",
             "apigateway:PATCH",
         ):
             self.assertNotIn(write_action, refresh_policy)
+        regional_reads = refresh_policy.split(
+            'sid    = "ReadRegionalTerraformRefreshInventory"',
+            1,
+        )[1].split("\n  statement {", 1)[0]
+        self.assertIn('resources = ["*"]', regional_reads)
+        self.assertIn('"aws:RequestedRegion"', regional_reads)
+        for resource_scope in (
+            "resources = [local.cicd_artifact_bucket_arn]",
+            "resources = [local.observability_topic_arn]",
+            "resources = [local.observability_budget_arn]",
+            "local.foundation_parameter_group_arn",
+            "local.postgres18_parameter_group_arn",
+        ):
+            self.assertIn(resource_scope, refresh_policy)
         generic_attach = admin_policy.split(
             'sid       = "AttachOnlyReviewedCicdPolicies"',
             1,
