@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Full release, reviewed prepare, or isolated read-only migration validation
+        description: Full release, reviewed prepare, isolated migration validation, or activation planning only
         required: true
         default: full_deploy
         type: choice
-        options: [full_deploy, apply_reviewed_prepare, validate_migrations]
+        options: [full_deploy, apply_reviewed_prepare, validate_migrations, plan_activation_only]
       plan_id:
         description: Short reference for both saved plans
         required: true
@@ -53,17 +53,20 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$MODE" == full_deploy || "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations ]]
+          [[ "$MODE" == full_deploy || "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only ]]
           [[ "$PLAN_ID" =~ ^[A-Za-z0-9._-]{1,78}$ ]]
+          if [[ "$MODE" == plan_activation_only ]]; then
+            [[ "${#PLAN_ID}" -le 70 ]]
+          fi
           expected_commit="$GITHUB_SHA"
-          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations ]]; then
+          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only ]]; then
             expected_commit=a49616a69cde3dbab6c6713330f93cf6bd2ad22e
           fi
           [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$expected_commit"/* ]]
           [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
           [[ "$CANDIDATE_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$CANDIDATE_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
-          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations ]]; then
+          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only ]]; then
             [[ "$CANDIDATE_KEY" == releases/dev/candidates/a49616a69cde3dbab6c6713330f93cf6bd2ad22e/47434083168/4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2.json ]]
             [[ "$CANDIDATE_VERSION_ID" == Y4zooPwcz9lTJqbMYQhzwWktFdF.xDSB ]]
             [[ "$CANDIDATE_SHA256" == 4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2 ]]
@@ -146,6 +149,84 @@ jobs:
             --versions "$RUNNER_TEMP/prepared-versions.json" \
             --run-id "spec11-step9-${GITHUB_RUN_ID}" \
             --output "$RUNNER_TEMP/migration-validation.json"
+
+  resolve-activation-targets:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'plan_activation_only'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      auth_api_version: ${{ steps.resolve.outputs.auth_api_version }}
+      core_api_version: ${{ steps.resolve.outputs.core_api_version }}
+    env:
+      CANDIDATE_KEY: ${{ needs.validate.outputs.candidate_key }}
+      CANDIDATE_VERSION_ID: ${{ needs.validate.outputs.candidate_version_id }}
+      CANDIDATE_SHA256: ${{ needs.validate.outputs.candidate_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/deployment/gootip-ci-deployment
+          role-session-name: step10-resolve-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: "254234664925"
+      - name: Verify identity and fetch the exact prepared candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          identity="$(aws sts get-caller-identity --output json)"
+          [[ "$(jq -r .Account <<<"$identity")" == 254234664925 ]]
+          [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-deployment/* ]]
+          python3 gootip-infra/scripts/release_candidate.py \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version-id "$CANDIDATE_VERSION_ID" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
+            --commit a49616a69cde3dbab6c6713330f93cf6bd2ad22e \
+            --artifact-root "$GITHUB_WORKSPACE"
+          python3 gootip-infra/scripts/verify_migration_results.py \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --results gootip-infra/releases/dev/evidence/step-9-validation-47442098847.json \
+            --auth-runner-version 4 \
+            --core-runner-version 3
+      - name: Resolve exact candidate API versions
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/prepared_release_versions.py \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --api-only \
+            --output "$RUNNER_TEMP/candidate-api-versions.json"
+          auth_version="$(jq -er '.auth.api_version' "$RUNNER_TEMP/candidate-api-versions.json")"
+          core_version="$(jq -er '.core.api_version' "$RUNNER_TEMP/candidate-api-versions.json")"
+          echo "auth_api_version=$auth_version" >>"$GITHUB_OUTPUT"
+          echo "core_api_version=$core_version" >>"$GITHUB_OUTPUT"
+          echo "Candidate API versions verified: Auth=$auth_version Core=$core_version"
+
+  activation-plan-only:
+    needs: [validate, resolve-activation-targets]
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'plan_activation_only'
+    uses: ./.github/workflows/terraform-plan.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      plan_id: ${{ inputs.plan_id }}-activate
+      phase: activate
+      candidate_key: ${{ needs.validate.outputs.candidate_key }}
+      candidate_version_id: ${{ needs.validate.outputs.candidate_version_id }}
+      candidate_sha256: ${{ needs.validate.outputs.candidate_sha256 }}
+      candidate_commit_sha: a49616a69cde3dbab6c6713330f93cf6bd2ad22e
+      auth_stable_version: ${{ needs.resolve-activation-targets.outputs.auth_api_version }}
+      core_stable_version: ${{ needs.resolve-activation-targets.outputs.core_api_version }}
 
   prepare:
     needs: [validate, prepare-plan]

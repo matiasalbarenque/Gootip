@@ -71,6 +71,22 @@ class PreparedReleaseVersionsTests(unittest.TestCase):
         with self.assertRaisesRegex(prepared.VersionResolutionError, "does not target"):
             prepared.resolve_versions(self.candidate)
 
+    @patch("prepared_release_versions.aws_json")
+    def test_api_only_does_not_read_or_resolve_migration_runners(self, aws_json):
+        def response(args):
+            if args[:2] == ["lambda", "list-versions-by-function"]:
+                return {"Versions": [{"Version": "2", "CodeSha256": code_sha("a" * 64)}]}
+            return {"Version": args[-1], "CodeSha256": code_sha("a" * 64)}
+
+        aws_json.side_effect = response
+        versions = prepared.resolve_api_versions(self.candidate)
+        self.assertEqual(versions["auth"], {"api_version": "2"})
+        self.assertEqual(versions["core"], {"api_version": "2"})
+        self.assertEqual(aws_json.call_count, 2)
+        self.assertFalse(
+            any("migrations" in call.args[0][3] for call in aws_json.call_args_list)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

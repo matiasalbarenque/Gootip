@@ -1,0 +1,24 @@
+{
+  "auth": {
+    "commit_sha": "a49616a69cde3dbab6c6713330f93cf6bd2ad22e",
+    "evidence_type": "validate_only",
+    "history_sha256": "8e1500183e9e0c09bcc8cdd36232c1323b3dfcd70cada4c16062357c7bc5ab38",
+    "manifest_sha256": "71d904de09d84ae8f99f48e49dea9a5d888ec8d4c7f3192a78ce19312718d158",
+    "operation": "validate",
+    "pending": [],
+    "run_id": "spec11-step9-47442098847-auth-validate",
+    "runner_version": "4",
+    "status": "succeeded"
+  },
+  "core": {
+    "commit_sha": "a49616a69cde3dbab6c6713330f93cf6bd2ad22e",
+    "evidence_type": "validate_only",
+    "history_sha256": "a3e7a7a527589968494e0157e4dec733ab549cb4295fd657e582f2a962983032",
+    "manifest_sha256": "da6f760085bb58163320af39f2abcbe69745df003630134c08ab019a84075c86",
+    "operation": "validate",
+    "pending": [],
+    "run_id": "spec11-step9-47442098847-core-validate",
+    "runner_version": "3",
+    "status": "succeeded"
+  }
+}

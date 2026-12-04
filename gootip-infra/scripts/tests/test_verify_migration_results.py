@@ -47,6 +47,31 @@ class VerifyMigrationResultsTests(unittest.TestCase):
             self.candidate, self.results, {"auth": "4", "core": "4"}
         )
 
+    def test_accepts_read_only_validation_evidence_without_apply_operations(self):
+        results = {
+            service: {
+                "evidence_type": "validate_only",
+                "operation": "validate",
+                "commit_sha": self.candidate["commit_sha"],
+                "runner_version": "4",
+                "manifest_sha256": self.candidate["services"][service]["artifacts"][
+                    "migration"
+                ]["migration_manifest_sha256"],
+                "status": "succeeded",
+                "history_sha256": "c" * 64,
+                "pending": [],
+                "run_id": f"spec11-step9-47442098847-{service}-validate",
+            }
+            for service in ("auth", "core")
+        }
+        verify.verify_results(
+            self.candidate, results, {"auth": "4", "core": "4"}
+        )
+
+        pending = {**results, "auth": {**results["auth"], "pending": ["000003"]}}
+        with self.assertRaisesRegex(ValueError, "read-only validation"):
+            verify.verify_results(self.candidate, pending, {"auth": "4", "core": "4"})
+
     def test_rejects_wrong_manifest_runner_or_pending_work(self):
         altered = {**self.results, "auth": {**self.results["auth"], "manifest_sha256": "d" * 64}}
         with self.assertRaisesRegex(ValueError, "incomplete or mismatched"):

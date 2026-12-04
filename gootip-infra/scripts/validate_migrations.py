@@ -45,6 +45,9 @@ def validate_candidate(candidate: dict, versions: dict[str, dict[str, str]], run
             raise MigrationError(f"{service}: {error}") from error
         pending = response["pending_ids" if service == "auth" else "pending_names"]
         results[service] = {
+            "evidence_type": "validate_only",
+            "operation": response["operation"],
+            "commit_sha": response["commit_sha"],
             "runner_version": version,
             "manifest_sha256": manifest,
             "status": response["status"],

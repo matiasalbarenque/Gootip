@@ -25,6 +25,10 @@ on:
         description: SHA-256 of the exact candidate record bytes
         required: false
         type: string
+      candidate_commit_sha:
+        description: Commit SHA recorded by the immutable candidate (defaults to the workflow SHA)
+        required: false
+        type: string
       auth_stable_version:
         description: Stable Auth version for activate phase
         required: false
@@ -50,6 +54,9 @@ on:
       candidate_sha256:
         required: false
         type: string
+      candidate_commit_sha:
+        required: false
+        type: string
       auth_stable_version:
         required: false
         type: string
@@ -73,6 +80,8 @@ on:
         value: ${{ jobs.plan.outputs.auth_stable_version }}
       core_stable_version:
         value: ${{ jobs.plan.outputs.core_stable_version }}
+      expires_at:
+        value: ${{ jobs.plan.outputs.expires_at }}
 
 permissions:
   contents: read
@@ -97,6 +106,7 @@ jobs:
       candidate_sha256: ${{ steps.create-plan.outputs.candidate_sha256 }}
       auth_stable_version: ${{ steps.phase-targets.outputs.auth_stable_version }}
       core_stable_version: ${{ steps.phase-targets.outputs.core_stable_version }}
+      expires_at: ${{ steps.create-plan.outputs.expires_at }}
     env:
       AWS_REGION: us-east-2
       TF_IN_AUTOMATION: "true"
@@ -120,6 +130,7 @@ jobs:
       CANDIDATE_KEY: ${{ inputs.candidate_key }}
       CANDIDATE_VERSION_ID: ${{ inputs.candidate_version_id }}
       CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+      CANDIDATE_COMMIT_SHA: ${{ inputs.candidate_commit_sha || github.sha }}
       INPUT_AUTH_STABLE_VERSION: ${{ inputs.auth_stable_version }}
       INPUT_CORE_STABLE_VERSION: ${{ inputs.core_stable_version }}
       PLAN_BUCKET: gootip-deployment-artifacts-254234664925
@@ -154,10 +165,18 @@ jobs:
           if [[ "$PLAN_PHASE" == adoption ]]; then
             [[ -z "$CANDIDATE_KEY$CANDIDATE_VERSION_ID$CANDIDATE_SHA256" ]]
           else
-            [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$GITHUB_SHA"/* ]]
+            [[ "$CANDIDATE_COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
+            [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$CANDIDATE_COMMIT_SHA"/* ]]
             [[ "$CANDIDATE_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
             [[ "$CANDIDATE_SHA256" =~ ^[0-9a-f]{64}$ ]]
             [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
+            if [[ "$CANDIDATE_COMMIT_SHA" != "$GITHUB_SHA" ]]; then
+              [[ "$PLAN_PHASE" == activate ]]
+              [[ "$CANDIDATE_COMMIT_SHA" == a49616a69cde3dbab6c6713330f93cf6bd2ad22e ]]
+              [[ "$CANDIDATE_KEY" == releases/dev/candidates/a49616a69cde3dbab6c6713330f93cf6bd2ad22e/47434083168/4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2.json ]]
+              [[ "$CANDIDATE_VERSION_ID" == Y4zooPwcz9lTJqbMYQhzwWktFdF.xDSB ]]
+              [[ "$CANDIDATE_SHA256" == 4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2 ]]
+            fi
           fi
           if [[ "$PLAN_PHASE" == activate ]]; then
             [[ "$INPUT_AUTH_STABLE_VERSION" =~ ^[1-9][0-9]*$ ]]
@@ -205,7 +224,7 @@ jobs:
             --candidate-key "$CANDIDATE_KEY" \
             --candidate-version-id "$CANDIDATE_VERSION_ID" \
             --candidate-sha256 "$CANDIDATE_SHA256" \
-            --commit "$GITHUB_SHA" \
+            --commit "$CANDIDATE_COMMIT_SHA" \
             --artifact-root "$GITHUB_WORKSPACE"
       - name: Verify staged candidate RDS CA layer against pinned digest
         if: env.PLAN_PHASE != 'adoption'
@@ -639,4 +658,7 @@ jobs:
             echo "record_key=$key_prefix/plan-record.json"
             echo "record_version_id=$(jq -er .VersionId "$record_upload")"
             echo "candidate_sha256=${CANDIDATE_SHA256:-}"
+            echo "expires_at=$expires"
           } >>"$GITHUB_OUTPUT"
+          jq -r '"Private saved plan verified: plan_id=\(.plan_id), plan_sha256=\(.plan_sha256), expires_at=\(.expires_at), actions=\(.resource_actions.create) create/\(.resource_actions.update) update/\(.resource_actions.delete) delete/\(.resource_actions.replace) replace, sensitive_changes=\(.sensitive_changes), destructive_changes=\(.destructive_changes)"' \
+            "$private_dir/plan-record.json"
