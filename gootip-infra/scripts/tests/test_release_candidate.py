@@ -82,6 +82,11 @@ class ReleaseCandidateTests(unittest.TestCase):
         candidate = self.fetch()
         self.assertEqual(candidate["workflow_run_id"], "101")
         self.assertEqual(candidate["aws_account_id"], release_candidate.ACCOUNT_ID)
+        layer = self.root / "download/gootip-infra/rds-ca-layer.zip"
+        self.assertEqual(
+            layer.with_name(layer.name + ".sha256").read_text(),
+            f"{sha256(layer.read_bytes())}  rds-ca-layer.zip\n",
+        )
         for service, config in release_candidate.verifier.SERVICES.items():
             for name, (filename, _, _) in config["artifacts"].items():
                 path = self.root / "download" / config["directory"] / filename
