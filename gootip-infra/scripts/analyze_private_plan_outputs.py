@@ -54,6 +54,14 @@ def summarize_plan(plan: dict[str, Any], phase: str) -> str:
         before_state = "unknown" if before_unknown else "known"
         after_state = "unknown until apply" if after_unknown else "known"
         sensitive = before_sensitive or after_sensitive
+        actions = change.get("actions", [])
+        if before_unknown or after_unknown:
+            value_comparison = "value comparison unavailable"
+        elif change.get("before") == change.get("after"):
+            value_comparison = "prior and proposed values are equal"
+        else:
+            value_comparison = "prior and proposed values differ"
+        action_text = ", ".join(actions) if isinstance(actions, list) else "unknown"
 
         expression = configured_outputs.get(name, {}).get("expression", {})
         references = expression.get("references", []) if isinstance(expression, dict) else []
@@ -103,6 +111,7 @@ def summarize_plan(plan: dict[str, Any], phase: str) -> str:
         ) or "no direct resource dependency found"
         lines.append(
             f"- {name}: prior value {before_state}; proposed value {after_state}; "
+            f"output action(s): {action_text}; {value_comparison}; "
             f"{'sensitive value withheld' if sensitive else 'value withheld'}; "
             f"dependencies: {dependency_text}. {assessment}"
         )

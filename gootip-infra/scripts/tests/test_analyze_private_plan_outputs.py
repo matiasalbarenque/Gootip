@@ -47,6 +47,7 @@ class PrivatePlanOutputTests(unittest.TestCase):
         summary = summarize_plan(plan, "prepare")
         self.assertIn("prior value known", summary)
         self.assertIn("proposed value unknown until apply", summary)
+        self.assertIn("value comparison unavailable", summary)
         self.assertIn("EXPECTED PREPARE CONSEQUENCE", summary)
         self.assertNotIn("private-old-name", summary)
 
@@ -84,6 +85,7 @@ class PrivatePlanOutputTests(unittest.TestCase):
         summary = summarize_plan(plan, "prepare")
         self.assertIn("prior value known", summary)
         self.assertIn("proposed value known", summary)
+        self.assertIn("prior and proposed values differ", summary)
         self.assertIn("UNEXPLAINED BY PREPARE", summary)
         self.assertNotIn("private-old-endpoint", summary)
         self.assertNotIn("private-new-endpoint", summary)
