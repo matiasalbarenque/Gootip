@@ -31,6 +31,7 @@ def get_exact_object(bucket: str, key: str, version_id: str, destination: Path) 
             "--output",
             "json",
         ],
+        check=False,
         capture_output=True,
         text=True,
     )
@@ -80,7 +81,9 @@ def verify_supplemental_review(
         or any(supplement[field].get(key) != item for key, item in value.items())
         for field, value in expected.items()
     ):
-        raise ValueError("supplemental plan review does not match the approved artifacts")
+        raise ValueError(
+            "supplemental plan review does not match the approved artifacts"
+        )
     if (
         record.get("plan_object_key") != args.plan_key
         or record.get("plan_object_version") != args.plan_version_id
@@ -127,7 +130,9 @@ def fetch_and_verify(args: argparse.Namespace) -> None:
     saved_record = json.loads(record.read_text())
     plan_json = args.output_dir / "terraform-plan.json"
     if args.supplement_key:
-        get_exact_object(args.bucket, args.plan_json_key, args.plan_json_version_id, plan_json)
+        get_exact_object(
+            args.bucket, args.plan_json_key, args.plan_json_version_id, plan_json
+        )
         if review.sha256_file(plan_json) != args.plan_json_sha256:
             raise ValueError("saved plan JSON bytes do not match the approved digest")
         supplement_path = args.output_dir / "supplemental-review.json"
@@ -138,10 +143,19 @@ def fetch_and_verify(args: argparse.Namespace) -> None:
             supplement_path,
         )
         if review.sha256_file(supplement_path) != args.supplement_sha256:
-            raise ValueError("supplemental review bytes do not match the approved digest")
+            raise ValueError(
+                "supplemental review bytes do not match the approved digest"
+            )
         supplement = json.loads(supplement_path.read_text())
-        verify_supplemental_review(supplement, saved_record, record, plan, plan_json, args)
+        verify_supplemental_review(
+            supplement, saved_record, record, plan, plan_json, args
+        )
     elif saved_record.get("plan_json_sha256"):
+        if (
+            args.plan_json_key
+            and saved_record.get("plan_json_object_key") != args.plan_json_key
+        ):
+            raise ValueError("plan record points to an unexpected plan JSON key")
         get_exact_object(
             args.bucket,
             saved_record["plan_json_object_key"],
@@ -174,19 +188,37 @@ def fetch_and_verify(args: argparse.Namespace) -> None:
     )
     review.verify_plan(verify_args)
     if saved_record.get("destructive_changes"):
-        raise ValueError("release plan contains deletes or replacements; apply is blocked")
+        raise ValueError(
+            "release plan contains deletes or replacements; apply is blocked"
+        )
 
 
 def verify_state(args: argparse.Namespace) -> None:
     record = json.loads(args.record.read_text())
-    supplement = json.loads(args.supplement.read_text())
-    verify_current_state(
-        record,
-        supplement,
-        args.state_file,
-        args.s3_state_file,
-        args.state_object_version,
-    )
+    if args.supplement:
+        supplement = json.loads(args.supplement.read_text())
+        verify_current_state(
+            record,
+            supplement,
+            args.state_file,
+            args.s3_state_file,
+            args.state_object_version,
+        )
+        return
+
+    state = json.loads(args.state_file.read_text())
+    s3_state = json.loads(args.s3_state_file.read_text())
+    if (
+        record.get("state_lineage") != args.expected_state_lineage
+        or record.get("state_serial") != args.expected_state_serial
+        or record.get("state_object_version") != args.state_object_version
+        or state.get("lineage") != args.expected_state_lineage
+        or state.get("serial") != args.expected_state_serial
+        or s3_state.get("lineage") != args.expected_state_lineage
+        or s3_state.get("serial") != args.expected_state_serial
+        or s3_state != state
+    ):
+        raise ValueError("Terraform state changed since the reviewed plan")
 
 
 def main() -> int:
@@ -194,10 +226,12 @@ def main() -> int:
         parser = argparse.ArgumentParser()
         parser.add_argument("command")
         parser.add_argument("--record", type=Path, required=True)
-        parser.add_argument("--supplement", type=Path, required=True)
+        parser.add_argument("--supplement", type=Path)
         parser.add_argument("--state-file", type=Path, required=True)
         parser.add_argument("--s3-state-file", type=Path, required=True)
         parser.add_argument("--state-object-version", required=True)
+        parser.add_argument("--expected-state-lineage", required=True)
+        parser.add_argument("--expected-state-serial", type=int, required=True)
         args = parser.parse_args()
     else:
         parser = argparse.ArgumentParser()
@@ -217,7 +251,9 @@ def main() -> int:
         parser.add_argument("--state-serial", type=int)
         parser.add_argument("--state-object-version")
         parser.add_argument("--expected-plan-id", required=True)
-        parser.add_argument("--expected-phase", choices=("prepare", "activate"), required=True)
+        parser.add_argument(
+            "--expected-phase", choices=("prepare", "activate"), required=True
+        )
         parser.add_argument("--expected-commit-sha", required=True)
         parser.add_argument("--candidate-key", required=True)
         parser.add_argument("--candidate-version-id", required=True)
@@ -248,7 +284,10 @@ def main() -> int:
         else:
             fetch_and_verify(args)
     except (OSError, ValueError, json.JSONDecodeError, review.PlanReviewError) as error:
-        print(f"saved plan verification failed; apply is blocked: {error}", file=sys.stderr)
+        print(
+            f"saved plan verification failed; apply is blocked: {error}",
+            file=sys.stderr,
+        )
         return 1
     print(
         "Terraform state identity verified."

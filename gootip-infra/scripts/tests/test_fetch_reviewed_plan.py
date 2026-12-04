@@ -11,7 +11,7 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-import fetch_reviewed_plan as fetch  # noqa: E402
+import fetch_reviewed_plan as fetch
 
 
 class ReviewedPlanSupplementTests(unittest.TestCase):
@@ -68,7 +68,9 @@ class ReviewedPlanSupplementTests(unittest.TestCase):
                 },
             }
 
-            fetch.verify_supplemental_review(supplement, record, record_path, plan, plan_json, args)
+            fetch.verify_supplemental_review(
+                supplement, record, record_path, plan, plan_json, args
+            )
 
             supplement["plan_json"]["sha256"] = "0" * 64
             with self.assertRaisesRegex(ValueError, "approved artifacts"):
@@ -90,11 +92,40 @@ class ReviewedPlanSupplementTests(unittest.TestCase):
             }
             s3_state_file = Path(directory) / "s3-state.json"
             s3_state_file.write_bytes(state_file.read_bytes())
-            fetch.verify_current_state({}, supplement, state_file, s3_state_file, "state-version")
+            fetch.verify_current_state(
+                {}, supplement, state_file, s3_state_file, "state-version"
+            )
             with self.assertRaisesRegex(ValueError, "state changed"):
                 fetch.verify_current_state(
                     {}, supplement, state_file, s3_state_file, "new-state-version"
                 )
+
+    def test_current_state_can_be_verified_against_plan_record_without_supplement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = {"lineage": "lineage-id", "serial": 17, "resources": []}
+            state_file = Path(directory) / "state.json"
+            state_file.write_text(json.dumps(state))
+            s3_state_file = Path(directory) / "s3-state.json"
+            s3_state_file.write_text(json.dumps(state))
+            record = {
+                "state_lineage": "lineage-id",
+                "state_serial": 17,
+                "state_object_version": "state-version",
+            }
+            args = Namespace(
+                record=Path(directory) / "plan-record.json",
+                supplement=None,
+                state_file=state_file,
+                s3_state_file=s3_state_file,
+                state_object_version="state-version",
+                expected_state_lineage="lineage-id",
+                expected_state_serial=17,
+            )
+            args.record.write_text(json.dumps(record))
+            fetch.verify_state(args)
+            args.state_object_version = "changed-version"
+            with self.assertRaisesRegex(ValueError, "state changed"):
+                fetch.verify_state(args)
 
 
 if __name__ == "__main__":
