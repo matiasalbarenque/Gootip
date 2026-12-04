@@ -14,7 +14,7 @@ ACCOUNT_ID = "254234664925"
 PLAN_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 RUN_ID_RE = re.compile(r"^[0-9]+$")
 PHASES = {"adoption", "prepare", "activate"}
-STAGES = {"init", "plan", "show"}
+STAGES = {"init", "plan", "show", "scope"}
 AWS_ERROR_CODE_RE = re.compile(r"\bAn error occurred \(([A-Za-z0-9]+)\)")
 
 

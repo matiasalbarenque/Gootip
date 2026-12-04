@@ -437,8 +437,47 @@ jobs:
             exit "$result"
           fi
           if [[ "$PLAN_PHASE" != adoption ]]; then
+            scope_diagnostic="$private_dir/release-plan-scope-diagnostic.json"
+            scope_status=0
             python3 gootip-infra/scripts/check_release_plan_scope.py \
-              --plan-json "$plan_json" --phase "$PLAN_PHASE"
+              --plan-json "$plan_json" --phase "$PLAN_PHASE" \
+              --diagnostic-output "$scope_diagnostic" \
+              >"$private_dir/release-plan-scope.stdout" \
+              2>"$private_dir/release-plan-scope.stderr" || scope_status=$?
+            if [[ "$scope_status" != 0 ]]; then
+              readonly diagnostic_key="plans/$PLAN_ID/$GITHUB_RUN_ID/$PLAN_PHASE/terraform-scope-diagnostic.log"
+              readonly capture_record="$RUNNER_TEMP/terraform-scope-diagnostic-capture.json"
+              readonly capture_stderr="$RUNNER_TEMP/terraform-scope-diagnostic-capture.stderr"
+              capture_status=0
+              python3 gootip-infra/scripts/private_plan_diagnostics.py \
+                --log-file "$scope_diagnostic" --plan-id "$PLAN_ID" \
+                --run-id "$GITHUB_RUN_ID" --phase "$PLAN_PHASE" --stage scope \
+                >"$capture_record" 2>"$capture_stderr" || capture_status=$?
+              if [[ -s "$capture_record" ]] && jq -e --arg key "$diagnostic_key" \
+                '.key == $key and (.status | type == "string")' "$capture_record" >/dev/null 2>&1; then
+                recorded_key="$(jq -r .key "$capture_record")"
+                upload_status="$(jq -r .status "$capture_record")"
+                version_id="$(jq -r '.version_id // "unavailable"' "$capture_record")"
+                aws_error_code="$(jq -r '.aws_error_code // "none"' "$capture_record")"
+              else
+                recorded_key="$diagnostic_key"
+                upload_status="capture helper failed before reporting a result"
+                version_id="unavailable"
+                aws_error_code="unavailable"
+              fi
+              {
+                echo "Private Terraform diagnostic capture:"
+                echo "- Key: \`s3://$PLAN_BUCKET/$recorded_key\`"
+                echo "- Upload and verification result: \`$upload_status\`"
+                echo "- VersionId: \`$version_id\`"
+                echo "- Sanitized AWS error code: \`$aws_error_code\`"
+              } >>"$GITHUB_STEP_SUMMARY"
+              if [[ "$capture_status" != 0 ]]; then
+                echo "Private plan scope diagnostic capture failed; details withheld." >&2
+              fi
+              echo "Release plan scope rejected; private sanitized diagnostic capture attempted." >&2
+              exit "$scope_status"
+            fi
           fi
           plan_key="$key_prefix/terraform.tfplan"
           json_key="$key_prefix/terraform-plan.json"
