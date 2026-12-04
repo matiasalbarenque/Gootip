@@ -59,10 +59,11 @@ jobs:
           if ! aws s3api get-object \
             --bucket "$bucket" \
             --key "$key" \
-            --version-id "$version_id" \
             --expected-bucket-owner 254234664925 \
             --region us-east-2 \
             "$diagnostic" >"$metadata" 2>"$read_error"; then
+            aws_error_code="$(sed -nE 's/.*An error occurred \(([A-Za-z0-9]+)\).*/\1/p' "$read_error" | head -n 1)"
+            aws_error_code="${aws_error_code:-unavailable}"
             if grep -q "NoSuchKey" "$read_error"; then
               echo "The specifically authorized diagnostic object does not exist." \
                 >>"$GITHUB_STEP_SUMMARY"
@@ -70,9 +71,15 @@ jobs:
               echo "The specifically authorized diagnostic could not be read; details withheld." \
                 >>"$GITHUB_STEP_SUMMARY"
             fi
+            echo "Diagnostic read failed; sanitized AWS error code: $aws_error_code"
             exit 1
           fi
-          [[ "$(jq -r .VersionId "$metadata")" == "$version_id" ]]
+          actual_version_id="$(jq -r .VersionId "$metadata")"
+          if [[ "$actual_version_id" != "$version_id" ]]; then
+            echo "Diagnostic read failed; the current VersionId did not match the requested version."
+            exit 1
+          fi
+          echo "Diagnostic read verified for the requested VersionId; sanitized AWS error code: none."
 
           python3 gootip-infra/scripts/summarize_private_plan_diagnostic.py \
             "$diagnostic" | tee -a "$GITHUB_STEP_SUMMARY"
