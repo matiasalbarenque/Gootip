@@ -20,6 +20,7 @@ REGION = "us-east-2"
 FUNCTIONS = {
     "auth": ("gootip-auth-dev", "gootip-auth"),
     "core": ("gootip-core-dev", "gootip-core"),
+    "db-config": ("lambda_db_config", "gootip-db-config"),
 }
 
 
@@ -92,14 +93,23 @@ def download(service: str, destination: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--auth-output", type=Path, required=True)
-    parser.add_argument("--core-output", type=Path, required=True)
+    parser.add_argument("--auth-output", type=Path)
+    parser.add_argument("--core-output", type=Path)
+    parser.add_argument("--db-config-output", type=Path)
     args = parser.parse_args()
-    try:
+    outputs = tuple(
+        (service, destination)
         for service, destination in (
             ("auth", args.auth_output),
             ("core", args.core_output),
-        ):
+            ("db-config", args.db_config_output),
+        )
+        if destination is not None
+    )
+    if not outputs:
+        parser.error("at least one package output is required")
+    try:
+        for service, destination in outputs:
             digest = download(service, destination)
             print(f"{service}: exact deployed package verified ({digest})")
     except (

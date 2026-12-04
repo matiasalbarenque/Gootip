@@ -220,6 +220,13 @@ jobs:
           [[ "$(jq -r .Account <<<"$identity")" == "254234664925" ]]
           [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-planning/* ]]
           jq '{Account, Arn}' <<<"$identity"
+      - name: Stage and verify deployed DB-config package
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 gootip-infra/scripts/fetch_live_lambda_inputs.py \
+            --db-config-output "$GITHUB_WORKSPACE/gootip-db-config/lambda.zip"
       - name: Stage the adopted live Auth and Core packages
         if: env.PLAN_PHASE == 'adoption'
         shell: bash
