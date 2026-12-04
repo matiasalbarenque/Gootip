@@ -2,6 +2,15 @@ name: Recover one private Terraform diagnostic
 
 on:
   workflow_dispatch:
+    inputs:
+      diagnostic_key:
+        description: Exact private diagnostic key printed by the failed run
+        required: true
+        type: string
+      diagnostic_version_id:
+        description: Exact S3 VersionId printed by the failed run
+        required: true
+        type: string
 
 permissions: {}
 
@@ -26,11 +35,15 @@ jobs:
           allowed-account-ids: "254234664925"
       - name: Verify planning identity and read the one authorized object
         shell: bash
+        env:
+          DIAGNOSTIC_KEY: ${{ inputs.diagnostic_key }}
+          DIAGNOSTIC_VERSION_ID: ${{ inputs.diagnostic_version_id }}
         run: |
           set -euo pipefail
           umask 077
           readonly bucket="gootip-deployment-artifacts-254234664925"
-          readonly key="plans/spec11-refresh-prepare-2/47253176242/prepare/terraform-plan-diagnostic.log"
+          readonly key="$DIAGNOSTIC_KEY"
+          readonly version_id="$DIAGNOSTIC_VERSION_ID"
           readonly private_dir="$RUNNER_TEMP/private-diagnostic"
           mkdir -m 700 "$private_dir"
           readonly diagnostic="$private_dir/terraform-plan-diagnostic.log"
@@ -40,10 +53,13 @@ jobs:
           identity="$(aws sts get-caller-identity --output json)"
           [[ "$(jq -r .Account <<<"$identity")" == "254234664925" ]]
           [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-planning/* ]]
+          [[ "$key" =~ ^plans/[A-Za-z0-9._-]{1,80}/[0-9]+/(adoption|prepare|activate)/terraform-(init|plan|show|scope)-diagnostic\.log$ ]]
+          [[ "$version_id" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
 
           if ! aws s3api get-object \
             --bucket "$bucket" \
             --key "$key" \
+            --version-id "$version_id" \
             --expected-bucket-owner 254234664925 \
             --region us-east-2 \
             "$diagnostic" >"$metadata" 2>"$read_error"; then
@@ -56,6 +72,7 @@ jobs:
             fi
             exit 1
           fi
+          [[ "$(jq -r .VersionId "$metadata")" == "$version_id" ]]
 
           python3 gootip-infra/scripts/summarize_private_plan_diagnostic.py \
             "$diagnostic" | tee -a "$GITHUB_STEP_SUMMARY"

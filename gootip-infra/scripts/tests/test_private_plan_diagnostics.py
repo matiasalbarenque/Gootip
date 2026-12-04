@@ -22,6 +22,10 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
             diagnostics.diagnostic_key("plan-1", "12345", "prepare", "plan"),
             "plans/plan-1/12345/prepare/terraform-plan-diagnostic.log",
         )
+        self.assertEqual(
+            diagnostics.diagnostic_key("plan-1", "12345", "prepare", "scope"),
+            "plans/plan-1/12345/prepare/terraform-scope-diagnostic.log",
+        )
         for values in (
             ("../plan", "12345", "prepare", "plan"),
             ("plan", "../12345", "prepare", "plan"),
@@ -32,6 +36,30 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
                 self.assertRaises(diagnostics.DiagnosticUploadError),
             ):
                 diagnostics.diagnostic_key(*values)
+
+    def test_scope_summary_reports_only_sanitized_plan_scope_metadata(self):
+        from summarize_private_plan_diagnostic import summarize_diagnostic
+
+        summary = summarize_diagnostic(
+            json.dumps(
+                {
+                    "phase": "prepare",
+                    "unexpected_resources": [
+                        {
+                            "address": "aws_rds_cluster.main",
+                            "actions": ["update"],
+                        }
+                    ],
+                    "changed_output_names": ["api_url"],
+                    "aws_error_code": None,
+                    "private_value": "must-not-appear",
+                }
+            )
+        )
+        self.assertIn("aws_rds_cluster.main (update)", summary)
+        self.assertIn("api_url", summary)
+        self.assertIn("none (scope check, not an AWS denial)", summary)
+        self.assertNotIn("must-not-appear", summary)
 
     @patch("private_plan_diagnostics.subprocess.run")
     def test_upload_is_versioned_encrypted_and_verified_by_exact_version(self, run):
@@ -175,13 +203,13 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
         workflow = (
             Path(__file__).resolve().parents[3] / ".github/workflows/terraform-plan.yml"
         ).read_text()
-        self.assertEqual(workflow.count("private_plan_diagnostics.py"), 3)
-        for stage in ("init", "plan", "show"):
+        self.assertEqual(workflow.count("private_plan_diagnostics.py"), 4)
+        for stage in ("init", "plan", "show", "scope"):
             self.assertIn(f"--stage {stage}", workflow)
         self.assertIn("Private Terraform diagnostic capture:", workflow)
-        self.assertEqual(workflow.count("Upload and verification result:"), 3)
-        self.assertEqual(workflow.count("VersionId:"), 3)
-        self.assertEqual(workflow.count("Sanitized AWS error code:"), 3)
+        self.assertEqual(workflow.count("Upload and verification result:"), 4)
+        self.assertEqual(workflow.count("VersionId:"), 4)
+        self.assertEqual(workflow.count("Sanitized AWS error code:"), 4)
         self.assertEqual(workflow.count("terraform-plan-diagnostic-capture.json"), 1)
         self.assertIn("terraform-init-diagnostic-capture.json", workflow)
         self.assertIn("terraform-show-diagnostic-capture.json", workflow)

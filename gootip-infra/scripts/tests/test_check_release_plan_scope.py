@@ -57,6 +57,44 @@ class ReleasePlanScopeTests(unittest.TestCase):
             ):
                 scope.check_plan(plan, phase)
 
+    def test_scope_diagnostic_contains_only_resource_actions_and_output_names(self):
+        plan = {
+            "resource_changes": [
+                {
+                    "address": "aws_rds_cluster.main",
+                    "change": {
+                        "actions": ["update"],
+                        "before": {"password": "must-not-appear"},
+                        "after": {"password": "must-not-appear"},
+                    },
+                }
+            ],
+            "output_changes": {
+                "api_url": {
+                    "actions": ["update"],
+                    "before": "https://private.example",
+                    "after": "https://private.example",
+                }
+            },
+        }
+        diagnostic = scope.scope_diagnostic(plan, "prepare")
+        self.assertEqual(
+            diagnostic,
+            {
+                "phase": "prepare",
+                "unexpected_resources": [
+                    {
+                        "address": "aws_rds_cluster.main",
+                        "actions": ["update"],
+                    }
+                ],
+                "changed_output_names": ["api_url"],
+                "aws_error_code": None,
+            },
+        )
+        self.assertNotIn("must-not-appear", str(diagnostic))
+        self.assertNotIn("private.example", str(diagnostic))
+
 
 if __name__ == "__main__":
     unittest.main()

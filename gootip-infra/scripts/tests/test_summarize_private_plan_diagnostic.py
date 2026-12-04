@@ -42,21 +42,24 @@ arn:aws:s3:::private-bucket. RequestID: secret-request-id
         self.assertIn("Terraform/provider error", summary)
         self.assertNotIn("secret-value", summary)
 
-    def test_recovery_workflow_reads_only_the_authorized_object(self):
+    def test_recovery_workflow_reads_only_the_exact_versioned_private_object(self):
         workflow = (
             Path(__file__).resolve().parents[3]
             / ".github/workflows/recover-private-plan-diagnostic.yml"
         ).read_text()
+        self.assertIn("diagnostic_key:", workflow)
+        self.assertIn("diagnostic_version_id:", workflow)
+        self.assertIn("DIAGNOSTIC_KEY: ${{ inputs.diagnostic_key }}", workflow)
         self.assertIn(
-            "plans/spec11-refresh-prepare-2/47253176242/prepare/"
-            "terraform-plan-diagnostic.log",
-            workflow,
+            "terraform-(init|plan|show|scope)-diagnostic\\.log", workflow
         )
         self.assertIn(
             "arn:aws:iam::254234664925:role/gootip/cicd/planning/gootip-ci-planning",
             workflow,
         )
         self.assertIn("s3api get-object", workflow)
+        self.assertIn("--version-id \"$version_id\"", workflow)
+        self.assertIn('[[ "$(jq -r .VersionId "$metadata")" == "$version_id" ]]', workflow)
         self.assertIn('tee -a "$GITHUB_STEP_SUMMARY"', workflow)
         self.assertNotIn("terraform plan", workflow)
         self.assertNotIn("s3api put-object", workflow)
