@@ -58,8 +58,10 @@ arn:aws:s3:::private-bucket. RequestID: secret-request-id
             workflow,
         )
         self.assertIn("s3api get-object", workflow)
-        self.assertIn("--version-id \"$version_id\"", workflow)
-        self.assertIn('[[ "$(jq -r .VersionId "$metadata")" == "$version_id" ]]', workflow)
+        self.assertNotIn("--version-id", workflow)
+        self.assertIn('actual_version_id="$(jq -r .VersionId "$metadata")"', workflow)
+        self.assertIn('[[ "$actual_version_id" != "$version_id" ]]', workflow)
+        self.assertIn("sanitized AWS error code:", workflow)
         self.assertIn('tee -a "$GITHUB_STEP_SUMMARY"', workflow)
         self.assertNotIn("terraform plan", workflow)
         self.assertNotIn("s3api put-object", workflow)
