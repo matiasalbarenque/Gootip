@@ -45,6 +45,7 @@ class DeploymentWorkflowContractTests(unittest.TestCase):
         planner = (WORKFLOW.parents[0] / "terraform-plan.yml").read_text()
         self.assertIn('CANDIDATE_COMMIT_SHA: ${{ inputs.candidate_commit_sha || github.sha }}', planner)
         self.assertIn('releases/dev/candidates/"$CANDIDATE_COMMIT_SHA"/*', planner)
+        self.assertIn('[[ "$CANDIDATE_KEY" == releases/dev/candidates/a49616a69cde3dbab6c6713330f93cf6bd2ad22e/', planner)
 
     def test_two_approval_gates_are_serialized_and_promotion_is_last(self):
         source = WORKFLOW.read_text()

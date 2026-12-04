@@ -170,6 +170,13 @@ jobs:
             [[ "$CANDIDATE_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
             [[ "$CANDIDATE_SHA256" =~ ^[0-9a-f]{64}$ ]]
             [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
+            if [[ "$CANDIDATE_COMMIT_SHA" != "$GITHUB_SHA" ]]; then
+              [[ "$PLAN_PHASE" == activate ]]
+              [[ "$CANDIDATE_COMMIT_SHA" == a49616a69cde3dbab6c6713330f93cf6bd2ad22e ]]
+              [[ "$CANDIDATE_KEY" == releases/dev/candidates/a49616a69cde3dbab6c6713330f93cf6bd2ad22e/47434083168/4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2.json ]]
+              [[ "$CANDIDATE_VERSION_ID" == Y4zooPwcz9lTJqbMYQhzwWktFdF.xDSB ]]
+              [[ "$CANDIDATE_SHA256" == 4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2 ]]
+            fi
           fi
           if [[ "$PLAN_PHASE" == activate ]]; then
             [[ "$INPUT_AUTH_STABLE_VERSION" =~ ^[1-9][0-9]*$ ]]
