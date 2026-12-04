@@ -50,12 +50,71 @@ class ReleasePlanScopeTests(unittest.TestCase):
                 {"resource_changes": [{"address": "aws_lambda_function.gootip_auth[0]", "change": {"actions": ["delete", "create"]}}]},
             ),
             ("activate", {"resource_changes": [], "output_changes": {"api_url": {"actions": ["update"]}}}),
+            (
+                "prepare",
+                {
+                    "resource_changes": [],
+                    "output_changes": {
+                        "db_endpoint": {
+                            "actions": ["no-op"],
+                            "before": "old-endpoint",
+                            "after": "new-endpoint",
+                            "before_unknown": False,
+                            "after_unknown": False,
+                        }
+                    },
+                },
+            ),
+            (
+                "prepare",
+                {
+                    "resource_changes": [],
+                    "output_changes": {
+                        "db_endpoint": {
+                            "actions": ["no-op"],
+                            "before": "same-endpoint",
+                            "after": "same-endpoint",
+                            "before_unknown": False,
+                            "after_unknown": True,
+                        }
+                    },
+                },
+            ),
         ]
         for phase, plan in cases:
             with self.subTest(phase=phase), self.assertRaisesRegex(
                 ValueError, "approved phase scope"
             ):
                 scope.check_plan(plan, phase)
+
+    def test_accepts_only_known_unchanged_noop_outputs(self):
+        scope.check_plan(
+            {
+                "resource_changes": [
+                    {
+                        "address": "aws_lambda_alias.core_migrations_deployment[0]",
+                        "change": {"actions": ["update"]},
+                    }
+                ],
+                "output_changes": {
+                    "core_migrations_deployment_alias_arn": {
+                        "actions": ["no-op"],
+                        "before": "private-alias-arn",
+                        "after": "private-alias-arn",
+                        "before_unknown": False,
+                        "after_unknown": False,
+                    },
+                    "db_endpoint": {
+                        "actions": ["no-op"],
+                        "before": "private-db-endpoint",
+                        "after": "private-db-endpoint",
+                        "before_unknown": False,
+                        "after_unknown": False,
+                    },
+                },
+            },
+            "prepare",
+        )
 
     def test_scope_diagnostic_contains_only_resource_actions_and_output_names(self):
         plan = {

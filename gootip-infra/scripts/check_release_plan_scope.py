@@ -37,8 +37,24 @@ def check_plan(plan: dict, phase: str) -> None:
             or actions != ["update"]
         ):
             unexpected.append(change.get("address", "<unknown>"))
-    if unexpected or plan.get("output_changes"):
+    changed_outputs = [
+        name
+        for name, change in plan.get("output_changes", {}).items()
+        if _output_change_is_unexpected(change)
+    ]
+    if unexpected or changed_outputs:
         raise ValueError("release plan exceeds the approved phase scope")
+
+
+def _output_change_is_unexpected(change: object) -> bool:
+    if not isinstance(change, dict):
+        return True
+    return (
+        change.get("actions") != ["no-op"]
+        or change.get("before_unknown") is True
+        or change.get("after_unknown") is True
+        or change.get("before") != change.get("after")
+    )
 
 
 def scope_diagnostic(plan: dict, phase: str) -> dict:
@@ -67,7 +83,9 @@ def scope_diagnostic(plan: dict, phase: str) -> dict:
         "phase": phase,
         "unexpected_resources": unexpected,
         "changed_output_names": sorted(
-            name for name in output_changes if isinstance(name, str)
+            name
+            for name, change in output_changes.items()
+            if isinstance(name, str) and _output_change_is_unexpected(change)
         ),
         "aws_error_code": None,
     }
