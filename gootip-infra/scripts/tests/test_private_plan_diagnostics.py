@@ -117,6 +117,7 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
 
     def test_planning_read_permissions_are_scoped_to_refresh_resources(self):
         policy = (Path(__file__).resolve().parents[2] / "bootstrap/cicd.tf").read_text()
+        admin_policy = (Path(__file__).resolve().parents[2] / "bootstrap/iam.tf").read_text()
         for action in (
             "s3:GetBucketOwnershipControls",
             "s3:GetBucketPublicAccessBlock",
@@ -148,6 +149,17 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
             "apigateway:PATCH",
         ):
             self.assertNotIn(write_action, refresh_policy)
+        generic_attach = admin_policy.split(
+            'sid       = "AttachOnlyReviewedCicdPolicies"',
+            1,
+        )[1].split("\n  statement {", 1)[0]
+        self.assertNotIn("cicd_planning_refresh_policy_arn", generic_attach)
+        exact_attach = admin_policy.split(
+            'sid       = "AttachExactPlanningRefreshPolicy"',
+            1,
+        )[1].split("\n  statement {", 1)[0]
+        self.assertIn('local.cicd_role_arns["planning"]', exact_attach)
+        self.assertIn("local.cicd_planning_refresh_policy_arn", exact_attach)
 
 
 if __name__ == "__main__":

@@ -4201,6 +4201,19 @@ data "aws_iam_policy_document" "bootstrap_cicd_admin_permissions" {
   }
 
   statement {
+    sid       = "AttachExactPlanningRefreshPolicy"
+    effect    = "Allow"
+    actions   = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
+    resources = [local.cicd_role_arns["planning"]]
+
+    condition {
+      test     = "ArnEquals"
+      variable = "iam:PolicyARN"
+      values   = [local.cicd_planning_refresh_policy_arn]
+    }
+  }
+
+  statement {
     sid    = "ManageExactCicdPolicies"
     effect = "Allow"
     actions = [
@@ -4216,7 +4229,10 @@ data "aws_iam_policy_document" "bootstrap_cicd_admin_permissions" {
       "iam:TagPolicy",
       "iam:UntagPolicy",
     ]
-    resources = values(local.cicd_policy_arns)
+    resources = concat(
+      values(local.cicd_policy_arns),
+      [local.cicd_planning_refresh_policy_arn],
+    )
   }
 
   statement {
