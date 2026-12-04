@@ -1,0 +1,92 @@
+name: Isolated private-plan uploader probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      object_key: ${{ steps.probe.outputs.object_key }}
+      version_id: ${{ steps.probe.outputs.version_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/planning/gootip-ci-planning
+          role-session-name: diagnostic-probe-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: "254234664925"
+      - name: Upload and recover one harmless diagnostic object
+        id: probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          readonly plan_id="diagnostic-uploader-probe"
+          readonly object_key="plans/$plan_id/$GITHUB_RUN_ID/prepare/terraform-plan-diagnostic.log"
+          readonly private_dir="$RUNNER_TEMP/diagnostic-uploader-probe"
+          mkdir -m 700 "$private_dir"
+          readonly diagnostic="$private_dir/diagnostic.log"
+          readonly upload_record="$private_dir/upload-record.json"
+          readonly upload_stderr="$private_dir/upload-stderr.log"
+          readonly recovered="$private_dir/recovered.log"
+          readonly get_record="$private_dir/get-record.json"
+          printf 'Harmless private-plan uploader probe for run %s.\n' "$GITHUB_RUN_ID" >"$diagnostic"
+          identity="$(aws sts get-caller-identity --output json)"
+          [[ "$(jq -r .Account <<<"$identity")" == "254234664925" ]]
+          [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-planning/* ]]
+          set +e
+          python3 gootip-infra/scripts/private_plan_diagnostics.py \
+            --log-file "$diagnostic" \
+            --plan-id "$plan_id" \
+            --run-id "$GITHUB_RUN_ID" \
+            --phase prepare \
+            --stage plan \
+            >"$upload_record" 2>"$upload_stderr"
+          upload_status=$?
+          set -e
+          if ! jq -e --arg key "$object_key" \
+            '.key == $key and (.status | type == "string")' "$upload_record" >/dev/null 2>&1; then
+            echo "Uploader probe did not return a valid sanitized result." >&2
+            exit 1
+          fi
+          version_id="$(jq -r '.version_id // empty' "$upload_record")"
+          upload_result="$(jq -r .status "$upload_record")"
+          aws_error_code="$(jq -r '.aws_error_code // "none"' "$upload_record")"
+          if [[ -n "$version_id" ]]; then
+            {
+              echo "object_key=$object_key"
+              echo "version_id=$version_id"
+            } >>"$GITHUB_OUTPUT"
+            echo "Probe cleanup target: key=$object_key VersionId=$version_id"
+          fi
+          echo "Uploader probe upload_status=$upload_result aws_error_code=$aws_error_code"
+          [[ "$upload_status" == 0 ]]
+          [[ "$upload_result" == "verified" ]]
+          [[ -n "$version_id" ]]
+          aws s3api get-object \
+            --bucket gootip-deployment-artifacts-254234664925 \
+            --key "$object_key" \
+            --expected-bucket-owner 254234664925 \
+            --region us-east-2 \
+            "$recovered" >"$get_record"
+          [[ "$(jq -r .VersionId "$get_record")" == "$version_id" ]]
+          cmp "$diagnostic" "$recovered"
+          echo "Uploader probe passed: exact key/version recovered and content matched." \
+            >>"$GITHUB_STEP_SUMMARY"
+          echo "Probe object key: $object_key"
+          echo "Probe object VersionId: $version_id"
