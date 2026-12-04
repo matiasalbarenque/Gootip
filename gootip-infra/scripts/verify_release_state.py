@@ -36,7 +36,14 @@ def aws_json(args: list[str]) -> dict:
         check=False,
     )
     if result.returncode:
-        raise ReleaseStateError("AWS release-state read failed")
+        error = re.search(
+            r"An error occurred \(([A-Za-z0-9]+)\) when calling", result.stderr or ""
+        )
+        code = error.group(1) if error else "unavailable"
+        raise ReleaseStateError(
+            f"AWS release-state read failed: {' '.join(args[:2])}; "
+            f"sanitized AWS error code: {code}"
+        )
     return json.loads(result.stdout)
 
 

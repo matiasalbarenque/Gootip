@@ -83,6 +83,22 @@ class ReviewedPrepareWorkflowTests(unittest.TestCase):
         top_level_permissions = PLAN_WORKFLOW.split("jobs:", maxsplit=1)[0]
         self.assertNotIn("id-token: write", top_level_permissions)
 
+    def test_state_read_uses_existing_getobject_permission_and_pins_the_version(self):
+        job = job_section("prepare-reviewed")
+        request = re.search(
+            r"aws s3api get-object \\\n(.*?)>\"\$RUNNER_TEMP/current-state-s3-metadata.json\"",
+            job,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(request)
+        self.assertNotIn("--version-id", request.group(0))
+        self.assertIn(
+            '[[ "$(jq -r .VersionId "$RUNNER_TEMP/current-state-s3-metadata.json")" == "$current_state_version" ]]',
+            job,
+        )
+        self.assertIn('--s3-state-file "$RUNNER_TEMP/current-state-s3.json"', job)
+        self.assertIn('--expected-state-serial "$state_serial"', job)
+
 
 if __name__ == "__main__":
     unittest.main()

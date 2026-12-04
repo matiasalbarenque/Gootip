@@ -555,6 +555,20 @@ data "aws_iam_policy_document" "cicd_publishing_permissions" {
 #trivy:ignore:AVD-AWS-0342
 data "aws_iam_policy_document" "cicd_deployment_permissions" {
   statement {
+    sid       = "ReadStableApiAliases"
+    effect    = "Allow"
+    actions   = ["lambda:GetAlias"]
+    resources = [local.auth_api_function_arn, local.core_api_function_arn]
+  }
+
+  statement {
+    sid       = "ReadPublishedApiVersionConfiguration"
+    effect    = "Allow"
+    actions   = ["lambda:GetFunctionConfiguration"]
+    resources = ["${local.auth_api_function_arn}:*", "${local.core_api_function_arn}:*"]
+  }
+
+  statement {
     sid     = "PassOnlyApplicationAndMigrationExecutionRoles"
     effect  = "Allow"
     actions = ["iam:PassRole"]

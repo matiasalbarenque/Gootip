@@ -23,16 +23,16 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
-
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from iam_policy_evaluator import (  # noqa: E402
+from iam_policy_evaluator import (
     APPLICATION_MAXIMUM,
-    BOOTSTRAP_DIAGNOSTICS,
     BOOTSTRAP_CREDENTIAL_OPERATIONS,
+    BOOTSTRAP_DIAGNOSTICS,
     BOOTSTRAP_MAXIMUM,
     BOOTSTRAP_ROLE_SECRET_MAXIMUM,
     BOOTSTRAP_STANDING,
@@ -43,7 +43,6 @@ from iam_policy_evaluator import (  # noqa: E402
     normalized_statement,
     render_plan,
 )
-
 
 SIZE_WARNING = 4_500
 SIZE_FAILURE = 5_500
@@ -230,6 +229,8 @@ REVIEWED_WILDCARDS: dict[tuple[str, str, str], str] = {
         "CloudWatch Logs requires Resource * for CreateLogGroup; exact Region, Core log-group name, required Gootip tags, and TagKeys bound creation.",
     ("GootipTerraformDeployApplicationPermissions", "ManageApiFunctions", "Resource"):
         "Only the exact Core function and shared RDS CA layer are named; the layer ARN requires a version wildcard.",
+    ("gootip-ci-deployment", "ReadPublishedApiVersionConfiguration", "Resource"):
+        "Release preflight reads version configuration on only the exact Auth/Core functions; publication assigns the version qualifiers.",
     ("GootipTerraformDeployAdministrativePassRole", "ReadPublishedApiVersionConfiguration", "Resource"):
         "Version numbers are assigned at publication time; read-only configuration access is limited to qualifiers of the two exact API functions.",
     ("GootipTerraformDeployObservabilityPermissions", "ManageObsEmail", "Resource"):
