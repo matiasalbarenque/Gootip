@@ -15,16 +15,6 @@ from typing import Any
 
 import deployment_plan_review as review
 
-RUN_ID = "47423010754"
-PLAN_NAME = "spec11-prepare-9339b67-1"
-PLAN_ID = f"{PLAN_NAME}-{RUN_ID}"
-COMMIT_SHA = "9339b674d199749afe303ce158ae393e12623ef5"
-CANDIDATE_KEY = (
-    "releases/dev/candidates/9339b674d199749afe303ce158ae393e12623ef5/"
-    "47422236929/67b681c9b2f70fc00182d44cec42013b31f07cd276d60c0f5843ee5044705ea2.json"
-)
-CANDIDATE_VERSION = "RhLZii_o6pM2U2cfkvFUWQBXiO3Db5I6"
-CANDIDATE_SHA256 = "67b681c9b2f70fc00182d44cec42013b31f07cd276d60c0f5843ee5044705ea2"
 BUCKET = "gootip-deployment-artifacts-254234664925"
 STABLE_RESOURCES = {
     "aws_lambda_function.gootip_auth[0]",
@@ -62,8 +52,9 @@ def verify_artifact_links(
     json_key: str,
     json_version: str,
     json_sha256: str,
+    expected: argparse.Namespace,
 ) -> None:
-    expected = {
+    expected_artifacts = {
         "plan_object_key": plan_key,
         "plan_object_version": plan_version,
         "plan_sha256": plan_sha256,
@@ -71,15 +62,15 @@ def verify_artifact_links(
         "plan_json_object_version": json_version,
         "plan_json_sha256": json_sha256,
     }
-    if any(record.get(key) != value for key, value in expected.items()):
+    if any(record.get(key) != value for key, value in expected_artifacts.items()):
         raise ValueError("saved plan artifacts are not linked by the review record")
     if (
-        record.get("plan_id") != PLAN_ID
+        record.get("plan_id") != f"{expected.plan_name}-{expected.run_id}"
         or record.get("phase") != "prepare"
-        or record.get("commit_sha") != COMMIT_SHA
-        or record.get("candidate_record_key") != CANDIDATE_KEY
-        or record.get("candidate_record_version") != CANDIDATE_VERSION
-        or record.get("candidate_record_sha256") != CANDIDATE_SHA256
+        or record.get("commit_sha") != expected.commit
+        or record.get("candidate_record_key") != expected.candidate_key
+        or record.get("candidate_record_version") != expected.candidate_version
+        or record.get("candidate_record_sha256") != expected.candidate_sha256
     ):
         raise ValueError("review record does not match the authorized candidate")
 
@@ -208,11 +199,25 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--repo-root", type=Path, required=True)
+    parser.add_argument("--plan-name", required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--candidate-key", required=True)
+    parser.add_argument("--candidate-version", required=True)
+    parser.add_argument("--candidate-sha256", required=True)
     args = parser.parse_args()
-    if args.run_id != RUN_ID:
-        parser.error("only the specifically authorized plan run can be reviewed")
+    if (
+        not re.fullmatch(r"[0-9]+", args.run_id)
+        or not review.PLAN_ID_RE.fullmatch(args.plan_name)
+        or not review.COMMIT_RE.fullmatch(args.commit)
+        or not review.SHA256_RE.fullmatch(args.candidate_sha256)
+        or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", args.candidate_version)
+        or not args.candidate_key.startswith(f"releases/dev/candidates/{args.commit}/")
+        or not args.candidate_key.endswith(f"/{args.candidate_sha256}.json")
+    ):
+        parser.error("an exact valid plan and candidate identity is required")
 
-    prefix = f"plans/{PLAN_NAME}/{RUN_ID}/prepare"
+    plan_id = f"{args.plan_name}-{args.run_id}"
+    prefix = f"plans/{args.plan_name}/{args.run_id}/prepare"
     plan_key = f"{prefix}/terraform.tfplan"
     json_key = f"{prefix}/terraform-plan.json"
     record_key = f"{prefix}/plan-record.json"
@@ -241,6 +246,7 @@ def main() -> int:
                 json_key,
                 json_version,
                 json_sha,
+                args,
             )
             stage = "verify configuration"
             config_sha = review.configuration_sha256(args.repo_root.resolve())
@@ -277,18 +283,18 @@ def main() -> int:
                 argparse.Namespace(
                     plan_file=plan_file,
                     record=record_file,
-                    expected_plan_id=PLAN_ID,
+                    expected_plan_id=plan_id,
                     expected_phase="prepare",
-                    expected_commit_sha=COMMIT_SHA,
+                    expected_commit_sha=args.commit,
                     expected_account_id="254234664925",
                     expected_region="us-east-2",
                     expected_terraform_version=record["terraform_version"],
                     expected_provider_lock_sha256=lock_sha,
                     expected_configuration_sha256=config_sha,
                     expected_plan_sha256=plan_sha,
-                    expected_candidate_record_key=CANDIDATE_KEY,
-                    expected_candidate_record_version=CANDIDATE_VERSION,
-                    expected_candidate_record_sha256=CANDIDATE_SHA256,
+                    expected_candidate_record_key=args.candidate_key,
+                    expected_candidate_record_version=args.candidate_version,
+                    expected_candidate_record_sha256=args.candidate_sha256,
                     expected_plan_object_key=plan_key,
                     expected_plan_object_version=plan_version,
                     now=datetime.now(UTC).isoformat(),
@@ -297,6 +303,18 @@ def main() -> int:
                     risk_approved_plan_sha256=None,
                 )
             )
+            if "db_config_artifact" in record:
+                stage = "verify DB-config workspace artifact"
+                artifact = review.verify_db_config_artifact(record, plan)
+                db_version, db_sha = read_exact_object(
+                    artifact["key"], private / "db-config-lambda.zip"
+                )
+                if (db_version, db_sha) != (artifact["version_id"], artifact["sha256"]):
+                    raise ValueError("DB-config workspace artifact identity mismatch")
+                print(
+                    f"- DB-config workspace artifact: `{artifact['key']}`; "
+                    f"VersionId `{db_version}`; SHA-256 `{db_sha}`; matches the saved plan."
+                )
             stage = "verify stable resources and produce sanitized summary"
             print(
                 safe_summary(

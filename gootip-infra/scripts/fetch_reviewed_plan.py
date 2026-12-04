@@ -121,6 +121,25 @@ def verify_current_state(
         raise ValueError("plan record and supplemental state identity differ")
 
 
+def restore_db_config_artifact(
+    record: dict, plan: dict, bucket: str, output_dir: Path, artifact_root: Path
+) -> None:
+    artifact = review.verify_db_config_artifact(record, plan)
+    package = output_dir / "db-config-lambda.zip"
+    get_exact_object(bucket, artifact["key"], artifact["version_id"], package)
+    if review.sha256_file(package) != artifact["sha256"]:
+        raise ValueError(
+            "DB-config workspace artifact bytes do not match the saved plan"
+        )
+    destination = artifact_root / "gootip-db-config/lambda.zip"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(package.read_bytes())
+    destination.chmod(0o600)
+    print(
+        "Exact DB-config workspace package restored and verified against the saved plan."
+    )
+
+
 def fetch_and_verify(args: argparse.Namespace) -> None:
     args.output_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     plan = args.output_dir / "terraform.tfplan"
@@ -190,6 +209,14 @@ def fetch_and_verify(args: argparse.Namespace) -> None:
     if saved_record.get("destructive_changes"):
         raise ValueError(
             "release plan contains deletes or replacements; apply is blocked"
+        )
+    if getattr(args, "artifact_root", None) is not None:
+        restore_db_config_artifact(
+            saved_record,
+            json.loads(plan_json.read_text()),
+            args.bucket,
+            args.output_dir,
+            args.artifact_root,
         )
 
 
@@ -275,6 +302,7 @@ def main() -> int:
         parser.add_argument("--configuration-sha256", required=True)
         parser.add_argument("--approval-reference", required=True)
         parser.add_argument("--output-dir", type=Path, required=True)
+        parser.add_argument("--artifact-root", type=Path)
         parser.add_argument("--now", required=True)
         args = parser.parse_args()
         if args.supplement_key and not all(

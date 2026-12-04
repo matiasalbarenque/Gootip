@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import re
@@ -88,7 +89,9 @@ def sensitive_change(
             sensitive_change(
                 before.get(key) if isinstance(before, dict) else None,
                 after.get(key) if isinstance(after, dict) else None,
-                before_sensitive.get(key) if isinstance(before_sensitive, dict) else None,
+                before_sensitive.get(key)
+                if isinstance(before_sensitive, dict)
+                else None,
                 after_sensitive.get(key) if isinstance(after_sensitive, dict) else None,
                 after_unknown.get(key) if isinstance(after_unknown, dict) else None,
             )
@@ -96,11 +99,17 @@ def sensitive_change(
         )
 
     if any(isinstance(value, list) for value in maps):
-        length = max((len(value) for value in maps if isinstance(value, list)), default=0)
+        length = max(
+            (len(value) for value in maps if isinstance(value, list)), default=0
+        )
         return any(
             sensitive_change(
-                before[index] if isinstance(before, list) and index < len(before) else None,
-                after[index] if isinstance(after, list) and index < len(after) else None,
+                before[index]
+                if isinstance(before, list) and index < len(before)
+                else None,
+                after[index]
+                if isinstance(after, list) and index < len(after)
+                else None,
                 before_sensitive[index]
                 if isinstance(before_sensitive, list) and index < len(before_sensitive)
                 else None,
@@ -157,6 +166,34 @@ def summarize_plan(plan: dict) -> dict:
     }
 
 
+def verify_db_config_artifact(record: dict, plan: dict) -> dict:
+    artifact = record.get("db_config_artifact")
+    expected_key = record["plan_object_key"].rsplit("/", 1)[0] + "/db-config-lambda.zip"
+    if (
+        not isinstance(artifact, dict)
+        or artifact.get("key") != expected_key
+        or not isinstance(artifact.get("version_id"), str)
+        or artifact["version_id"] in ("", "null")
+        or not SHA256_RE.fullmatch(str(artifact.get("sha256", "")))
+    ):
+        raise PlanReviewError("missing or invalid exact DB-config workspace artifact")
+    resources = [
+        resource
+        for resource in plan.get("resource_changes", [])
+        if resource.get("address") == "aws_lambda_function.gootip_db_config[0]"
+    ]
+    expected_hash = base64.b64encode(bytes.fromhex(artifact["sha256"])).decode()
+    if (
+        len(resources) != 1
+        or resources[0].get("change", {}).get("after", {}).get("source_code_hash")
+        != expected_hash
+    ):
+        raise PlanReviewError(
+            "DB-config workspace artifact does not match the saved plan"
+        )
+    return artifact
+
+
 def create_review_record(args: argparse.Namespace) -> tuple[dict, str]:
     if not PLAN_ID_RE.fullmatch(args.plan_id):
         raise PlanReviewError("invalid plan identity")
@@ -170,7 +207,10 @@ def create_review_record(args: argparse.Namespace) -> tuple[dict, str]:
         raise PlanReviewError("invalid account identity")
     if args.region != "us-east-2":
         raise PlanReviewError("unexpected deployment region")
-    if not args.plan_object_key.startswith("plans/") or ".." in Path(args.plan_object_key).parts:
+    if (
+        not args.plan_object_key.startswith("plans/")
+        or ".." in Path(args.plan_object_key).parts
+    ):
         raise PlanReviewError("invalid private plan object key")
     if not args.plan_object_version or args.plan_object_version == "None":
         raise PlanReviewError("missing private plan object version")
@@ -243,7 +283,16 @@ def create_review_record(args: argparse.Namespace) -> tuple[dict, str]:
         "candidate_record_sha256": candidate_sha,
         "approval_reference": None,
     }
-    summary_payload = json.dumps(private_summary, sort_keys=True, separators=(",", ":")).encode()
+    if getattr(args, "db_config_artifact_key", None):
+        private_summary["db_config_artifact"] = {
+            "key": args.db_config_artifact_key,
+            "version_id": args.db_config_artifact_version,
+            "sha256": args.db_config_artifact_sha256,
+        }
+        verify_db_config_artifact(private_summary, plan)
+    summary_payload = json.dumps(
+        private_summary, sort_keys=True, separators=(",", ":")
+    ).encode()
     private_summary["summary_sha256"] = hashlib.sha256(summary_payload).hexdigest()
 
     public = (
@@ -299,10 +348,13 @@ def verify_plan(args: argparse.Namespace) -> None:
         raise PlanReviewError("plan review identity does not match apply context")
     if not SHA256_RE.fullmatch(str(record.get("plan_sha256", ""))):
         raise PlanReviewError("invalid plan digest in review record")
-    if "plan_json_sha256" in record and not SHA256_RE.fullmatch(str(record["plan_json_sha256"])):
+    if "plan_json_sha256" in record and not SHA256_RE.fullmatch(
+        str(record["plan_json_sha256"])
+    ):
         raise PlanReviewError("invalid plan JSON digest in review record")
     if any(
-        field in record for field in ("state_lineage", "state_serial", "state_object_version")
+        field in record
+        for field in ("state_lineage", "state_serial", "state_object_version")
     ) and (
         not isinstance(record.get("state_lineage"), str)
         or not record["state_lineage"]
@@ -363,6 +415,9 @@ def parser() -> argparse.ArgumentParser:
     summarize.add_argument("--candidate-record-key")
     summarize.add_argument("--candidate-record-version")
     summarize.add_argument("--candidate-record-sha256")
+    summarize.add_argument("--db-config-artifact-key")
+    summarize.add_argument("--db-config-artifact-version")
+    summarize.add_argument("--db-config-artifact-sha256")
 
     verify = commands.add_parser("verify")
     verify.add_argument("--plan-file", type=Path, required=True)

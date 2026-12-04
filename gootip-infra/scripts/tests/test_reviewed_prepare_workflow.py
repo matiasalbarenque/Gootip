@@ -23,6 +23,22 @@ def job_section(name: str) -> str:
 
 
 class ReviewedPrepareWorkflowTests(unittest.TestCase):
+    def test_db_config_zip_is_saved_with_the_plan_and_restored_before_each_apply(self):
+        self.assertIn('db_config_key="$key_prefix/db-config-lambda.zip"', PLAN_WORKFLOW)
+        self.assertIn("--body gootip-db-config/lambda.zip", PLAN_WORKFLOW)
+        self.assertIn(
+            '--db-config-artifact-version "$db_config_version"', PLAN_WORKFLOW
+        )
+        for name in ("prepare", "prepare-reviewed", "activate"):
+            job = job_section(name)
+            self.assertLess(
+                job.index(
+                    '--artifact-root "$GITHUB_WORKSPACE"',
+                    job.index("fetch_reviewed_plan.py"),
+                ),
+                job.index("--stage apply --log-file"),
+            )
+
     def test_reviewed_prepare_is_dev_gated_and_has_no_later_release_phases(self):
         job = job_section("prepare-reviewed")
         self.assertIn(

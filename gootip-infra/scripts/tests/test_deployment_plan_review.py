@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import contextlib
+import hashlib
 import io
 import json
 import sys
@@ -12,7 +14,7 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-import deployment_plan_review as review  # noqa: E402
+import deployment_plan_review as review
 
 
 class DeploymentPlanReviewTests(unittest.TestCase):
@@ -65,7 +67,18 @@ class DeploymentPlanReviewTests(unittest.TestCase):
                                     "before_sensitive": {"secret": True},
                                     "after_sensitive": {"secret": True},
                                 },
-                            }
+                            },
+                            {
+                                "address": "aws_lambda_function.gootip_db_config[0]",
+                                "change": {
+                                    "actions": ["no-op"],
+                                    "after": {
+                                        "source_code_hash": base64.b64encode(
+                                            hashlib.sha256(b"db package").digest()
+                                        ).decode()
+                                    },
+                                },
+                            },
                         ]
                     }
                 )
@@ -92,6 +105,9 @@ class DeploymentPlanReviewTests(unittest.TestCase):
                 plan_json=plan_json,
                 release_manifest_sha256=None,
                 artifact_sha256=None,
+                db_config_artifact_key="plans/run-123/db-config-lambda.zip",
+                db_config_artifact_version="db-package-version",
+                db_config_artifact_sha256=hashlib.sha256(b"db package").hexdigest(),
             )
 
             record, public = review.create_review_record(args)
@@ -103,6 +119,9 @@ class DeploymentPlanReviewTests(unittest.TestCase):
             self.assertIn(record["plan_sha256"], public)
             self.assertEqual(record["plan_json_sha256"], review.sha256_file(plan_json))
             self.assertEqual(record["state_lineage"], "lineage-123")
+            self.assertEqual(
+                record["db_config_artifact"]["version_id"], "db-package-version"
+            )
 
     def test_exact_plan_requires_matching_context_digest_and_live_approval(self):
         with tempfile.TemporaryDirectory() as directory:

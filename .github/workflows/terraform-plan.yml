@@ -552,6 +552,17 @@ jobs:
             }
           plan_version="$(jq -er .VersionId "$private_dir/plan-upload.json")"
           json_version="$(jq -er .VersionId "$private_dir/json-upload.json")"
+          db_config_key="$key_prefix/db-config-lambda.zip"
+          db_config_sha="$(sha256sum gootip-db-config/lambda.zip | cut -d' ' -f1)"
+          aws s3api put-object \
+            --bucket "$PLAN_BUCKET" --key "$db_config_key" \
+            --body gootip-db-config/lambda.zip \
+            --expected-bucket-owner 254234664925 --server-side-encryption AES256 \
+            >"$private_dir/db-config-upload.json" 2>"$private_dir/db-config-upload.log" || {
+              echo "Private DB-config workspace package upload failed; details withheld." >&2
+              exit 1
+            }
+          db_config_version="$(jq -er .VersionId "$private_dir/db-config-upload.json")"
           terraform_version="$(terraform version -json | jq -er .terraform_version)"
           lock_sha="$(sha256sum gootip-infra/.terraform.lock.hcl | cut -d' ' -f1)"
           plan_sha="$(sha256sum "$plan_file" | cut -d' ' -f1)"
@@ -580,6 +591,9 @@ jobs:
             --plan-object-version "$plan_version" \
             --plan-json-object-key "$json_key" \
             --plan-json-object-version "$json_version" \
+            --db-config-artifact-key "$db_config_key" \
+            --db-config-artifact-version "$db_config_version" \
+            --db-config-artifact-sha256 "$db_config_sha" \
             --created-at "$now" --expires-at "$expires" \
             --state-lineage "$state_lineage" \
             --state-serial "$state_serial" \

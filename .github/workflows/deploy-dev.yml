@@ -170,6 +170,7 @@ jobs:
             --configuration-sha256 "$(python3 gootip-infra/scripts/deployment_plan_review.py configuration-hash --repo-root "$GITHUB_WORKSPACE")" \
             --approval-reference "environment:dev/run/$GITHUB_RUN_ID/prepare" \
             --output-dir "$RUNNER_TEMP/verified-prepare-plan" \
+            --artifact-root "$GITHUB_WORKSPACE" \
             --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
       - name: Apply the exact reviewed prepare plan
         shell: bash
@@ -309,6 +310,7 @@ jobs:
             --configuration-sha256 "$(python3 gootip-infra/scripts/deployment_plan_review.py configuration-hash --repo-root "$GITHUB_WORKSPACE")" \
             --approval-reference "environment:dev/run/$GITHUB_RUN_ID/prepare-reviewed" \
             --output-dir "$RUNNER_TEMP/verified-prepare-plan" \
+            --artifact-root "$GITHUB_WORKSPACE" \
             --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           python3 gootip-infra/scripts/check_release_plan_scope.py \
             --plan-json "$RUNNER_TEMP/verified-prepare-plan/terraform-plan.json" \
@@ -501,6 +503,7 @@ jobs:
             --configuration-sha256 "$(python3 gootip-infra/scripts/deployment_plan_review.py configuration-hash --repo-root "$GITHUB_WORKSPACE")" \
             --approval-reference "environment:dev/run/$GITHUB_RUN_ID/activate" \
             --output-dir "$RUNNER_TEMP/verified-activate-plan" \
+            --artifact-root "$GITHUB_WORKSPACE" \
             --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
       - name: Apply the exact reviewed activation plan
         shell: bash
