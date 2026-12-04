@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -116,8 +117,6 @@ def read_exact_object(key: str, destination: Path) -> tuple[str, str]:
             BUCKET,
             "--key",
             key,
-            "--version-id",
-            version,
             "--expected-bucket-owner",
             "254234664925",
             "--region",
@@ -263,6 +262,7 @@ def main() -> int:
             stage = "verify binary-to-JSON correspondence"
             shown = subprocess.run(
                 ["terraform", "show", "-json", str(plan_file)],
+                cwd=args.repo_root.resolve() / "gootip-infra",
                 check=True,
                 capture_output=True,
                 text=True,
@@ -309,12 +309,23 @@ def main() -> int:
                     },
                 )
             )
+    except subprocess.CalledProcessError as error:
+        aws_error = re.search(
+            r"An error occurred \(([A-Za-z0-9]+)\) when calling",
+            error.stderr or "",
+        )
+        code = aws_error.group(1) if aws_error else "unavailable"
+        print(
+            f"Private plan review failed during {stage}; "
+            f"sanitized AWS error code: {code}; object contents were withheld.",
+            file=sys.stderr,
+        )
+        return 1
     except (
         OSError,
         ValueError,
         KeyError,
         json.JSONDecodeError,
-        subprocess.CalledProcessError,
     ):
         print(
             f"Private plan review failed during {stage}; object contents were withheld.",

@@ -41,6 +41,10 @@ jobs:
         with:
           terraform_version: 1.17.1
           terraform_wrapper: false
+      - name: Initialize provider schemas for read-only plan inspection
+        if: inputs.mode == 'review_saved_plan'
+        working-directory: gootip-infra
+        run: terraform init -backend=false -input=false -lockfile=readonly
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           aws-region: us-east-2

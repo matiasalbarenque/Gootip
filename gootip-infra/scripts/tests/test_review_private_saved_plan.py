@@ -1,8 +1,16 @@
 from __future__ import annotations
 
+import hashlib
+import json
+import subprocess
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stderr
+from datetime import UTC, datetime, timedelta
+from io import StringIO
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -11,6 +19,146 @@ import review_private_saved_plan as private_plan
 
 
 class PrivateSavedPlanReviewTests(unittest.TestCase):
+    def test_binary_inspection_uses_the_initialized_application_root(self):
+        plan = {"terraform_version": "1.17.1"}
+        now = datetime.now(UTC)
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            (repo / "gootip-infra").mkdir()
+            lock = repo / "gootip-infra/.terraform.lock.hcl"
+            lock.write_text("provider lock fixture")
+            record = {
+                "configuration_sha256": "configuration",
+                "provider_lock_sha256": private_plan.sha256(lock),
+                "created_at": now.isoformat(),
+                "expires_at": (now + timedelta(hours=1)).isoformat(),
+                "terraform_version": "1.17.1",
+            }
+
+            def read_object(key, destination):
+                if destination.name == "terraform.tfplan":
+                    destination.write_bytes(b"private plan")
+                else:
+                    destination.write_text(
+                        json.dumps(
+                            record if destination.name == "plan-record.json" else plan
+                        )
+                    )
+                return "version", "a" * 64
+
+            with (
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "review",
+                        "--run-id",
+                        private_plan.RUN_ID,
+                        "--repo-root",
+                        str(repo),
+                    ],
+                ),
+                mock.patch.object(
+                    private_plan, "read_exact_object", side_effect=read_object
+                ),
+                mock.patch.object(private_plan, "verify_artifact_links"),
+                mock.patch.object(
+                    private_plan.review,
+                    "configuration_sha256",
+                    return_value="configuration",
+                ),
+                mock.patch.object(private_plan.review, "verify_plan"),
+                mock.patch.object(
+                    private_plan, "safe_summary", return_value="review complete"
+                ),
+                mock.patch.object(
+                    private_plan.subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess([], 0, json.dumps(plan)),
+                ) as run,
+                mock.patch("builtins.print"),
+            ):
+                self.assertEqual(private_plan.main(), 0)
+            self.assertEqual(run.call_args.args[0][:3], ["terraform", "show", "-json"])
+            self.assertEqual(
+                run.call_args.kwargs["cwd"], repo.resolve() / "gootip-infra"
+            )
+
+    def test_current_object_read_uses_getobject_and_retains_version_and_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "terraform.tfplan"
+            content = b"private plan bytes"
+            destination.write_bytes(content)
+            with mock.patch.object(
+                private_plan.subprocess,
+                "run",
+                side_effect=[
+                    subprocess.CompletedProcess(
+                        [],
+                        0,
+                        json.dumps(
+                            {"VersionId": "v1", "ServerSideEncryption": "AES256"}
+                        ),
+                    ),
+                    subprocess.CompletedProcess([], 0, json.dumps({"VersionId": "v1"})),
+                ],
+            ) as run:
+                version, digest = private_plan.read_exact_object(
+                    "plans/test", destination
+                )
+
+            self.assertEqual(version, "v1")
+            self.assertEqual(digest, hashlib.sha256(content).hexdigest())
+            self.assertEqual(run.call_args_list[0].args[0][2], "head-object")
+            command = run.call_args_list[1].args[0]
+            self.assertEqual(command[2], "get-object")
+            self.assertNotIn("--version-id", command)
+            self.assertIn(str(destination), command)
+
+    def test_current_object_read_rejects_version_changed_after_head(self):
+        with (
+            mock.patch.object(
+                private_plan.subprocess,
+                "run",
+                side_effect=[
+                    subprocess.CompletedProcess(
+                        [],
+                        0,
+                        json.dumps(
+                            {"VersionId": "v1", "ServerSideEncryption": "AES256"}
+                        ),
+                    ),
+                    subprocess.CompletedProcess([], 0, json.dumps({"VersionId": "v2"})),
+                ],
+            ),
+            self.assertRaisesRegex(ValueError, "VersionId mismatch"),
+        ):
+            private_plan.read_exact_object("plans/test", Path("unused"))
+
+    def test_aws_failure_reports_only_error_code_without_private_details(self):
+        stderr = StringIO()
+        failure = subprocess.CalledProcessError(
+            254,
+            ["aws", "s3api", "get-object"],
+            stderr=(
+                "An error occurred (AccessDenied) when calling the GetObject operation: "
+                "private secret details"
+            ),
+        )
+        with (
+            mock.patch.object(
+                sys,
+                "argv",
+                ["review", "--run-id", private_plan.RUN_ID, "--repo-root", "."],
+            ),
+            mock.patch.object(private_plan, "read_exact_object", side_effect=failure),
+            redirect_stderr(stderr),
+        ):
+            self.assertEqual(private_plan.main(), 1)
+        self.assertIn("read binary", stderr.getvalue())
+        self.assertIn("sanitized AWS error code: AccessDenied", stderr.getvalue())
+        self.assertNotIn("private secret details", stderr.getvalue())
+
     def test_review_record_must_bind_exact_plan_and_json_versions_and_hashes(self):
         record = {
             "plan_id": private_plan.PLAN_ID,
