@@ -1,0 +1,315 @@
+"""Read and summarize only the approved run's saved prepare-plan objects."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import deployment_plan_review as review
+
+RUN_ID = "47407257095"
+PLAN_ID = "spec11-prepare-22e6c69-1-47407257095"
+COMMIT_SHA = "22e6c6942b6694733ff760e5d0535c1ad30a3aaa"
+CANDIDATE_KEY = (
+    "releases/dev/candidates/22e6c6942b6694733ff760e5d0535c1ad30a3aaa/"
+    "47406515170/61499fc5b5207a6e0e346bdc274bca8281fc28181e4750d8e24f26aa4b20abed.json"
+)
+CANDIDATE_VERSION = "FfwFuD0thudDW09cvuSskWjb5goHpRya"
+CANDIDATE_SHA256 = "61499fc5b5207a6e0e346bdc274bca8281fc28181e4750d8e24f26aa4b20abed"
+BUCKET = "gootip-deployment-artifacts-254234664925"
+STABLE_RESOURCES = {
+    "aws_lambda_function.gootip_auth[0]",
+    "aws_lambda_function.gootip_core[0]",
+    "aws_lambda_alias.gootip_auth_stable[0]",
+    "aws_lambda_alias.gootip_core_stable[0]",
+}
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def modified_fields(before: Any, after: Any, prefix: str = "") -> list[str]:
+    if isinstance(before, dict) and isinstance(after, dict):
+        fields = []
+        for key in sorted(set(before) | set(after)):
+            path = f"{prefix}.{key}" if prefix else key
+            fields.extend(modified_fields(before.get(key), after.get(key), path))
+        return fields
+    if isinstance(before, list) and isinstance(after, list):
+        return [] if before == after else [prefix]
+    return [] if before == after else [prefix]
+
+
+def verify_artifact_links(
+    record: dict[str, Any],
+    plan_key: str,
+    plan_version: str,
+    plan_sha256: str,
+    json_key: str,
+    json_version: str,
+    json_sha256: str,
+) -> None:
+    expected = {
+        "plan_object_key": plan_key,
+        "plan_object_version": plan_version,
+        "plan_sha256": plan_sha256,
+        "plan_json_object_key": json_key,
+        "plan_json_object_version": json_version,
+        "plan_json_sha256": json_sha256,
+    }
+    if any(record.get(key) != value for key, value in expected.items()):
+        raise ValueError("saved plan artifacts are not linked by the review record")
+    if (
+        record.get("plan_id") != PLAN_ID
+        or record.get("phase") != "prepare"
+        or record.get("commit_sha") != COMMIT_SHA
+        or record.get("candidate_record_key") != CANDIDATE_KEY
+        or record.get("candidate_record_version") != CANDIDATE_VERSION
+        or record.get("candidate_record_sha256") != CANDIDATE_SHA256
+    ):
+        raise ValueError("review record does not match the authorized candidate")
+
+
+def read_exact_object(key: str, destination: Path) -> tuple[str, str]:
+    common = [
+        "aws",
+        "s3api",
+        "head-object",
+        "--bucket",
+        BUCKET,
+        "--key",
+        key,
+        "--expected-bucket-owner",
+        "254234664925",
+        "--region",
+        "us-east-2",
+        "--output",
+        "json",
+    ]
+    head = json.loads(
+        subprocess.run(common, check=True, capture_output=True, text=True).stdout
+    )
+    version = head.get("VersionId")
+    if not isinstance(version, str) or not version or version == "null":
+        raise ValueError("saved object is not versioned")
+    if head.get("ServerSideEncryption") != "AES256":
+        raise ValueError("saved object encryption metadata is unexpected")
+    result = subprocess.run(
+        [
+            "aws",
+            "s3api",
+            "get-object",
+            "--bucket",
+            BUCKET,
+            "--key",
+            key,
+            "--expected-bucket-owner",
+            "254234664925",
+            "--region",
+            "us-east-2",
+            str(destination),
+            "--output",
+            "json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    response = json.loads(result.stdout)
+    if response.get("VersionId") != version:
+        raise ValueError("downloaded object VersionId mismatch")
+    return version, sha256(destination)
+
+
+def safe_summary(
+    plan: dict[str, Any],
+    record: dict[str, Any],
+    object_proofs: dict[str, tuple[str, str]],
+) -> str:
+    changes = []
+    by_address = {
+        item.get("address"): item.get("change", {})
+        for item in plan.get("resource_changes", [])
+        if isinstance(item, dict)
+    }
+    for address, change in sorted(by_address.items()):
+        actions = change.get("actions", [])
+        if actions in ([], ["no-op"], ["read"]):
+            continue
+        fields = modified_fields(change.get("before"), change.get("after"))
+        changes.append(
+            f"- `{address}`: `{', '.join(actions)}`; modified fields: "
+            f"{', '.join(f'`{field}`' for field in fields) or 'none'}."
+        )
+
+    unchanged = []
+    for address in sorted(STABLE_RESOURCES):
+        change = by_address.get(address)
+        if (
+            not isinstance(change, dict)
+            or change.get("actions") != ["no-op"]
+            or change.get("before") != change.get("after")
+        ):
+            raise ValueError(
+                "stable application or alias preservation could not be verified"
+            )
+        unchanged.append(f"`{address}`")
+
+    return "\n".join(
+        [
+            f"- Binary SHA-256: `{record['plan_sha256']}`",
+            f"- Expires: `{record['expires_at']}`",
+            "- Terraform actions:",
+            *(changes or ["- none"]),
+            "- Applications and stable aliases unchanged: "
+            + ", ".join(unchanged)
+            + ".",
+            (
+                f"- Candidate: `{record['candidate_record_key']}`; VersionId "
+                f"`{record['candidate_record_version']}`; SHA-256 "
+                f"`{record['candidate_record_sha256']}`."
+            ),
+            (
+                f"- Configuration SHA-256: `{record['configuration_sha256']}`; "
+                f"provider-lock SHA-256: `{record['provider_lock_sha256']}`."
+            ),
+            (
+                f"- State identity: lineage `{record['state_lineage']}`, serial "
+                f"`{record['state_serial']}`, S3 VersionId "
+                f"`{record['state_object_version']}`."
+            ),
+            (
+                "- Object proofs: binary VersionId "
+                f"`{object_proofs['binary'][0]}`; JSON VersionId "
+                f"`{object_proofs['json'][0]}`, SHA-256 "
+                f"`{object_proofs['json'][1]}`; record VersionId "
+                f"`{object_proofs['record'][0]}`, SHA-256 "
+                f"`{object_proofs['record'][1]}`. Record binds the exact binary and JSON."
+            ),
+        ]
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--repo-root", type=Path, required=True)
+    args = parser.parse_args()
+    if args.run_id != RUN_ID:
+        parser.error("only the specifically authorized plan run can be reviewed")
+
+    prefix = f"plans/{PLAN_ID}/{RUN_ID}/prepare"
+    plan_key = f"{prefix}/terraform.tfplan"
+    json_key = f"{prefix}/terraform-plan.json"
+    record_key = f"{prefix}/plan-record.json"
+    try:
+        with tempfile.TemporaryDirectory(prefix="private-plan-review-") as directory:
+            private = Path(directory)
+            plan_file = private / "terraform.tfplan"
+            json_file = private / "terraform-plan.json"
+            record_file = private / "plan-record.json"
+            plan_version, plan_sha = read_exact_object(plan_key, plan_file)
+            json_version, json_sha = read_exact_object(json_key, json_file)
+            record_version, record_sha = read_exact_object(record_key, record_file)
+            record = json.loads(record_file.read_text())
+            plan = json.loads(json_file.read_text())
+
+            verify_artifact_links(
+                record,
+                plan_key,
+                plan_version,
+                plan_sha,
+                json_key,
+                json_version,
+                json_sha,
+            )
+            config_sha = review.configuration_sha256(args.repo_root.resolve())
+            lock_sha = sha256(args.repo_root / "gootip-infra/.terraform.lock.hcl")
+            if (
+                record.get("configuration_sha256") != config_sha
+                or record.get("provider_lock_sha256") != lock_sha
+            ):
+                raise ValueError("saved plan configuration does not match current main")
+
+            created = review.parse_time(record["created_at"])
+            expires = review.parse_time(record["expires_at"])
+            if expires - created > review.MAX_PLAN_AGE or expires <= datetime.now(UTC):
+                raise ValueError(
+                    "saved plan is expired or has an invalid validity window"
+                )
+
+            shown = subprocess.run(
+                ["terraform", "show", "-json", str(plan_file)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            if json.loads(shown.stdout) != plan:
+                raise ValueError("saved JSON does not correspond to the saved binary")
+            if plan.get("terraform_version") != record.get("terraform_version"):
+                raise ValueError("plan Terraform version does not match its record")
+
+            review.verify_plan(
+                argparse.Namespace(
+                    plan_file=plan_file,
+                    record=record_file,
+                    expected_plan_id=PLAN_ID,
+                    expected_phase="prepare",
+                    expected_commit_sha=COMMIT_SHA,
+                    expected_account_id="254234664925",
+                    expected_region="us-east-2",
+                    expected_terraform_version=record["terraform_version"],
+                    expected_provider_lock_sha256=lock_sha,
+                    expected_configuration_sha256=config_sha,
+                    expected_plan_sha256=plan_sha,
+                    expected_candidate_record_key=CANDIDATE_KEY,
+                    expected_candidate_record_version=CANDIDATE_VERSION,
+                    expected_candidate_record_sha256=CANDIDATE_SHA256,
+                    expected_plan_object_key=plan_key,
+                    expected_plan_object_version=plan_version,
+                    now=datetime.now(UTC).isoformat(),
+                    for_apply=False,
+                    approval_reference=None,
+                    risk_approved_plan_sha256=None,
+                )
+            )
+            print(
+                safe_summary(
+                    plan,
+                    record,
+                    {
+                        "binary": (plan_version, plan_sha),
+                        "json": (json_version, json_sha),
+                        "record": (record_version, record_sha),
+                    },
+                )
+            )
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        json.JSONDecodeError,
+        subprocess.CalledProcessError,
+    ):
+        print(
+            "Private plan review failed; object contents were withheld.",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
