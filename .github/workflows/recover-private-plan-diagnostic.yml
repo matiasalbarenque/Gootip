@@ -1,22 +1,32 @@
-name: Recover one private Terraform diagnostic
+name: Review one private Terraform diagnostic or saved plan
 
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: Recover one diagnostic or inspect the specifically authorized saved plan
+        required: true
+        default: diagnostic
+        type: choice
+        options: [diagnostic, review_saved_plan]
       diagnostic_key:
         description: Exact private diagnostic key printed by the failed run
-        required: true
+        required: false
         type: string
       diagnostic_version_id:
         description: Exact S3 VersionId printed by the failed run
-        required: true
+        required: false
+        type: string
+      plan_run_id:
+        description: Authorized saved prepare-plan run (review_saved_plan only)
+        required: false
         type: string
 
 permissions: {}
 
 jobs:
   recover:
-    name: Read and summarize the authorized diagnostic
+    name: Read and summarize the specifically authorized private object(s)
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     permissions:
@@ -26,6 +36,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        if: inputs.mode == 'review_saved_plan'
+        with:
+          terraform_version: 1.17.1
+          terraform_wrapper: false
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           aws-region: us-east-2
@@ -34,6 +49,7 @@ jobs:
           role-duration-seconds: 900
           allowed-account-ids: "254234664925"
       - name: Verify planning identity and read the one authorized object
+        if: inputs.mode == 'diagnostic'
         shell: bash
         env:
           DIAGNOSTIC_KEY: ${{ inputs.diagnostic_key }}
@@ -90,4 +106,21 @@ jobs:
               "$diagnostic" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           echo "Diagnostic content was processed in the job and was not emitted." \
+            >>"$GITHUB_STEP_SUMMARY"
+      - name: Verify planning identity and review the exact saved prepare plan
+        if: inputs.mode == 'review_saved_plan'
+        shell: bash
+        env:
+          PLAN_RUN_ID: ${{ inputs.plan_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$PLAN_RUN_ID" == "47407257095" ]]
+          identity="$(aws sts get-caller-identity --output json)"
+          [[ "$(jq -r .Account <<<"$identity")" == "254234664925" ]]
+          [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-planning/* ]]
+          python3 gootip-infra/scripts/review_private_saved_plan.py \
+            --run-id "$PLAN_RUN_ID" \
+            --repo-root "$GITHUB_WORKSPACE" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Only the exact binary, JSON, and plan-record objects for this run were read; no Terraform plan or apply was run." \
             >>"$GITHUB_STEP_SUMMARY"
