@@ -194,6 +194,32 @@ run "publisher_and_cleanup_are_confined_to_their_s3_namespaces" {
   }
 }
 
+run "deployment_preflight_reads_only_exact_api_functions_and_their_versions" {
+  command = plan
+
+  assert {
+    condition = (
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "ReadStableApiAliases"
+      ]).Action == "lambda:GetAlias" &&
+      toset(one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "ReadStableApiAliases"
+      ]).Resource) == toset([local.auth_api_function_arn, local.core_api_function_arn]) &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "ReadPublishedApiVersionConfiguration"
+      ]).Action == "lambda:GetFunctionConfiguration" &&
+      toset(one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "ReadPublishedApiVersionConfiguration"
+      ]).Resource) == toset(["${local.auth_api_function_arn}:*", "${local.core_api_function_arn}:*"])
+    )
+    error_message = "Deployment preflight may read aliases on only Auth/Core and qualified configuration on those exact functions; no writes or unrelated functions are permitted by these grants."
+  }
+}
+
 run "deployment_passrole_and_capabilities_exclude_admin_and_db_config" {
   command = plan
 

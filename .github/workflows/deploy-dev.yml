@@ -362,7 +362,6 @@ jobs:
           aws s3api get-object \
             --bucket gootip-terraform-state-254234664925 \
             --key gootip/dev/terraform.tfstate \
-            --version-id "$current_state_version" \
             --expected-bucket-owner 254234664925 --region us-east-2 \
             "$RUNNER_TEMP/current-state-s3.json" >"$RUNNER_TEMP/current-state-s3-metadata.json"
           [[ "$(jq -r .VersionId "$RUNNER_TEMP/current-state-s3-metadata.json")" == "$current_state_version" ]]

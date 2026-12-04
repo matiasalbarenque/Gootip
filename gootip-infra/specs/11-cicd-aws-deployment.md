@@ -17,6 +17,31 @@
 
 ## Implementation progress and verification evidence
 
+### Deployment preflight read correction — 2026-12-04
+
+Run `47417332456` stopped before fetching or applying its reviewed plan. CloudTrail
+confirmed `GetAlias20150331` was denied to `gootip-ci-deployment` for the unqualified
+Auth function ARN (request `e4a1acfa-77ee-411b-bb55-69705f428d93`). The proposed
+deployment policy adds only `GetAlias` on the exact Auth/Core function ARNs and
+`GetFunctionConfiguration` on their qualifiers. Alias reads cover all aliases of
+those functions; they are not IAM-restricted to `stable`. Existing migration-runner
+read policies already cover the later runner checks. Promotion remains disabled.
+
+Release-state failures now report the AWS CLI operation and sanitized error code.
+The reviewed-prepare state download uses the existing current-object read grant
+and still rejects a returned VersionId different from the head/state-record
+identity; it does not require new state-version access.
+
+The saved bootstrap plan
+`bootstrap/artifacts/plans/spec11-deployment-preflight-read-20261204T202905Z.tfplan`
+has SHA-256 `6e2d06abe0538b98cb599c475ee1a1ab85b816735f7143bd2453cd0ca47d7406`.
+It changes only `aws_iam_policy.cicd["deployment"]` in place, with no creates,
+deletes, replacements, or output changes. Its policy is 1,583 compact characters.
+No IAM apply or deployment retry was executed for this correction. The global
+Terraform configuration digest includes bootstrap files, so a saved application
+plan must not be reused after this source change without matching its recorded
+configuration identity; prepare a newly reviewed application plan when it differs.
+
 This section distinguishes repository implementation from remote service evidence.
 
 | Plan steps | Status | Evidence and remaining boundary |

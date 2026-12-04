@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -34,6 +35,35 @@ class ActivePointerS3:
 
 
 class VerifyReleaseStateTests(unittest.TestCase):
+    def test_denied_aws_read_reports_operation_and_code_without_private_details(self):
+        result = subprocess.CompletedProcess(
+            [],
+            254,
+            "",
+            "An error occurred (AccessDenied) when calling the GetAlias operation: private details",
+        )
+        with (
+            patch.object(state.subprocess, "run", return_value=result),
+            self.assertRaises(state.ReleaseStateError) as caught,
+        ):
+            state.aws_json(
+                ["lambda", "get-alias", "--function-name", "private-function"]
+            )
+        self.assertIn("lambda get-alias", str(caught.exception))
+        self.assertIn("sanitized AWS error code: AccessDenied", str(caught.exception))
+        self.assertNotIn("private details", str(caught.exception))
+        self.assertNotIn("private-function", str(caught.exception))
+
+    def test_unrecognized_aws_failure_still_fails_closed_without_raw_stderr(self):
+        result = subprocess.CompletedProcess([], 1, "", "private non-AWS failure")
+        with (
+            patch.object(state.subprocess, "run", return_value=result),
+            self.assertRaises(state.ReleaseStateError) as caught,
+        ):
+            state.aws_json(["lambda", "get-function-configuration"])
+        self.assertIn("sanitized AWS error code: unavailable", str(caught.exception))
+        self.assertNotIn("private non-AWS failure", str(caught.exception))
+
     def setUp(self):
         self.baseline, self.baseline_sha = publisher.read_adopted_baseline()
         self.candidate = {
