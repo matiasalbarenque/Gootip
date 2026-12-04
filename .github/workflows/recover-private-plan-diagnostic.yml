@@ -1,0 +1,63 @@
+name: Recover one private Terraform diagnostic
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  recover:
+    name: Read and summarize the authorized diagnostic
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/planning/gootip-ci-planning
+          role-session-name: recover-plan-diagnostic-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: "254234664925"
+      - name: Verify planning identity and read the one authorized object
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          readonly bucket="gootip-deployment-artifacts-254234664925"
+          readonly key="plans/spec11-refresh-prepare-2/47253176242/prepare/terraform-plan-diagnostic.log"
+          readonly private_dir="$RUNNER_TEMP/private-diagnostic"
+          mkdir -m 700 "$private_dir"
+          readonly diagnostic="$private_dir/terraform-plan-diagnostic.log"
+          readonly metadata="$private_dir/object-metadata.json"
+          readonly read_error="$private_dir/read-error.log"
+
+          identity="$(aws sts get-caller-identity --output json)"
+          [[ "$(jq -r .Account <<<"$identity")" == "254234664925" ]]
+          [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-planning/* ]]
+
+          if ! aws s3api get-object \
+            --bucket "$bucket" \
+            --key "$key" \
+            --expected-bucket-owner 254234664925 \
+            --region us-east-2 \
+            "$diagnostic" >"$metadata" 2>"$read_error"; then
+            if grep -q "NoSuchKey" "$read_error"; then
+              echo "The specifically authorized diagnostic object does not exist." \
+                >>"$GITHUB_STEP_SUMMARY"
+            else
+              echo "The specifically authorized diagnostic could not be read; details withheld." \
+                >>"$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          fi
+
+          python3 gootip-infra/scripts/summarize_private_plan_diagnostic.py \
+            "$diagnostic" >>"$GITHUB_STEP_SUMMARY"
+          echo "Diagnostic content was processed in the job and was not emitted." \
+            >>"$GITHUB_STEP_SUMMARY"
