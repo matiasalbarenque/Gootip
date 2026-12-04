@@ -35,7 +35,7 @@ concurrency:
 jobs:
   validate:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     outputs:
       candidate_key: ${{ steps.validate.outputs.candidate_key }}
       candidate_version_id: ${{ steps.validate.outputs.candidate_version_id }}
@@ -89,7 +89,7 @@ jobs:
   prepare:
     needs: [validate, prepare-plan]
     if: github.ref == 'refs/heads/main' && inputs.mode == 'full_deploy'
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     environment: dev
     permissions:
       contents: read
@@ -230,7 +230,7 @@ jobs:
   prepare-reviewed:
     needs: validate
     if: github.ref == 'refs/heads/main' && inputs.mode == 'apply_reviewed_prepare'
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     environment: dev
     permissions:
       contents: read
@@ -411,7 +411,7 @@ jobs:
   activate:
     needs: [validate, prepare, activate-plan]
     if: github.ref == 'refs/heads/main' && inputs.mode == 'full_deploy'
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     environment: dev
     permissions:
       contents: read
