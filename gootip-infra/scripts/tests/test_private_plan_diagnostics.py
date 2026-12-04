@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import sys
 import unittest
@@ -36,18 +37,24 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
         run.return_value.stdout = json.dumps({"VersionId": "version-1"})
         with tempfile.TemporaryDirectory() as directory:
             log_file = Path(directory) / "terraform.log"
+            summary_file = Path(directory) / "summary.md"
             log_file.write_text("private terraform output")
-            key, version = diagnostics.upload_diagnostic(
-                log_file,
-                plan_id="plan-1",
-                run_id="12345",
-                phase="prepare",
-                stage="plan",
-            )
+            with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_file)}):
+                key, version = diagnostics.upload_diagnostic(
+                    log_file,
+                    plan_id="plan-1",
+                    run_id="12345",
+                    phase="prepare",
+                    stage="plan",
+                )
+            summary = summary_file.read_text()
         self.assertEqual(
             key, "plans/plan-1/12345/prepare/terraform-plan-diagnostic.log"
         )
         self.assertEqual(version, "version-1")
+        self.assertIn(f"s3://{diagnostics.BUCKET}/{key}", summary)
+        self.assertIn("`version-1`", summary)
+        self.assertNotIn("private terraform output", summary)
         command = run.call_args.args[0]
         self.assertEqual(command[command.index("--bucket") + 1], diagnostics.BUCKET)
         self.assertEqual(
@@ -84,6 +91,12 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
             self.assertIn(f"--stage {stage}", workflow)
         self.assertIn("diagnostic is private and expires after 24 hours", workflow)
         self.assertNotIn('cat "$private_dir/terraform-plan.log"', workflow)
+        diagnostics_source = (
+            Path(__file__).resolve().parents[1] / "private_plan_diagnostics.py"
+        ).read_text()
+        self.assertIn("GITHUB_STEP_SUMMARY", diagnostics_source)
+        self.assertIn("s3://{BUCKET}/{key}", diagnostics_source)
+        self.assertIn("Version ID:", diagnostics_source)
 
     def test_workflow_stages_live_db_config_before_initializing_terraform(self):
         workflow = (
@@ -117,7 +130,9 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
 
     def test_planning_read_permissions_are_scoped_to_refresh_resources(self):
         policy = (Path(__file__).resolve().parents[2] / "bootstrap/cicd.tf").read_text()
-        admin_policy = (Path(__file__).resolve().parents[2] / "bootstrap/iam.tf").read_text()
+        admin_policy = (
+            Path(__file__).resolve().parents[2] / "bootstrap/iam.tf"
+        ).read_text()
         for action in (
             "s3:GetBucketOwnershipControls",
             "s3:GetBucketPublicAccessBlock",
