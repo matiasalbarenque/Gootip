@@ -74,6 +74,8 @@ locals {
     [local.core_migrations_log_group_arn],
   ))
   cicd_planning_api_gateway_read_arn = "arn:${data.aws_partition.current.partition}:apigateway:${var.aws_region}::/apis/nzdgsp46z3"
+  cicd_auth_stable_function_arn      = "arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${var.aws_account_id}:function:gootip-auth-${var.env}:stable"
+  cicd_core_stable_function_arn      = "arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${var.aws_account_id}:function:gootip-core-${var.env}:stable"
 }
 
 data "aws_iam_policy_document" "cicd_role_trust" {
@@ -272,6 +274,7 @@ data "aws_iam_policy_document" "cicd_planning_refresh_permissions" {
       "s3:GetBucketTagging",
       "s3:GetBucketVersioning",
       "s3:GetBucketWebsite",
+      "s3:ListTagsForResource",
       "s3:GetEncryptionConfiguration",
       "s3:GetLifecycleConfiguration",
       "s3:GetReplicationConfiguration",
@@ -309,15 +312,39 @@ data "aws_iam_policy_document" "cicd_planning_refresh_permissions" {
   }
 
   statement {
+    sid    = "ReadExactStableLambdaPolicies"
+    effect = "Allow"
+    actions = [
+      "lambda:GetPolicy",
+    ]
+    resources = [
+      local.cicd_auth_stable_function_arn,
+      local.cicd_core_stable_function_arn,
+    ]
+  }
+
+  statement {
+    sid    = "ReadExactOperationalAlarms"
+    effect = "Allow"
+    actions = [
+      "cloudwatch:DescribeAlarms",
+      "cloudwatch:ListTagsForResource",
+    ]
+    resources = local.observability_alarm_arns
+  }
+
+  statement {
     sid    = "ReadRegionalTerraformRefreshInventory"
     effect = "Allow"
     actions = [
       "ec2:DescribeInstanceCreditSpecifications",
       "ec2:DescribeInstanceConnectEndpoints",
       "ec2:DescribeInstances",
+      "ec2:DescribeInstanceStatus",
       "ec2:DescribeInstanceTypes",
       "ec2:DescribePrefixLists",
       "ec2:DescribeSecurityGroupRules",
+      "ec2:DescribeTags",
       "ec2:DescribeVolumes",
     ]
     resources = ["*"]
