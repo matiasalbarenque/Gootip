@@ -4,7 +4,9 @@ import re
 import unittest
 from pathlib import Path
 
-WORKFLOW = (Path(__file__).resolve().parents[3] / ".github/workflows/deploy-dev.yml").read_text()
+WORKFLOW = (
+    Path(__file__).resolve().parents[3] / ".github/workflows/deploy-dev.yml"
+).read_text()
 PLAN_WORKFLOW = (
     Path(__file__).resolve().parents[3] / ".github/workflows/terraform-plan.yml"
 ).read_text()
@@ -47,12 +49,23 @@ class ReviewedPrepareWorkflowTests(unittest.TestCase):
         self.assertNotIn("reviewed_record_", inputs)
         self.assertNotIn("reviewed_supplement_", inputs)
         job = job_section("prepare-reviewed")
-        self.assertIn('PLAN_RUN_ID: "47383743555"', job)
-        self.assertIn('PLAN_VERSION_ID: "UeXHrJBYRlu.mG6RFnuTZqFATRwFT0rQ"', job)
+        self.assertIn('PLAN_RUN_ID: "47407257095"', job)
         self.assertIn(
-            'SUPPLEMENT_VERSION_ID: "IZXUQo13DrpB.iumJlJGkd2PpxTtH7vz"',
+            'PLAN_VERSION_ID: "DGmh0OLaWYeEzYFy6Q31sU.K2HScmKc_"',
             job,
         )
+        self.assertIn(
+            'PLAN_SHA256: "b8da846e9b170ecf386164a9612aac9b05b3328e7c5d113725af07f21a2f931c"',
+            job,
+        )
+        self.assertIn(
+            'PLAN_COMMIT_SHA: "22e6c6942b6694733ff760e5d0535c1ad30a3aaa"',
+            job,
+        )
+        self.assertIn("head-object", job)
+        self.assertIn("--expected-state-lineage", job)
+        self.assertIn("--expected-state-serial", job)
+        self.assertIn("lambda get-alias", job)
 
     def test_reusable_plan_callers_grant_only_the_called_workflow_permissions(self):
         for job_name in ("prepare-plan", "activate-plan"):

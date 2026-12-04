@@ -57,17 +57,17 @@ jobs:
           [[ "$PLAN_ID" =~ ^[A-Za-z0-9._-]{1,78}$ ]]
           expected_commit="$GITHUB_SHA"
           if [[ "$MODE" == apply_reviewed_prepare ]]; then
-            expected_commit=918129592ea05718253add923d283570ff1a1269
+            expected_commit=22e6c6942b6694733ff760e5d0535c1ad30a3aaa
           fi
           [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$expected_commit"/* ]]
           [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
           [[ "$CANDIDATE_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$CANDIDATE_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
           if [[ "$MODE" == apply_reviewed_prepare ]]; then
-            [[ "$PLAN_ID" == spec11-prepare-918129-1 ]]
-            [[ "$CANDIDATE_KEY" == releases/dev/candidates/918129592ea05718253add923d283570ff1a1269/47382680701/ab7bcfd2e8b5fb0d0a9da2848cc44418a1d2d1fc9c448c76c3107baf13ba1eda.json ]]
-            [[ "$CANDIDATE_VERSION_ID" == 6x_CuYyipA.F88ist551Jbu8GT0jkl17 ]]
-            [[ "$CANDIDATE_SHA256" == ab7bcfd2e8b5fb0d0a9da2848cc44418a1d2d1fc9c448c76c3107baf13ba1eda ]]
+            [[ "$PLAN_ID" == spec11-prepare-22e6c69-1 ]]
+            [[ "$CANDIDATE_KEY" == releases/dev/candidates/22e6c6942b6694733ff760e5d0535c1ad30a3aaa/47406515170/61499fc5b5207a6e0e346bdc274bca8281fc28181e4750d8e24f26aa4b20abed.json ]]
+            [[ "$CANDIDATE_VERSION_ID" == FfwFuD0thudDW09cvuSskWjb5goHpRya ]]
+            [[ "$CANDIDATE_SHA256" == 61499fc5b5207a6e0e346bdc274bca8281fc28181e4750d8e24f26aa4b20abed ]]
           fi
           {
             echo "candidate_key=$CANDIDATE_KEY"
@@ -243,15 +243,10 @@ jobs:
       CANDIDATE_VERSION_ID: ${{ needs.validate.outputs.candidate_version_id }}
       CANDIDATE_SHA256: ${{ needs.validate.outputs.candidate_sha256 }}
       PLAN_ID: ${{ inputs.plan_id }}
-      PLAN_RUN_ID: "47383743555"
-      PLAN_COMMIT_SHA: "918129592ea05718253add923d283570ff1a1269"
-      PLAN_VERSION_ID: "UeXHrJBYRlu.mG6RFnuTZqFATRwFT0rQ"
-      PLAN_SHA256: "1dacdd3bf4e2a86ab9659ed5b962dc76c51075a23277044a27adc51084e7567d"
-      JSON_VERSION_ID: "AngWdgGtiHY4S6SJs1mXtvL41ytbFvrf"
-      JSON_SHA256: "a2863ffb3c32af154d07d02823a6afbac71ba4014b529ce90b6ea711c83d77e7"
-      RECORD_VERSION_ID: "J4KwKw3EMNwAc9Uzf3ifInIbj6P4rxB4"
-      SUPPLEMENT_VERSION_ID: "IZXUQo13DrpB.iumJlJGkd2PpxTtH7vz"
-      SUPPLEMENT_SHA256: "5ff8e14ed555faa8b3a905f68c6a893a2dd447f3b1c21ac403e9ad235da54f75"
+      PLAN_RUN_ID: "47407257095"
+      PLAN_COMMIT_SHA: "22e6c6942b6694733ff760e5d0535c1ad30a3aaa"
+      PLAN_VERSION_ID: "DGmh0OLaWYeEzYFy6Q31sU.K2HScmKc_"
+      PLAN_SHA256: "b8da846e9b170ecf386164a9612aac9b05b3328e7c5d113725af07f21a2f931c"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -287,27 +282,26 @@ jobs:
             --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
             --baseline gootip-infra/releases/dev/adopted-baseline.json \
             --output "$RUNNER_TEMP/stable-before.json"
-      - name: Fetch and verify the exact approved prepare plan and supplement
+      - name: Fetch and verify the exact approved prepare plan
         shell: bash
         run: |
           set -euo pipefail
           prefix="plans/$PLAN_ID/$PLAN_RUN_ID/prepare"
+          record_key="$prefix/plan-record.json"
+          RECORD_VERSION_ID="$(aws s3api head-object \
+            --bucket gootip-deployment-artifacts-254234664925 \
+            --key "$record_key" \
+            --expected-bucket-owner 254234664925 --region us-east-2 \
+            --query VersionId --output text)"
+          [[ "$RECORD_VERSION_ID" != null && "$RECORD_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
           python3 gootip-infra/scripts/fetch_reviewed_plan.py \
             --bucket gootip-deployment-artifacts-254234664925 \
             --plan-key "$prefix/terraform.tfplan" \
             --plan-version-id "$PLAN_VERSION_ID" \
             --plan-sha256 "$PLAN_SHA256" \
-            --record-key "$prefix/plan-record.json" \
+            --record-key "$record_key" \
             --record-version-id "$RECORD_VERSION_ID" \
             --plan-json-key "$prefix/terraform-plan.json" \
-            --plan-json-version-id "$JSON_VERSION_ID" \
-            --plan-json-sha256 "$JSON_SHA256" \
-            --supplement-key "$prefix/supplemental-review.json" \
-            --supplement-version-id "$SUPPLEMENT_VERSION_ID" \
-            --supplement-sha256 "$SUPPLEMENT_SHA256" \
-            --state-lineage f4031d9b-2183-c01e-38b7-9637ee7e7f07 \
-            --state-serial 107 \
-            --state-object-version _9yf05dJEjTpbPm0V1SvUH9J9Snmcv2r \
             --expected-plan-id "$PLAN_ID-$PLAN_RUN_ID" \
             --expected-phase prepare \
             --expected-commit-sha "$PLAN_COMMIT_SHA" \
@@ -338,6 +332,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          record="$RUNNER_TEMP/verified-prepare-plan/plan-record.json"
+          state_version="$(jq -er '.state_object_version' "$record")"
+          state_lineage="$(jq -er '.state_lineage' "$record")"
+          state_serial="$(jq -er '.state_serial' "$record")"
           umask 077
           cat >"$RUNNER_TEMP/dev.s3.tfbackend" <<'EOF'
           bucket              = "gootip-terraform-state-254234664925"
@@ -355,25 +353,26 @@ jobs:
               exit 1
             }
           terraform -chdir=gootip-infra state pull >"$RUNNER_TEMP/current-state.json"
-          state_version="$(aws s3api head-object \
+          current_state_version="$(aws s3api head-object \
             --bucket gootip-terraform-state-254234664925 \
             --key gootip/dev/terraform.tfstate \
             --expected-bucket-owner 254234664925 --region us-east-2 \
             --query VersionId --output text)"
-          [[ "$state_version" == _9yf05dJEjTpbPm0V1SvUH9J9Snmcv2r ]]
+          [[ "$current_state_version" == "$state_version" ]]
           aws s3api get-object \
             --bucket gootip-terraform-state-254234664925 \
             --key gootip/dev/terraform.tfstate \
-            --version-id "$state_version" \
+            --version-id "$current_state_version" \
             --expected-bucket-owner 254234664925 --region us-east-2 \
             "$RUNNER_TEMP/current-state-s3.json" >"$RUNNER_TEMP/current-state-s3-metadata.json"
-          [[ "$(jq -r .VersionId "$RUNNER_TEMP/current-state-s3-metadata.json")" == "$state_version" ]]
+          [[ "$(jq -r .VersionId "$RUNNER_TEMP/current-state-s3-metadata.json")" == "$current_state_version" ]]
           python3 gootip-infra/scripts/fetch_reviewed_plan.py verify-state \
             --record "$RUNNER_TEMP/verified-prepare-plan/plan-record.json" \
-            --supplement "$RUNNER_TEMP/verified-prepare-plan/supplemental-review.json" \
             --state-file "$RUNNER_TEMP/current-state.json" \
             --s3-state-file "$RUNNER_TEMP/current-state-s3.json" \
-            --state-object-version "$state_version"
+            --state-object-version "$current_state_version" \
+            --expected-state-lineage "$state_lineage" \
+            --expected-state-serial "$state_serial"
       - name: Apply only the exact reviewed prepare binary
         shell: bash
         env:
@@ -393,6 +392,17 @@ jobs:
           python3 gootip-infra/scripts/prepared_release_versions.py \
             --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
             --output "$RUNNER_TEMP/prepared-versions.json"
+          core_runner_version="$(jq -er '.core.runner_version' "$RUNNER_TEMP/prepared-versions.json")"
+          core_alias="$(aws lambda get-alias \
+            --function-name gootip-dev-core-migrations --name deployment \
+            --region us-east-2 --output json)"
+          [[ "$(jq -r .FunctionVersion <<<"$core_alias")" == "$core_runner_version" ]]
+          [[ "$(jq -r '.RoutingConfig.AdditionalVersionWeights // {} | length' <<<"$core_alias")" == 0 ]]
+          core_runner="$(aws lambda get-function-configuration \
+            --function-name gootip-dev-core-migrations \
+            --qualifier "$core_runner_version" --region us-east-2 --output json)"
+          [[ "$(jq -r .Version <<<"$core_runner")" == "$core_runner_version" ]]
+          [[ "$(jq -r .LastUpdateStatus <<<"$core_runner")" == Successful ]]
           python3 gootip-infra/scripts/verify_release_state.py preflight \
             --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
             --baseline gootip-infra/releases/dev/adopted-baseline.json \
