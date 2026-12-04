@@ -261,13 +261,29 @@ data "aws_iam_policy_document" "cicd_planning_refresh_permissions" {
     sid    = "ReadExactReleaseArtifactBucketConfiguration"
     effect = "Allow"
     actions = [
+      "s3:GetAccelerateConfiguration",
+      "s3:GetBucketAcl",
+      "s3:GetBucketCORS",
+      "s3:GetBucketLogging",
+      "s3:GetBucketObjectLockConfiguration",
       "s3:GetBucketOwnershipControls",
       "s3:GetBucketPublicAccessBlock",
+      "s3:GetBucketRequestPayment",
+      "s3:GetBucketTagging",
       "s3:GetBucketVersioning",
+      "s3:GetBucketWebsite",
       "s3:GetEncryptionConfiguration",
+      "s3:GetLifecycleConfiguration",
+      "s3:GetReplicationConfiguration",
       "s3:ListBucket",
     ]
     resources = [local.cicd_artifact_bucket_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:ResourceAccount"
+      values   = [var.aws_account_id]
+    }
   }
 
   statement {
@@ -296,10 +312,13 @@ data "aws_iam_policy_document" "cicd_planning_refresh_permissions" {
     sid    = "ReadRegionalTerraformRefreshInventory"
     effect = "Allow"
     actions = [
+      "ec2:DescribeInstanceCreditSpecifications",
       "ec2:DescribeInstanceConnectEndpoints",
       "ec2:DescribeInstances",
+      "ec2:DescribeInstanceTypes",
       "ec2:DescribePrefixLists",
       "ec2:DescribeSecurityGroupRules",
+      "ec2:DescribeVolumes",
     ]
     resources = ["*"]
 
@@ -307,6 +326,40 @@ data "aws_iam_policy_document" "cicd_planning_refresh_permissions" {
       test     = "StringEquals"
       variable = "aws:RequestedRegion"
       values   = [var.aws_region]
+    }
+  }
+
+  # DescribeInstanceAttribute supports instance ARNs and resource-tag conditions.
+  statement {
+    sid     = "ReadTaggedDbTunnelInstanceAttributes"
+    effect  = "Allow"
+    actions = ["ec2:DescribeInstanceAttribute"]
+    resources = [
+      "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:${var.aws_account_id}:instance/*",
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/project"
+      values   = [var.project]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/env"
+      values   = [var.env]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/managed_by"
+      values   = ["terraform"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/purpose"
+      values   = ["db-tunnel"]
     }
   }
 
@@ -341,6 +394,15 @@ data "aws_iam_policy_document" "cicd_planning_refresh_permissions" {
     resources = [local.observability_topic_arn]
   }
 
+  # SNS authorizes subscription attribute reads against the owning topic ARN.
+  statement {
+    sid       = "ReadExactOperationalAlarmSubscription"
+    effect    = "Allow"
+    actions   = ["sns:GetSubscriptionAttributes"]
+    resources = [local.observability_topic_arn]
+  }
+
+  # The provider tolerates AccessDenied from ListSubscriptionsByTopic.
   statement {
     sid       = "ReadExactOperationalAlarmTopicTags"
     effect    = "Allow"
@@ -369,6 +431,15 @@ data "aws_iam_policy_document" "cicd_planning_refresh_permissions" {
     resources = [
       local.foundation_parameter_group_arn,
       local.postgres18_parameter_group_arn,
+    ]
+  }
+
+  statement {
+    sid     = "ReadExactApplicationDbSubnetGroupTags"
+    effect  = "Allow"
+    actions = ["rds:ListTagsForResource"]
+    resources = [
+      "arn:${data.aws_partition.current.partition}:rds:${var.aws_region}:${var.aws_account_id}:subgrp:${var.project}-${var.env}",
     ]
   }
 
