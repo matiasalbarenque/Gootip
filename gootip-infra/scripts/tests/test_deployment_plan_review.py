@@ -85,6 +85,9 @@ class DeploymentPlanReviewTests(unittest.TestCase):
                 plan_json_object_version="json-object-version",
                 created_at="2026-12-03T12:00:00Z",
                 expires_at="2026-12-04T00:00:00Z",
+                state_lineage="lineage-123",
+                state_serial=7,
+                state_object_version="state-version-1",
                 plan_file=plan_file,
                 plan_json=plan_json,
                 release_manifest_sha256=None,
@@ -98,6 +101,8 @@ class DeploymentPlanReviewTests(unittest.TestCase):
             self.assertNotIn("old-secret-value", public)
             self.assertNotIn("new-secret-value", public)
             self.assertIn(record["plan_sha256"], public)
+            self.assertEqual(record["plan_json_sha256"], review.sha256_file(plan_json))
+            self.assertEqual(record["state_lineage"], "lineage-123")
 
     def test_exact_plan_requires_matching_context_digest_and_live_approval(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -114,6 +119,10 @@ class DeploymentPlanReviewTests(unittest.TestCase):
                 "provider_lock_sha256": "b" * 64,
                 "configuration_sha256": "c" * 64,
                 "plan_sha256": review.sha256_file(plan_file),
+                "plan_json_sha256": "d" * 64,
+                "state_lineage": "lineage-123",
+                "state_serial": 7,
+                "state_object_version": "state-version-1",
                 "created_at": "2026-12-03T12:00:00Z",
                 "expires_at": "2026-12-04T00:00:00Z",
                 "sensitive_changes": True,
@@ -175,6 +184,9 @@ class DeploymentPlanReviewTests(unittest.TestCase):
                     plan_json_object_version="json-object-version",
                     created_at="2026-12-03T12:00:00Z",
                     expires_at="2026-12-04T12:01:00Z",
+                    state_lineage="lineage-123",
+                    state_serial=7,
+                    state_object_version="state-version-1",
                     plan_json=Path("/nonexistent"),
                     plan_file=Path("/nonexistent"),
                 )
@@ -202,13 +214,18 @@ class DeploymentPlanReviewTests(unittest.TestCase):
                 plan_json_object_version="json-v1",
                 created_at="2026-12-03T12:00:00Z",
                 expires_at="2026-12-04T00:00:00Z",
+                state_lineage="lineage-123",
+                state_serial=7,
+                state_object_version="state-version-1",
                 plan_file=plan_file,
                 plan_json=plan_json,
                 record_output=root / "record.json",
                 summary_output=root / "summary.md",
                 release_manifest_sha256="d" * 64,
                 artifact_sha256="e" * 64,
-                candidate_record_key="releases/dev/candidates/" + "a" * 40 + "/123/" + "f" * 64 + ".json",
+                candidate_record_key=(
+                    "releases/dev/candidates/" + "a" * 40 + "/123/" + "f" * 64 + ".json"
+                ),
                 candidate_record_version="candidate-v1",
                 candidate_record_sha256="f" * 64,
             )
@@ -234,6 +251,10 @@ class DeploymentPlanReviewTests(unittest.TestCase):
                 "provider_lock_sha256": "b" * 64,
                 "configuration_sha256": "c" * 64,
                 "plan_sha256": review.sha256_file(plan_file),
+                "plan_json_sha256": "d" * 64,
+                "state_lineage": "lineage-123",
+                "state_serial": 7,
+                "state_object_version": "state-version-1",
                 "created_at": "2026-12-01T12:00:00Z",
                 "expires_at": "2026-12-02T12:00:00Z",
                 "sensitive_changes": False,
