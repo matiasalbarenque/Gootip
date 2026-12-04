@@ -7,7 +7,6 @@ import re
 import sys
 from pathlib import Path
 
-
 AWS_OPERATION_RE = re.compile(
     r"operation error\s+([A-Za-z0-9]+):\s*([A-Za-z0-9]+)", re.IGNORECASE
 )
@@ -22,9 +21,34 @@ RESOURCE_ADDRESS_RE = re.compile(
     r"aws_[A-Za-z0-9_]+\.[A-Za-z0-9_-]+)",
     re.MULTILINE,
 )
+TERRAFORM_ERROR_TITLES = (
+    "Invalid function argument",
+    "Error in function call",
+    "Inconsistent function result",
+    "Inconsistent dependency lock file",
+    "Saved plan is stale",
+    "Saved plan does not apply to this state",
+    "Provider produced inconsistent final plan",
+    "Provider produced inconsistent result after apply",
+    "Provider produced invalid plan",
+    "Failed to load plugin schemas",
+    "Error acquiring the state lock",
+    "Missing required argument",
+    "Unsupported argument",
+)
+ARTIFACT_PATHS = (
+    "gootip-auth/lambda.zip",
+    "gootip-auth/migration-lambda.zip",
+    "gootip-core/lambda.zip",
+    "gootip-core/migration-lambda.zip",
+    "gootip-db-config/lambda.zip",
+    "gootip-infra/rds-ca-layer.zip",
+)
 
 
 def summarize_diagnostic(contents: str) -> str:
+    contents = re.sub(r"\x1b\[[0-9;]*m", "", contents)
+    contents = re.sub(r"(?m)^\s*│\s?", "", contents)
     try:
         structured = json.loads(contents)
     except json.JSONDecodeError:
@@ -47,17 +71,23 @@ def summarize_diagnostic(contents: str) -> str:
                 ):
                     address = "unknown"
                 actions = item.get("actions", [])
-                safe_actions = sorted(
-                    action
-                    for action in actions
-                    if isinstance(action, str) and action in SCOPE_ACTIONS
-                ) if isinstance(actions, list) else []
+                safe_actions = (
+                    sorted(
+                        action
+                        for action in actions
+                        if isinstance(action, str) and action in SCOPE_ACTIONS
+                    )
+                    if isinstance(actions, list)
+                    else []
+                )
                 resources.append(
                     f"{address} ({', '.join(safe_actions) or 'unknown action'})"
                 )
             resources.sort()
             if resources:
-                lines.append("Out-of-scope resource action(s): " + "; ".join(resources) + ".")
+                lines.append(
+                    "Out-of-scope resource action(s): " + "; ".join(resources) + "."
+                )
         if outputs:
             safe_outputs = sorted(
                 name
@@ -70,12 +100,28 @@ def summarize_diagnostic(contents: str) -> str:
         if error_code:
             lines.append(f"Sanitized AWS error code: {error_code}.")
         else:
-            lines.append("Sanitized AWS error code: none (scope check, not an AWS denial).")
+            lines.append(
+                "Sanitized AWS error code: none (scope check, not an AWS denial)."
+            )
         return "\n".join(lines)
 
     lowered = contents.lower()
     if "accessdenied" in lowered or "not authorized to perform" in lowered:
         cause = "AWS authorization denied"
+    elif "invalidclienttokenid" in lowered or "expiredtoken" in lowered:
+        cause = "AWS credentials are invalid or expired"
+    elif "no file exists at" in lowered or "no such file or directory" in lowered:
+        cause = "required local file is missing from the Terraform workspace"
+    elif "inconsistent result" in lowered and "filebase64sha256" in lowered:
+        cause = "artifact bytes differ between planning and apply"
+    elif "saved plan is stale" in lowered:
+        cause = "saved plan is stale because the Terraform state changed"
+    elif "saved plan does not apply to this state" in lowered:
+        cause = "saved plan belongs to a different Terraform state"
+    elif "error acquiring the state lock" in lowered:
+        cause = "Terraform could not acquire the state lock"
+    elif "inconsistent dependency lock file" in lowered:
+        cause = "provider lock file does not match the saved plan"
     elif "nosuchentity" in lowered or "notfound" in lowered:
         cause = "AWS resource or object not found"
     elif "timeout" in lowered or "timed out" in lowered:
@@ -83,7 +129,7 @@ def summarize_diagnostic(contents: str) -> str:
     elif "error:" in lowered:
         cause = "Terraform/provider error"
     else:
-        cause = "Terraform plan failed; no recognized error signature"
+        cause = "Terraform command failed; no recognized error signature"
 
     operations = sorted(
         {
@@ -95,12 +141,39 @@ def summarize_diagnostic(contents: str) -> str:
     resources = sorted(set(RESOURCE_ADDRESS_RE.findall(contents)))
 
     lines = [f"Cause: {cause}."]
+    titles = [
+        title
+        for title in TERRAFORM_ERROR_TITLES
+        if re.search(rf"(?mi)^\s*Error:\s*{re.escape(title)}\s*$", contents)
+    ]
+    if titles:
+        lines.append("Terraform error type(s): " + ", ".join(titles) + ".")
+    locations = sorted(
+        set(re.findall(r"\bon ([A-Za-z0-9_-]+\.tf) line (\d+)", contents))
+    )
+    if locations:
+        lines.append(
+            "Source: " + ", ".join(f"{name}:{line}" for name, line in locations) + "."
+        )
+    artifacts = [path for path in ARTIFACT_PATHS if path in contents]
+    if artifacts:
+        lines.append("Deployment archive(s): " + ", ".join(artifacts) + ".")
     if operations:
         lines.append("AWS operation(s): " + ", ".join(operations) + ".")
     if iam_actions:
         lines.append("Denied IAM action(s): " + ", ".join(iam_actions) + ".")
     if resources:
         lines.append("Terraform resource(s): " + ", ".join(resources) + ".")
+    request_ids = sorted(
+        set(
+            re.findall(
+                r"\bRequestID:\s*([0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})\b",
+                contents,
+            )
+        )
+    )
+    if request_ids:
+        lines.append("AWS request ID(s): " + ", ".join(request_ids) + ".")
     return "\n".join(lines)
 
 
