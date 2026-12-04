@@ -214,18 +214,23 @@ def main() -> int:
     plan_key = f"{prefix}/terraform.tfplan"
     json_key = f"{prefix}/terraform-plan.json"
     record_key = f"{prefix}/plan-record.json"
+    stage = "read saved objects"
     try:
         with tempfile.TemporaryDirectory(prefix="private-plan-review-") as directory:
             private = Path(directory)
             plan_file = private / "terraform.tfplan"
             json_file = private / "terraform-plan.json"
             record_file = private / "plan-record.json"
+            stage = "read binary"
             plan_version, plan_sha = read_exact_object(plan_key, plan_file)
+            stage = "read JSON"
             json_version, json_sha = read_exact_object(json_key, json_file)
+            stage = "read record"
             record_version, record_sha = read_exact_object(record_key, record_file)
             record = json.loads(record_file.read_text())
             plan = json.loads(json_file.read_text())
 
+            stage = "verify artifact linkage"
             verify_artifact_links(
                 record,
                 plan_key,
@@ -235,6 +240,7 @@ def main() -> int:
                 json_version,
                 json_sha,
             )
+            stage = "verify configuration"
             config_sha = review.configuration_sha256(args.repo_root.resolve())
             lock_sha = sha256(args.repo_root / "gootip-infra/.terraform.lock.hcl")
             if (
@@ -243,6 +249,7 @@ def main() -> int:
             ):
                 raise ValueError("saved plan configuration does not match current main")
 
+            stage = "verify expiry"
             created = review.parse_time(record["created_at"])
             expires = review.parse_time(record["expires_at"])
             if expires - created > review.MAX_PLAN_AGE or expires <= datetime.now(UTC):
@@ -250,6 +257,7 @@ def main() -> int:
                     "saved plan is expired or has an invalid validity window"
                 )
 
+            stage = "verify binary-to-JSON correspondence"
             shown = subprocess.run(
                 ["terraform", "show", "-json", str(plan_file)],
                 check=True,
@@ -261,6 +269,7 @@ def main() -> int:
             if plan.get("terraform_version") != record.get("terraform_version"):
                 raise ValueError("plan Terraform version does not match its record")
 
+            stage = "verify plan review record"
             review.verify_plan(
                 argparse.Namespace(
                     plan_file=plan_file,
@@ -285,6 +294,7 @@ def main() -> int:
                     risk_approved_plan_sha256=None,
                 )
             )
+            stage = "verify stable resources and produce sanitized summary"
             print(
                 safe_summary(
                     plan,
@@ -304,7 +314,7 @@ def main() -> int:
         subprocess.CalledProcessError,
     ):
         print(
-            "Private plan review failed; object contents were withheld.",
+            f"Private plan review failed during {stage}; object contents were withheld.",
             file=sys.stderr,
         )
         return 1
