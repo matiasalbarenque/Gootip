@@ -15,6 +15,7 @@ PLAN_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 RUN_ID_RE = re.compile(r"^[0-9]+$")
 PHASES = {"adoption", "prepare", "activate"}
 STAGES = {"init", "plan", "show"}
+AWS_ERROR_CODE_RE = re.compile(r"\bAn error occurred \(([A-Za-z0-9]+)\)")
 
 
 class DiagnosticUploadError(ValueError):
@@ -25,11 +26,18 @@ class DiagnosticUploadError(ValueError):
         key: str | None = None,
         status: str = "failed",
         version_id: str | None = None,
+        aws_error_code: str | None = None,
     ) -> None:
         super().__init__(message)
         self.key = key
         self.status = status
         self.version_id = version_id
+        self.aws_error_code = aws_error_code
+
+
+def _aws_error_code(stderr: str) -> str | None:
+    match = AWS_ERROR_CODE_RE.search(stderr)
+    return match.group(1) if match else None
 
 
 def diagnostic_key(plan_id: str, run_id: str, phase: str, stage: str) -> str:
@@ -95,6 +103,7 @@ def upload_diagnostic(
             "private Terraform diagnostic upload failed",
             key=key,
             status="upload_failed",
+            aws_error_code=_aws_error_code(result.stderr),
         )
     try:
         version_id = json.loads(result.stdout).get("VersionId")
@@ -143,6 +152,7 @@ def upload_diagnostic(
             key=key,
             status="uploaded_unverified",
             version_id=version_id,
+            aws_error_code=_aws_error_code(verification.stderr),
         )
     try:
         metadata = json.loads(verification.stdout)
@@ -181,8 +191,14 @@ def _result_record(
     key: str | None,
     status: str,
     version_id: str | None,
+    aws_error_code: str | None = None,
 ) -> dict[str, str | None]:
-    return {"key": key, "status": status, "version_id": version_id}
+    return {
+        "key": key,
+        "status": status,
+        "version_id": version_id,
+        "aws_error_code": aws_error_code,
+    }
 
 
 def _print_result(record: dict[str, str | None]) -> None:
@@ -213,6 +229,7 @@ def main() -> int:
                 key=error.key or key,
                 status=error.status,
                 version_id=error.version_id,
+                aws_error_code=error.aws_error_code,
             )
         )
         print(

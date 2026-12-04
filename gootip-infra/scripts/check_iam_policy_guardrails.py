@@ -173,7 +173,7 @@ REVIEWED_WILDCARDS: dict[tuple[str, str, str], str] = {
     ("gootip-ci-planning-refresh", "ReadRegionalVpcAttributes", "Resource"):
         "EC2 DescribeVpcAttribute does not support resource-level authorization; the grant is limited to us-east-2.",
     ("gootip-ci-planning-refresh", "ReadRegionalTerraformRefreshInventory", "Resource"):
-        "Terraform refresh inventory, instance-status, tag, instance-type, instance-credit, and volume Describe actions do not support resource-level authorization; the grant is limited to us-east-2.",
+        "Terraform refresh inventory, network-ACL, instance-status, tag, instance-type, instance-credit, and volume Describe actions do not support resource-level authorization; the grant is limited to us-east-2.",
     ("gootip-ci-planning-refresh", "ReadTaggedDbTunnelInstanceAttributes", "Resource"):
         "DescribeInstanceAttribute supports instance ARNs; the wildcard is restricted to the exact project, env, managed_by, and db-tunnel resource tags.",
     ("gootip-ci-planning-refresh", "ReadOnlyPreparedHttpApi", "Resource"):

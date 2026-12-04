@@ -340,6 +340,7 @@ data "aws_iam_policy_document" "cicd_planning_refresh_permissions" {
       "ec2:DescribeInstanceCreditSpecifications",
       "ec2:DescribeInstanceConnectEndpoints",
       "ec2:DescribeInstances",
+      "ec2:DescribeNetworkAcls",
       "ec2:DescribeInstanceStatus",
       "ec2:DescribeInstanceTypes",
       "ec2:DescribePrefixLists",

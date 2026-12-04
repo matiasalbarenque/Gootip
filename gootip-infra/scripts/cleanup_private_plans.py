@@ -12,6 +12,11 @@ from typing import Protocol
 
 BUCKET = "gootip-deployment-artifacts-254234664925"
 MAX_AGE_HOURS = 24
+PROBE_KEY_RE = re.compile(
+    r"^plans/diagnostic-uploader-probe/[0-9]+/prepare/"
+    r"terraform-plan-diagnostic\.log$"
+)
+VERSION_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 
 class VersionStore(Protocol):
@@ -111,6 +116,24 @@ def cleanup_old_versions(
     return removed
 
 
+def cleanup_exact_probe_version(
+    store: VersionStore, *, key: str, version_id: str
+) -> None:
+    if not PROBE_KEY_RE.fullmatch(key) or not VERSION_ID_RE.fullmatch(version_id):
+        raise ValueError("exact cleanup is limited to a versioned uploader probe object")
+    store.delete_version(key, version_id)
+    page = store.list_versions(key, None, None)
+    remaining = [
+        *page.get("Versions", []),
+        *page.get("DeleteMarkers", []),
+    ]
+    if any(
+        entry.get("Key") == key and entry.get("VersionId") == version_id
+        for entry in remaining
+    ):
+        raise RuntimeError("exact probe object version remains after cleanup")
+
+
 def verify_cleanup_identity() -> None:
     result = subprocess.run(
         ["aws", "sts", "get-caller-identity", "--output", "json"],
@@ -132,15 +155,23 @@ def verify_cleanup_identity() -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--max-age-hours", type=int, default=MAX_AGE_HOURS)
+    parser.add_argument("--exact-key")
+    parser.add_argument("--exact-version-id")
     args = parser.parse_args()
     try:
+        if bool(args.exact_key) != bool(args.exact_version_id):
+            raise ValueError("exact cleanup requires both key and version ID")
         if args.max_age_hours != MAX_AGE_HOURS:
             raise ValueError("private plans use the fixed 24-hour retention window")
         verify_cleanup_identity()
-        removed = cleanup_old_versions(
-            AwsCliVersionStore(),
-            now=datetime.now(timezone.utc),
-        )
+        store = AwsCliVersionStore()
+        if args.exact_key:
+            cleanup_exact_probe_version(
+                store, key=args.exact_key, version_id=args.exact_version_id
+            )
+            print("Removed and verified one exact uploader-probe object version.")
+            return 0
+        removed = cleanup_old_versions(store, now=datetime.now(timezone.utc))
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as error:
         print(f"private plan cleanup failed: {error}", file=sys.stderr)
         return 1

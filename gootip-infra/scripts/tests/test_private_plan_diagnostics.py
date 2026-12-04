@@ -95,7 +95,7 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
             args=[],
             returncode=1,
             stdout="",
-            stderr="private AWS error detail",
+            stderr="An error occurred (AccessDenied) private AWS error detail",
         )
         with tempfile.TemporaryDirectory() as directory:
             log_file = Path(directory) / "terraform.log"
@@ -114,6 +114,8 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
             "plans/plan-1/12345/prepare/terraform-plan-diagnostic.log",
         )
         self.assertEqual(raised.exception.status, "upload_failed")
+        self.assertEqual(raised.exception.aws_error_code, "AccessDenied")
+        self.assertNotIn("private AWS error detail", str(raised.exception))
 
     @patch("private_plan_diagnostics.subprocess.run")
     def test_cli_reports_key_and_version_when_verification_fails(self, run):
@@ -166,6 +168,7 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
         )
         self.assertEqual(record["version_id"], "version-2")
         self.assertEqual(record["status"], "uploaded_unverified")
+        self.assertIsNone(record["aws_error_code"])
         self.assertNotIn("private AWS head error", error.getvalue())
 
     def test_workflow_captures_each_terraform_command_without_echoing_raw_logs(self):
@@ -178,6 +181,7 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
         self.assertIn("Private Terraform diagnostic capture:", workflow)
         self.assertEqual(workflow.count("Upload and verification result:"), 3)
         self.assertEqual(workflow.count("VersionId:"), 3)
+        self.assertEqual(workflow.count("Sanitized AWS error code:"), 3)
         self.assertEqual(workflow.count("terraform-plan-diagnostic-capture.json"), 1)
         self.assertIn("terraform-init-diagnostic-capture.json", workflow)
         self.assertIn("terraform-show-diagnostic-capture.json", workflow)
@@ -254,6 +258,7 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
             "ec2:DescribeInstanceAttribute",
             "ec2:DescribeInstanceCreditSpecifications",
             "ec2:DescribeInstances",
+            "ec2:DescribeNetworkAcls",
             "ec2:DescribeInstanceStatus",
             "ec2:DescribeInstanceTypes",
             "ec2:DescribePrefixLists",
@@ -305,6 +310,7 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
         self.assertIn('"aws:RequestedRegion"', regional_reads)
         self.assertIn("values   = [var.aws_region]", regional_reads)
         self.assertIn('"ec2:DescribeTags"', regional_reads)
+        self.assertIn('"ec2:DescribeNetworkAcls"', regional_reads)
         self.assertIn('"ec2:DescribeInstanceStatus"', regional_reads)
         stable_lambda_reads = refresh_policy.split(
             'sid    = "ReadExactStableLambdaPolicies"',

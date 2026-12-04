@@ -2,6 +2,15 @@ name: Expire private dev Terraform plans
 
 on:
   workflow_dispatch:
+    inputs:
+      probe_key:
+        description: Exact isolated uploader-probe key; leave empty for age-based cleanup
+        required: false
+        type: string
+      probe_version_id:
+        description: Exact S3 VersionId to remove for the isolated uploader probe
+        required: false
+        type: string
   schedule:
     - cron: "17 * * * *"
 
@@ -34,4 +43,17 @@ jobs:
           role-duration-seconds: 900
           allowed-account-ids: "254234664925"
       - name: Remove only plan object versions older than 24 hours
-        run: python3 gootip-infra/scripts/cleanup_private_plans.py
+        shell: bash
+        env:
+          PROBE_KEY: ${{ inputs.probe_key }}
+          PROBE_VERSION_ID: ${{ inputs.probe_version_id }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$PROBE_KEY" || -n "$PROBE_VERSION_ID" ]]; then
+            [[ -n "$PROBE_KEY" && -n "$PROBE_VERSION_ID" ]]
+            python3 gootip-infra/scripts/cleanup_private_plans.py \
+              --exact-key "$PROBE_KEY" \
+              --exact-version-id "$PROBE_VERSION_ID"
+          else
+            python3 gootip-infra/scripts/cleanup_private_plans.py
+          fi

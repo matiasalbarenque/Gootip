@@ -25,6 +25,61 @@ class FakeVersionStore:
 
 
 class CleanupPrivatePlansTests(unittest.TestCase):
+    def test_exact_probe_cleanup_deletes_and_verifies_only_the_requested_version(self):
+        store = FakeVersionStore(
+            [
+                {
+                    "Versions": [
+                        {
+                            "Key": "plans/diagnostic-uploader-probe/123/prepare/terraform-plan-diagnostic.log",
+                            "VersionId": "other-version",
+                        }
+                    ],
+                    "DeleteMarkers": [],
+                    "IsTruncated": False,
+                }
+            ]
+        )
+        key = (
+            "plans/diagnostic-uploader-probe/123/prepare/"
+            "terraform-plan-diagnostic.log"
+        )
+        cleanup.cleanup_exact_probe_version(
+            store, key=key, version_id="probe-version"
+        )
+        self.assertEqual(store.deleted, [(key, "probe-version")])
+        self.assertEqual(store.calls, [(key, None, None)])
+
+    def test_exact_probe_cleanup_rejects_keys_outside_probe_prefix(self):
+        store = FakeVersionStore([])
+        with self.assertRaises(ValueError):
+            cleanup.cleanup_exact_probe_version(
+                store,
+                key="plans/another-run/123/prepare/terraform-plan-diagnostic.log",
+                version_id="probe-version",
+            )
+        self.assertEqual(store.deleted, [])
+
+    def test_exact_probe_cleanup_fails_if_requested_version_still_exists(self):
+        key = (
+            "plans/diagnostic-uploader-probe/123/prepare/"
+            "terraform-plan-diagnostic.log"
+        )
+        store = FakeVersionStore(
+            [
+                {
+                    "Versions": [{"Key": key, "VersionId": "probe-version"}],
+                    "DeleteMarkers": [],
+                    "IsTruncated": False,
+                }
+            ]
+        )
+        with self.assertRaises(RuntimeError):
+            cleanup.cleanup_exact_probe_version(
+                store, key=key, version_id="probe-version"
+            )
+        self.assertEqual(store.deleted, [(key, "probe-version")])
+
     def test_cancelled_run_objects_expire_but_recent_and_release_objects_remain(self):
         store = FakeVersionStore(
             [
