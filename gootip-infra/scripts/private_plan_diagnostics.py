@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -80,6 +81,14 @@ def upload_diagnostic(
         raise DiagnosticUploadError(
             "private Terraform diagnostic upload was not versioned"
         )
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with Path(summary_path).open("a", encoding="utf-8") as summary:
+            summary.write(
+                "Private Terraform diagnostic captured (expires after 24 hours).\n"
+                f"- Location: `s3://{BUCKET}/{key}`\n"
+                f"- Version ID: `{version_id}`\n"
+            )
     return key, version_id
 
 
