@@ -343,9 +343,23 @@ jobs:
           mkdir -m 700 "$private_dir"
           readonly plan_file="$private_dir/terraform.tfplan"
           readonly plan_json="$private_dir/terraform-plan.json"
-          readonly now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          readonly expires="$(python3 -c 'import sys; from datetime import datetime,timedelta,timezone; now=datetime.strptime(sys.argv[1], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc); print((now+timedelta(hours=24)).isoformat().replace("+00:00","Z"))' "$now")"
+          readonly state_file="$private_dir/prior-state.json"
+          now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          readonly now
+          expires="$(python3 -c 'import sys; from datetime import datetime,timedelta,timezone; now=datetime.strptime(sys.argv[1], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc); print((now+timedelta(hours=24)).isoformat().replace("+00:00","Z"))' "$now")"
+          readonly expires
           readonly key_prefix="plans/$PLAN_ID/$GITHUB_RUN_ID/$PLAN_PHASE"
+          terraform -chdir=gootip-infra state pull >"$state_file"
+          state_lineage="$(jq -er .lineage "$state_file")"
+          readonly state_lineage
+          state_serial="$(jq -er .serial "$state_file")"
+          readonly state_serial
+          state_object_version="$(aws s3api head-object \
+            --bucket gootip-terraform-state-254234664925 \
+            --key gootip/dev/terraform.tfstate \
+            --expected-bucket-owner 254234664925 --region us-east-2 \
+            --query VersionId --output text)"
+          readonly state_object_version
           set +e
           terraform -chdir=gootip-infra plan \
             -input=false -no-color -detailed-exitcode \
@@ -389,6 +403,16 @@ jobs:
             fi
             exit "$result"
           fi
+          current_state_version="$(aws s3api head-object \
+            --bucket gootip-terraform-state-254234664925 \
+            --key gootip/dev/terraform.tfstate \
+            --expected-bucket-owner 254234664925 --region us-east-2 \
+            --query VersionId --output text)"
+          [[ "$current_state_version" == "$state_object_version" ]]
+          current_state="$private_dir/current-state.json"
+          terraform -chdir=gootip-infra state pull >"$current_state"
+          [[ "$(jq -er .lineage "$current_state")" == "$state_lineage" ]]
+          [[ "$(jq -er .serial "$current_state")" == "$state_serial" ]]
           set +e
           terraform -chdir=gootip-infra show -json "$plan_file" \
             >"$plan_json" 2>"$private_dir/terraform-show.stderr"
@@ -557,6 +581,9 @@ jobs:
             --plan-json-object-key "$json_key" \
             --plan-json-object-version "$json_version" \
             --created-at "$now" --expires-at "$expires" \
+            --state-lineage "$state_lineage" \
+            --state-serial "$state_serial" \
+            --state-object-version "$state_object_version" \
             --plan-file "$plan_file" --plan-json "$plan_json" \
             --record-output "$private_dir/plan-record.json" \
             --summary-output "$private_dir/public-summary.md" \

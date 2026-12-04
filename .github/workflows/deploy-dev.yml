@@ -3,6 +3,12 @@ name: Deploy verified dev release
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: Deploy the full release or apply one already-reviewed prepare plan
+        required: true
+        default: full_deploy
+        type: choice
+        options: [full_deploy, apply_reviewed_prepare]
       plan_id:
         description: Short reference for both saved plans
         required: true
@@ -19,6 +25,41 @@ on:
         description: SHA-256 of the exact candidate record bytes
         required: true
         type: string
+      reviewed_plan_run_id:
+        description: Original planning workflow run ID (reviewed prepare only)
+        required: false
+        type: string
+      reviewed_plan_commit_sha:
+        description: Commit SHA recorded in the approved prepare plan
+        required: false
+        type: string
+      reviewed_plan_version_id:
+        description: Exact approved terraform.tfplan S3 VersionId
+        required: false
+        type: string
+      reviewed_plan_sha256:
+        description: Exact approved terraform.tfplan SHA-256
+        required: false
+        type: string
+      reviewed_json_version_id:
+        description: Exact approved full plan JSON S3 VersionId
+        required: false
+        type: string
+      reviewed_json_sha256:
+        description: Exact approved full plan JSON SHA-256
+        required: false
+        type: string
+      reviewed_record_version_id:
+        description: Exact approved plan record S3 VersionId
+        required: false
+        type: string
+      reviewed_supplement_version_id:
+        description: Exact supplemental review S3 VersionId
+        required: false
+        type: string
+      reviewed_supplement_sha256:
+        description: Exact supplemental review SHA-256
+        required: false
 
 permissions:
   contents: read
@@ -40,6 +81,16 @@ jobs:
         id: validate
         env:
           PLAN_ID: ${{ inputs.plan_id }}
+          MODE: ${{ inputs.mode }}
+          REVIEWED_PLAN_RUN_ID: ${{ inputs.reviewed_plan_run_id }}
+          REVIEWED_PLAN_COMMIT_SHA: ${{ inputs.reviewed_plan_commit_sha }}
+          REVIEWED_PLAN_VERSION_ID: ${{ inputs.reviewed_plan_version_id }}
+          REVIEWED_PLAN_SHA256: ${{ inputs.reviewed_plan_sha256 }}
+          REVIEWED_JSON_VERSION_ID: ${{ inputs.reviewed_json_version_id }}
+          REVIEWED_JSON_SHA256: ${{ inputs.reviewed_json_sha256 }}
+          REVIEWED_RECORD_VERSION_ID: ${{ inputs.reviewed_record_version_id }}
+          REVIEWED_SUPPLEMENT_VERSION_ID: ${{ inputs.reviewed_supplement_version_id }}
+          REVIEWED_SUPPLEMENT_SHA256: ${{ inputs.reviewed_supplement_sha256 }}
           CANDIDATE_KEY: ${{ inputs.candidate_key }}
           CANDIDATE_VERSION_ID: ${{ inputs.candidate_version_id }}
           CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
@@ -47,11 +98,40 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$MODE" == full_deploy || "$MODE" == apply_reviewed_prepare ]]
           [[ "$PLAN_ID" =~ ^[A-Za-z0-9._-]{1,78}$ ]]
-          [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$GITHUB_SHA"/* ]]
+          expected_commit="$GITHUB_SHA"
+          if [[ "$MODE" == apply_reviewed_prepare ]]; then
+            [[ "$REVIEWED_PLAN_RUN_ID" =~ ^[0-9]+$ ]]
+            [[ "$REVIEWED_PLAN_COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
+            [[ "$REVIEWED_PLAN_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
+            [[ "$REVIEWED_PLAN_SHA256" =~ ^[0-9a-f]{64}$ ]]
+            [[ "$REVIEWED_JSON_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
+            [[ "$REVIEWED_JSON_SHA256" =~ ^[0-9a-f]{64}$ ]]
+            [[ "$REVIEWED_RECORD_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
+            [[ "$REVIEWED_SUPPLEMENT_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
+            [[ "$REVIEWED_SUPPLEMENT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+            expected_commit="$REVIEWED_PLAN_COMMIT_SHA"
+          fi
+          [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$expected_commit"/* ]]
           [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
           [[ "$CANDIDATE_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$CANDIDATE_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
+          if [[ "$MODE" == apply_reviewed_prepare ]]; then
+            [[ "$PLAN_ID" == spec11-prepare-918129-1 ]]
+            [[ "$REVIEWED_PLAN_VERSION_ID" == UeXHrJBYRlu.mG6RFnuTZqFATRwFT0rQ ]]
+            [[ "$REVIEWED_PLAN_SHA256" == 1dacdd3bf4e2a86ab9659ed5b962dc76c51075a23277044a27adc51084e7567d ]]
+            [[ "$REVIEWED_JSON_VERSION_ID" == AngWdgGtiHY4S6SJs1mXtvL41ytbFvrf ]]
+            [[ "$REVIEWED_JSON_SHA256" == a2863ffb3c32af154d07d02823a6afbac71ba4014b529ce90b6ea711c83d77e7 ]]
+            [[ "$REVIEWED_RECORD_VERSION_ID" == J4KwKw3EMNwAc9Uzf3ifInIbj6P4rxB4 ]]
+            [[ "$REVIEWED_SUPPLEMENT_VERSION_ID" == IZXUQo13DrpB.iumJlJGkd2PpxTtH7vz ]]
+            [[ "$REVIEWED_SUPPLEMENT_SHA256" == 5ff8e14ed555faa8b3a905f68c6a893a2dd447f3b1c21ac403e9ad235da54f75 ]]
+            [[ "$CANDIDATE_KEY" == releases/dev/candidates/918129592ea05718253add923d283570ff1a1269/47382680701/ab7bcfd2e8b5fb0d0a9da2848cc44418a1d2d1fc9c448c76c3107baf13ba1eda.json ]]
+            [[ "$CANDIDATE_VERSION_ID" == 6x_CuYyipA.F88ist551Jbu8GT0jkl17 ]]
+            [[ "$CANDIDATE_SHA256" == ab7bcfd2e8b5fb0d0a9da2848cc44418a1d2d1fc9c448c76c3107baf13ba1eda ]]
+            [[ "$REVIEWED_PLAN_COMMIT_SHA" == 918129592ea05718253add923d283570ff1a1269 ]]
+            [[ "$REVIEWED_PLAN_RUN_ID" == 47383743555 ]]
+          fi
           {
             echo "candidate_key=$CANDIDATE_KEY"
             echo "candidate_version_id=$CANDIDATE_VERSION_ID"
@@ -60,6 +140,7 @@ jobs:
 
   prepare-plan:
     needs: validate
+    if: inputs.mode == 'full_deploy'
     uses: ./.github/workflows/terraform-plan.yml
     with:
       plan_id: ${{ inputs.plan_id }}-p
@@ -70,7 +151,7 @@ jobs:
 
   prepare:
     needs: [validate, prepare-plan]
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'full_deploy'
     runs-on: ubuntu-26.04
     environment: dev
     permissions:
@@ -185,10 +266,12 @@ jobs:
           python3 gootip-infra/scripts/prepared_release_versions.py \
             --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
             --output "$RUNNER_TEMP/prepared-versions.json"
-          echo "auth_stable_version=$(jq -r '.auth.api_version' "$RUNNER_TEMP/prepared-versions.json")" >>"$GITHUB_OUTPUT"
-          echo "core_stable_version=$(jq -r '.core.api_version' "$RUNNER_TEMP/prepared-versions.json")" >>"$GITHUB_OUTPUT"
-          echo "auth_runner_version=$(jq -r '.auth.runner_version' "$RUNNER_TEMP/prepared-versions.json")" >>"$GITHUB_OUTPUT"
-          echo "core_runner_version=$(jq -r '.core.runner_version' "$RUNNER_TEMP/prepared-versions.json")" >>"$GITHUB_OUTPUT"
+          {
+            echo "auth_stable_version=$(jq -r '.auth.api_version' "$RUNNER_TEMP/prepared-versions.json")"
+            echo "core_stable_version=$(jq -r '.core.api_version' "$RUNNER_TEMP/prepared-versions.json")"
+            echo "auth_runner_version=$(jq -r '.auth.runner_version' "$RUNNER_TEMP/prepared-versions.json")"
+            echo "core_runner_version=$(jq -r '.core.runner_version' "$RUNNER_TEMP/prepared-versions.json")"
+          } >>"$GITHUB_OUTPUT"
       - name: Validate and apply candidate database migrations
         id: migrations
         shell: bash
@@ -207,8 +290,177 @@ jobs:
             --core-runner-version "${{ steps.resolve.outputs.core_runner_version }}"
           echo "results=$(jq -c . "$RUNNER_TEMP/migration-results.json")" >>"$GITHUB_OUTPUT"
 
+  prepare-reviewed:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'apply_reviewed_prepare'
+    runs-on: ubuntu-26.04
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CANDIDATE_KEY: ${{ needs.validate.outputs.candidate_key }}
+      CANDIDATE_VERSION_ID: ${{ needs.validate.outputs.candidate_version_id }}
+      CANDIDATE_SHA256: ${{ needs.validate.outputs.candidate_sha256 }}
+      PLAN_ID: ${{ inputs.plan_id }}
+      PLAN_RUN_ID: ${{ inputs.reviewed_plan_run_id }}
+      PLAN_COMMIT_SHA: ${{ inputs.reviewed_plan_commit_sha }}
+      PLAN_VERSION_ID: ${{ inputs.reviewed_plan_version_id }}
+      PLAN_SHA256: ${{ inputs.reviewed_plan_sha256 }}
+      JSON_VERSION_ID: ${{ inputs.reviewed_json_version_id }}
+      JSON_SHA256: ${{ inputs.reviewed_json_sha256 }}
+      RECORD_VERSION_ID: ${{ inputs.reviewed_record_version_id }}
+      SUPPLEMENT_VERSION_ID: ${{ inputs.reviewed_supplement_version_id }}
+      SUPPLEMENT_SHA256: ${{ inputs.reviewed_supplement_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.1
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/deployment/gootip-ci-deployment
+          role-session-name: reviewed-prepare-${{ github.run_id }}
+          role-duration-seconds: 3600
+          allowed-account-ids: "254234664925"
+      - name: Verify deployment identity and exact candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          identity="$(aws sts get-caller-identity --output json)"
+          [[ "$(jq -r .Account <<<"$identity")" == 254234664925 ]]
+          [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-deployment/* ]]
+          python3 gootip-infra/scripts/release_candidate.py \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version-id "$CANDIDATE_VERSION_ID" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
+            --commit "$PLAN_COMMIT_SHA" \
+            --artifact-root "$GITHUB_WORKSPACE"
+          python3 gootip-infra/scripts/verify_release_state.py preflight \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --baseline gootip-infra/releases/dev/adopted-baseline.json \
+            --output "$RUNNER_TEMP/stable-before.json"
+      - name: Fetch and verify the exact approved prepare plan and supplement
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="plans/$PLAN_ID/$PLAN_RUN_ID/prepare"
+          python3 gootip-infra/scripts/fetch_reviewed_plan.py \
+            --bucket gootip-deployment-artifacts-254234664925 \
+            --plan-key "$prefix/terraform.tfplan" \
+            --plan-version-id "$PLAN_VERSION_ID" \
+            --plan-sha256 "$PLAN_SHA256" \
+            --record-key "$prefix/plan-record.json" \
+            --record-version-id "$RECORD_VERSION_ID" \
+            --plan-json-key "$prefix/terraform-plan.json" \
+            --plan-json-version-id "$JSON_VERSION_ID" \
+            --plan-json-sha256 "$JSON_SHA256" \
+            --supplement-key "$prefix/supplemental-review.json" \
+            --supplement-version-id "$SUPPLEMENT_VERSION_ID" \
+            --supplement-sha256 "$SUPPLEMENT_SHA256" \
+            --state-lineage f4031d9b-2183-c01e-38b7-9637ee7e7f07 \
+            --state-serial 107 \
+            --state-object-version _9yf05dJEjTpbPm0V1SvUH9J9Snmcv2r \
+            --expected-plan-id "$PLAN_ID-$PLAN_RUN_ID" \
+            --expected-phase prepare \
+            --expected-commit-sha "$PLAN_COMMIT_SHA" \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version-id "$CANDIDATE_VERSION_ID" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
+            --terraform-version 1.17.1 \
+            --provider-lock-sha256 "$(sha256sum gootip-infra/.terraform.lock.hcl | cut -d' ' -f1)" \
+            --configuration-sha256 "$(python3 gootip-infra/scripts/deployment_plan_review.py configuration-hash --repo-root "$GITHUB_WORKSPACE")" \
+            --approval-reference "environment:dev/run/$GITHUB_RUN_ID/prepare-reviewed" \
+            --output-dir "$RUNNER_TEMP/verified-prepare-plan" \
+            --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          python3 gootip-infra/scripts/check_release_plan_scope.py \
+            --plan-json "$RUNNER_TEMP/verified-prepare-plan/terraform-plan.json" \
+            --phase prepare
+          jq -e '
+            [.resource_changes[]
+              | select(.change.actions != ["no-op"]
+                  and .change.actions != []
+                  and .change.actions != ["read"])
+              | {address, actions: .change.actions}]
+            | sort_by(.address) == [
+                {address: "aws_lambda_alias.core_migrations_deployment[0]", actions: ["update"]},
+                {address: "aws_lambda_function.core_migrations[0]", actions: ["update"]}
+              ]
+          ' "$RUNNER_TEMP/verified-prepare-plan/terraform-plan.json" >/dev/null
+      - name: Initialize backend and revalidate reviewed state
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cat >"$RUNNER_TEMP/dev.s3.tfbackend" <<'EOF'
+          bucket              = "gootip-terraform-state-254234664925"
+          key                 = "gootip/dev/terraform.tfstate"
+          region              = "us-east-2"
+          encrypt             = true
+          use_lockfile        = true
+          allowed_account_ids = ["254234664925"]
+          EOF
+          chmod 600 "$RUNNER_TEMP/dev.s3.tfbackend"
+          terraform -chdir=gootip-infra init -input=false -lockfile=readonly \
+            -backend-config="$RUNNER_TEMP/dev.s3.tfbackend" \
+            >"$RUNNER_TEMP/terraform-init.log" 2>&1 || {
+              echo "Terraform initialization failed; private details were withheld." >&2
+              exit 1
+            }
+          terraform -chdir=gootip-infra state pull >"$RUNNER_TEMP/current-state.json"
+          state_version="$(aws s3api head-object \
+            --bucket gootip-terraform-state-254234664925 \
+            --key gootip/dev/terraform.tfstate \
+            --expected-bucket-owner 254234664925 --region us-east-2 \
+            --query VersionId --output text)"
+          [[ "$state_version" == _9yf05dJEjTpbPm0V1SvUH9J9Snmcv2r ]]
+          aws s3api get-object \
+            --bucket gootip-terraform-state-254234664925 \
+            --key gootip/dev/terraform.tfstate \
+            --version-id "$state_version" \
+            --expected-bucket-owner 254234664925 --region us-east-2 \
+            "$RUNNER_TEMP/current-state-s3.json" >"$RUNNER_TEMP/current-state-s3-metadata.json"
+          [[ "$(jq -r .VersionId "$RUNNER_TEMP/current-state-s3-metadata.json")" == "$state_version" ]]
+          python3 gootip-infra/scripts/fetch_reviewed_plan.py verify-state \
+            --record "$RUNNER_TEMP/verified-prepare-plan/plan-record.json" \
+            --supplement "$RUNNER_TEMP/verified-prepare-plan/supplemental-review.json" \
+            --state-file "$RUNNER_TEMP/current-state.json" \
+            --s3-state-file "$RUNNER_TEMP/current-state-s3.json" \
+            --state-object-version "$state_version"
+      - name: Apply only the exact reviewed prepare binary
+        shell: bash
+        env:
+          TF_IN_AUTOMATION: "true"
+        run: |
+          set -euo pipefail
+          terraform -chdir=gootip-infra apply -input=false -no-color \
+            "$RUNNER_TEMP/verified-prepare-plan/terraform.tfplan" \
+            >"$RUNNER_TEMP/terraform-apply.log" 2>&1 || {
+              echo "Reviewed prepare apply failed; private details were withheld." >&2
+              exit 1
+            }
+      - name: Verify the prepared Core migration runner and preserve stable applications
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/prepared_release_versions.py \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --output "$RUNNER_TEMP/prepared-versions.json"
+          python3 gootip-infra/scripts/verify_release_state.py preflight \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --baseline gootip-infra/releases/dev/adopted-baseline.json \
+            --output "$RUNNER_TEMP/stable-after.json"
+          cmp "$RUNNER_TEMP/stable-before.json" "$RUNNER_TEMP/stable-after.json"
   activate-plan:
     needs: [validate, prepare]
+    if: inputs.mode == 'full_deploy'
     uses: ./.github/workflows/terraform-plan.yml
     with:
       plan_id: ${{ inputs.plan_id }}-a
@@ -221,7 +473,7 @@ jobs:
 
   activate:
     needs: [validate, prepare, activate-plan]
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'full_deploy'
     runs-on: ubuntu-26.04
     environment: dev
     permissions:

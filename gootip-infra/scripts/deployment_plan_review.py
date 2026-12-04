@@ -9,10 +9,9 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-
 
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -56,7 +55,7 @@ def parse_time(value: str) -> datetime:
         raise PlanReviewError("invalid plan timestamp") from error
     if parsed.tzinfo is None:
         raise PlanReviewError("plan timestamps must include a timezone")
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 def contains_true(value: Any) -> bool:
@@ -89,9 +88,7 @@ def sensitive_change(
             sensitive_change(
                 before.get(key) if isinstance(before, dict) else None,
                 after.get(key) if isinstance(after, dict) else None,
-                before_sensitive.get(key)
-                if isinstance(before_sensitive, dict)
-                else None,
+                before_sensitive.get(key) if isinstance(before_sensitive, dict) else None,
                 after_sensitive.get(key) if isinstance(after_sensitive, dict) else None,
                 after_unknown.get(key) if isinstance(after_unknown, dict) else None,
             )
@@ -99,17 +96,11 @@ def sensitive_change(
         )
 
     if any(isinstance(value, list) for value in maps):
-        length = max(
-            (len(value) for value in maps if isinstance(value, list)), default=0
-        )
+        length = max((len(value) for value in maps if isinstance(value, list)), default=0)
         return any(
             sensitive_change(
-                before[index]
-                if isinstance(before, list) and index < len(before)
-                else None,
-                after[index]
-                if isinstance(after, list) and index < len(after)
-                else None,
+                before[index] if isinstance(before, list) and index < len(before) else None,
+                after[index] if isinstance(after, list) and index < len(after) else None,
                 before_sensitive[index]
                 if isinstance(before_sensitive, list) and index < len(before_sensitive)
                 else None,
@@ -179,10 +170,7 @@ def create_review_record(args: argparse.Namespace) -> tuple[dict, str]:
         raise PlanReviewError("invalid account identity")
     if args.region != "us-east-2":
         raise PlanReviewError("unexpected deployment region")
-    if (
-        not args.plan_object_key.startswith("plans/")
-        or ".." in Path(args.plan_object_key).parts
-    ):
+    if not args.plan_object_key.startswith("plans/") or ".." in Path(args.plan_object_key).parts:
         raise PlanReviewError("invalid private plan object key")
     if not args.plan_object_version or args.plan_object_version == "None":
         raise PlanReviewError("missing private plan object version")
@@ -204,7 +192,9 @@ def create_review_record(args: argparse.Namespace) -> tuple[dict, str]:
         or not SHA256_RE.fullmatch(str(candidate_sha))
         or not candidate_key.endswith(f"/{candidate_sha}.json")
     ):
-        raise PlanReviewError("release plans require the exact candidate key, VersionId, and SHA-256")
+        raise PlanReviewError(
+            "release plans require the exact candidate key, VersionId, and SHA-256"
+        )
 
     created = parse_time(args.created_at)
     expires = parse_time(args.expires_at)
@@ -214,8 +204,15 @@ def create_review_record(args: argparse.Namespace) -> tuple[dict, str]:
     plan = json.loads(args.plan_json.read_text())
     if not isinstance(plan, dict):
         raise PlanReviewError("invalid Terraform plan JSON")
+    if not isinstance(args.state_lineage, str) or not args.state_lineage:
+        raise PlanReviewError("missing Terraform state lineage")
+    if not isinstance(args.state_serial, int) or args.state_serial < 0:
+        raise PlanReviewError("invalid Terraform state serial")
+    if args.state_object_version in (None, "", "None", "null"):
+        raise PlanReviewError("missing Terraform state object version")
     summary = summarize_plan(plan)
     plan_sha = sha256_file(args.plan_file)
+    plan_json_sha = sha256_file(args.plan_json)
     private_summary = {
         "plan_id": args.plan_id,
         "phase": args.phase,
@@ -226,10 +223,14 @@ def create_review_record(args: argparse.Namespace) -> tuple[dict, str]:
         "provider_lock_sha256": args.provider_lock_sha256,
         "configuration_sha256": args.configuration_sha256,
         "plan_sha256": plan_sha,
+        "plan_json_sha256": plan_json_sha,
         "plan_object_key": args.plan_object_key,
         "plan_object_version": args.plan_object_version,
         "plan_json_object_key": args.plan_json_object_key,
         "plan_json_object_version": args.plan_json_object_version,
+        "state_lineage": args.state_lineage,
+        "state_serial": args.state_serial,
+        "state_object_version": args.state_object_version,
         "created_at": created.isoformat().replace("+00:00", "Z"),
         "expires_at": expires.isoformat().replace("+00:00", "Z"),
         "resource_actions": summary["counts"],
@@ -242,9 +243,7 @@ def create_review_record(args: argparse.Namespace) -> tuple[dict, str]:
         "candidate_record_sha256": candidate_sha,
         "approval_reference": None,
     }
-    summary_payload = json.dumps(
-        private_summary, sort_keys=True, separators=(",", ":")
-    ).encode()
+    summary_payload = json.dumps(private_summary, sort_keys=True, separators=(",", ":")).encode()
     private_summary["summary_sha256"] = hashlib.sha256(summary_payload).hexdigest()
 
     public = (
@@ -300,6 +299,18 @@ def verify_plan(args: argparse.Namespace) -> None:
         raise PlanReviewError("plan review identity does not match apply context")
     if not SHA256_RE.fullmatch(str(record.get("plan_sha256", ""))):
         raise PlanReviewError("invalid plan digest in review record")
+    if "plan_json_sha256" in record and not SHA256_RE.fullmatch(str(record["plan_json_sha256"])):
+        raise PlanReviewError("invalid plan JSON digest in review record")
+    if any(
+        field in record for field in ("state_lineage", "state_serial", "state_object_version")
+    ) and (
+        not isinstance(record.get("state_lineage"), str)
+        or not record["state_lineage"]
+        or not isinstance(record.get("state_serial"), int)
+        or record["state_serial"] < 0
+        or record.get("state_object_version") in (None, "", "None", "null")
+    ):
+        raise PlanReviewError("invalid Terraform state identity in review record")
     if sha256_file(args.plan_file) != record["plan_sha256"]:
         raise PlanReviewError("saved plan bytes do not match the reviewed digest")
     now = parse_time(args.now)
@@ -310,11 +321,12 @@ def verify_plan(args: argparse.Namespace) -> None:
     if args.for_apply:
         if not args.approval_reference:
             raise PlanReviewError("apply requires a recorded approval reference")
-        if record.get("sensitive_changes") or record.get("destructive_changes"):
-            if args.risk_approved_plan_sha256 != record["plan_sha256"]:
-                raise PlanReviewError(
-                    "sensitive or destructive plan requires explicit digest-bound authorization"
-                )
+        if (
+            record.get("sensitive_changes") or record.get("destructive_changes")
+        ) and args.risk_approved_plan_sha256 != record["plan_sha256"]:
+            raise PlanReviewError(
+                "sensitive or destructive plan requires explicit digest-bound authorization"
+            )
     print("Exact saved plan verified.")
 
 
@@ -339,6 +351,9 @@ def parser() -> argparse.ArgumentParser:
     summarize.add_argument("--plan-json-object-version", required=True)
     summarize.add_argument("--created-at", required=True)
     summarize.add_argument("--expires-at", required=True)
+    summarize.add_argument("--state-lineage", required=True)
+    summarize.add_argument("--state-serial", type=int, required=True)
+    summarize.add_argument("--state-object-version", required=True)
     summarize.add_argument("--plan-file", type=Path, required=True)
     summarize.add_argument("--plan-json", type=Path, required=True)
     summarize.add_argument("--record-output", type=Path, required=True)
@@ -366,7 +381,7 @@ def parser() -> argparse.ArgumentParser:
     verify.add_argument("--expected-candidate-record-sha256")
     verify.add_argument("--expected-plan-object-key")
     verify.add_argument("--expected-plan-object-version")
-    verify.add_argument("--now", default=datetime.now(timezone.utc).isoformat())
+    verify.add_argument("--now", default=datetime.now(UTC).isoformat())
     verify.add_argument("--for-apply", action="store_true")
     verify.add_argument("--approval-reference")
     verify.add_argument("--risk-approved-plan-sha256")
