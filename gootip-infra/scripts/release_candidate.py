@@ -150,6 +150,9 @@ def fetch_candidate(
         layer.get("sha256", ""),
         layer_path,
     )
+    layer_path.with_name(layer_path.name + ".sha256").write_text(
+        f"{layer['sha256']}  {layer_path.name}\n"
+    )
 
     candidate_file = artifact_root / "candidate_release.json"
     candidate_file.write_text(json.dumps(candidate, indent=2, sort_keys=True) + "\n")
