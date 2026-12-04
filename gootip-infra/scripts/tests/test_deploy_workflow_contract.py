@@ -7,6 +7,25 @@ WORKFLOW = Path(__file__).resolve().parents[3] / ".github/workflows/deploy-dev.y
 
 
 class DeploymentWorkflowContractTests(unittest.TestCase):
+    def test_step_nine_validation_is_isolated_and_candidate_pinned(self):
+        source = WORKFLOW.read_text()
+        start = source.index("  validate-migrations:\n")
+        end = source.index("  prepare:\n", start)
+        job = source[start:end]
+
+        self.assertIn(
+            "if: github.ref == 'refs/heads/main' && inputs.mode == 'validate_migrations'",
+            job,
+        )
+        self.assertIn("environment: dev", job)
+        self.assertIn("id-token: write", job)
+        self.assertIn("a49616a69cde3dbab6c6713330f93cf6bd2ad22e", job)
+        self.assertIn("prepared_release_versions.py", job)
+        self.assertIn("validate_migrations.py", job)
+        self.assertNotIn("migration_protocol.py", job)
+        self.assertNotIn("terraform", job)
+        self.assertNotIn("active.json", job)
+
     def test_two_approval_gates_are_serialized_and_promotion_is_last(self):
         source = WORKFLOW.read_text()
         prepare = source.index("  prepare:\n")
