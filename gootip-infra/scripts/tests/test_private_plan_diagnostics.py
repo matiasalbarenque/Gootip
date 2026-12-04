@@ -134,21 +134,36 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
             Path(__file__).resolve().parents[2] / "bootstrap/iam.tf"
         ).read_text()
         for action in (
+            "s3:GetAccelerateConfiguration",
+            "s3:GetBucketAcl",
+            "s3:GetBucketCORS",
+            "s3:GetBucketLogging",
+            "s3:GetBucketObjectLockConfiguration",
             "s3:GetBucketOwnershipControls",
             "s3:GetBucketPublicAccessBlock",
+            "s3:GetBucketRequestPayment",
+            "s3:GetBucketTagging",
             "s3:GetBucketVersioning",
+            "s3:GetBucketWebsite",
             "s3:GetEncryptionConfiguration",
+            "s3:GetLifecycleConfiguration",
+            "s3:GetReplicationConfiguration",
             "s3:ListBucket",
             "ec2:DescribeVpcAttribute",
             "ec2:DescribeInstanceConnectEndpoints",
+            "ec2:DescribeInstanceAttribute",
+            "ec2:DescribeInstanceCreditSpecifications",
             "ec2:DescribeInstances",
+            "ec2:DescribeInstanceTypes",
             "ec2:DescribePrefixLists",
             "ec2:DescribeSecurityGroupRules",
+            "ec2:DescribeVolumes",
             "s3:GetBucketPolicy",
             "logs:ListTagsForResource",
             "rds:DescribeDBParameters",
             "rds:ListTagsForResource",
             "sns:GetTopicAttributes",
+            "sns:GetSubscriptionAttributes",
             "sns:ListTagsForResource",
             "budgets:ViewBudget",
             "budgets:ListTagsForResource",
@@ -183,10 +198,14 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
             "resources = [local.cicd_artifact_bucket_arn]",
             "resources = [local.observability_topic_arn]",
             "resources = [local.observability_budget_arn]",
+            "subgrp:${var.project}-${var.env}",
             "local.foundation_parameter_group_arn",
             "local.postgres18_parameter_group_arn",
         ):
             self.assertIn(resource_scope, refresh_policy)
+        self.assertIn("s3:ResourceAccount", refresh_policy)
+        self.assertIn("aws:ResourceTag/purpose", refresh_policy)
+        self.assertNotIn("sns:ListSubscriptionsByTopic", refresh_policy)
         generic_attach = admin_policy.split(
             'sid       = "AttachOnlyReviewedCicdPolicies"',
             1,
