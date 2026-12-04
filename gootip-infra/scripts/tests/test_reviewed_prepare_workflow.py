@@ -37,6 +37,15 @@ class ReviewedPrepareWorkflowTests(unittest.TestCase):
             section = job_section(job_name)
             self.assertIn("inputs.mode == 'full_deploy'", section)
 
+    def test_every_reviewed_prepare_dispatch_input_has_a_declared_type(self):
+        self.assertIn(
+            "reviewed_supplement_sha256:\n"
+            "        description: Exact supplemental review SHA-256\n"
+            "        required: false\n"
+            "        type: string",
+            WORKFLOW,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
