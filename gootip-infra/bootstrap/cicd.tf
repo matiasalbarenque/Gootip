@@ -293,6 +293,31 @@ data "aws_iam_policy_document" "cicd_planning_refresh_permissions" {
   }
 
   statement {
+    sid    = "ReadRegionalTerraformRefreshInventory"
+    effect = "Allow"
+    actions = [
+      "ec2:DescribeInstanceConnectEndpoints",
+      "ec2:DescribeInstances",
+      "ec2:DescribePrefixLists",
+      "ec2:DescribeSecurityGroupRules",
+    ]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.aws_region]
+    }
+  }
+
+  statement {
+    sid       = "ReadExactArtifactBucketPolicy"
+    effect    = "Allow"
+    actions   = ["s3:GetBucketPolicy"]
+    resources = [local.cicd_artifact_bucket_arn]
+  }
+
+  statement {
     sid       = "ReadExactApplicationLogGroupTags"
     effect    = "Allow"
     actions   = ["logs:ListTagsForResource"]
@@ -317,10 +342,34 @@ data "aws_iam_policy_document" "cicd_planning_refresh_permissions" {
   }
 
   statement {
+    sid       = "ReadExactOperationalAlarmTopicTags"
+    effect    = "Allow"
+    actions   = ["sns:ListTagsForResource"]
+    resources = [local.observability_topic_arn]
+  }
+
+  statement {
     sid       = "ReadExactMonthlyBudget"
     effect    = "Allow"
     actions   = ["budgets:ViewBudget"]
     resources = [local.observability_budget_arn]
+  }
+
+  statement {
+    sid       = "ReadExactMonthlyBudgetTags"
+    effect    = "Allow"
+    actions   = ["budgets:ListTagsForResource"]
+    resources = [local.observability_budget_arn]
+  }
+
+  statement {
+    sid     = "ReadExactApplicationParameterGroupTags"
+    effect  = "Allow"
+    actions = ["rds:ListTagsForResource"]
+    resources = [
+      local.foundation_parameter_group_arn,
+      local.postgres18_parameter_group_arn,
+    ]
   }
 
   statement {

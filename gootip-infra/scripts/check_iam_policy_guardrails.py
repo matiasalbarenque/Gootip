@@ -172,6 +172,8 @@ REVIEWED_WILDCARDS: dict[tuple[str, str, str], str] = {
         "The bundled EC2, RDS, Logs, and Service Quotas inventory actions do not all support resource-level scoping; the grant is limited to us-east-2.",
     ("gootip-ci-planning-refresh", "ReadRegionalVpcAttributes", "Resource"):
         "EC2 DescribeVpcAttribute does not support resource-level authorization; the grant is limited to us-east-2.",
+    ("gootip-ci-planning-refresh", "ReadRegionalTerraformRefreshInventory", "Resource"):
+        "The four Terraform refresh EC2 Describe actions do not support resource-level authorization; the grant is limited to us-east-2.",
     ("gootip-ci-planning-refresh", "ReadOnlyPreparedHttpApi", "Resource"):
         "API Gateway GET routes are nested below the exact prepared API ID; the wildcard is confined to that API subtree and grants no writes.",
     ("gootip-ci-planning", "ReadAndWritePrivatePlanObjects", "Resource"):
