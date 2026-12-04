@@ -57,17 +57,17 @@ jobs:
           [[ "$PLAN_ID" =~ ^[A-Za-z0-9._-]{1,78}$ ]]
           expected_commit="$GITHUB_SHA"
           if [[ "$MODE" == apply_reviewed_prepare ]]; then
-            expected_commit=22e6c6942b6694733ff760e5d0535c1ad30a3aaa
+            expected_commit=9339b674d199749afe303ce158ae393e12623ef5
           fi
           [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$expected_commit"/* ]]
           [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
           [[ "$CANDIDATE_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$CANDIDATE_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
           if [[ "$MODE" == apply_reviewed_prepare ]]; then
-            [[ "$PLAN_ID" == spec11-prepare-22e6c69-1 ]]
-            [[ "$CANDIDATE_KEY" == releases/dev/candidates/22e6c6942b6694733ff760e5d0535c1ad30a3aaa/47406515170/61499fc5b5207a6e0e346bdc274bca8281fc28181e4750d8e24f26aa4b20abed.json ]]
-            [[ "$CANDIDATE_VERSION_ID" == FfwFuD0thudDW09cvuSskWjb5goHpRya ]]
-            [[ "$CANDIDATE_SHA256" == 61499fc5b5207a6e0e346bdc274bca8281fc28181e4750d8e24f26aa4b20abed ]]
+            [[ "$PLAN_ID" == spec11-prepare-9339b67-1 ]]
+            [[ "$CANDIDATE_KEY" == releases/dev/candidates/9339b674d199749afe303ce158ae393e12623ef5/47422236929/67b681c9b2f70fc00182d44cec42013b31f07cd276d60c0f5843ee5044705ea2.json ]]
+            [[ "$CANDIDATE_VERSION_ID" == RhLZii_o6pM2U2cfkvFUWQBXiO3Db5I6 ]]
+            [[ "$CANDIDATE_SHA256" == 67b681c9b2f70fc00182d44cec42013b31f07cd276d60c0f5843ee5044705ea2 ]]
           fi
           {
             echo "candidate_key=$CANDIDATE_KEY"
@@ -243,10 +243,10 @@ jobs:
       CANDIDATE_VERSION_ID: ${{ needs.validate.outputs.candidate_version_id }}
       CANDIDATE_SHA256: ${{ needs.validate.outputs.candidate_sha256 }}
       PLAN_ID: ${{ inputs.plan_id }}
-      PLAN_RUN_ID: "47407257095"
-      PLAN_COMMIT_SHA: "22e6c6942b6694733ff760e5d0535c1ad30a3aaa"
-      PLAN_VERSION_ID: "DGmh0OLaWYeEzYFy6Q31sU.K2HScmKc_"
-      PLAN_SHA256: "b8da846e9b170ecf386164a9612aac9b05b3328e7c5d113725af07f21a2f931c"
+      PLAN_RUN_ID: "47423010754"
+      PLAN_COMMIT_SHA: "9339b674d199749afe303ce158ae393e12623ef5"
+      PLAN_VERSION_ID: "nv37mRMF2_LvZOQmHrTHuxAtk.qcW18R"
+      PLAN_SHA256: "8e63829b879b7646d8582fb9579b7675c2ee5dec7f51f7d61e5b2c3c997ae43e"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

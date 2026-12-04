@@ -49,17 +49,17 @@ class ReviewedPrepareWorkflowTests(unittest.TestCase):
         self.assertNotIn("reviewed_record_", inputs)
         self.assertNotIn("reviewed_supplement_", inputs)
         job = job_section("prepare-reviewed")
-        self.assertIn('PLAN_RUN_ID: "47407257095"', job)
+        self.assertIn('PLAN_RUN_ID: "47423010754"', job)
         self.assertIn(
-            'PLAN_VERSION_ID: "DGmh0OLaWYeEzYFy6Q31sU.K2HScmKc_"',
+            'PLAN_VERSION_ID: "nv37mRMF2_LvZOQmHrTHuxAtk.qcW18R"',
             job,
         )
         self.assertIn(
-            'PLAN_SHA256: "b8da846e9b170ecf386164a9612aac9b05b3328e7c5d113725af07f21a2f931c"',
+            'PLAN_SHA256: "8e63829b879b7646d8582fb9579b7675c2ee5dec7f51f7d61e5b2c3c997ae43e"',
             job,
         )
         self.assertIn(
-            'PLAN_COMMIT_SHA: "22e6c6942b6694733ff760e5d0535c1ad30a3aaa"',
+            'PLAN_COMMIT_SHA: "9339b674d199749afe303ce158ae393e12623ef5"',
             job,
         )
         self.assertIn("head-object", job)
