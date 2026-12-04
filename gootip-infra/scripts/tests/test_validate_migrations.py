@@ -32,12 +32,16 @@ class ValidateMigrationsTests(unittest.TestCase):
     def test_invokes_one_read_only_validation_per_service(self, invoke):
         invoke.side_effect = [
             {
+                "operation": "validate",
+                "commit_sha": "a" * 40,
                 "status": "succeeded",
                 "history_sha256": "c" * 64,
                 "pending_ids": ["000003"],
                 "run_id": "step9-auth-validate",
             },
             {
+                "operation": "validate",
+                "commit_sha": "a" * 40,
                 "status": "succeeded",
                 "history_sha256": "d" * 64,
                 "pending_names": [],
@@ -52,6 +56,7 @@ class ValidateMigrationsTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in invoke.call_args_list], ["auth", "core"])
         self.assertTrue(all(call.args[1] == "validate" for call in invoke.call_args_list))
         self.assertEqual(results["auth"]["pending"], ["000003"])
+        self.assertEqual(results["auth"]["evidence_type"], "validate_only")
         self.assertEqual(results["core"]["history_sha256"], "d" * 64)
 
     @patch("validate_migrations.invoke")

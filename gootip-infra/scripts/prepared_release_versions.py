@@ -79,7 +79,7 @@ def assert_version_code(function_name: str, version: str, expected_sha: str) -> 
         )
 
 
-def resolve_versions(candidate: dict) -> dict:
+def resolve_api_versions(candidate: dict) -> dict:
     resolved: dict[str, dict[str, str]] = {}
     for service in ("auth", "core"):
         details = candidate["services"][service]
@@ -96,6 +96,14 @@ def resolve_versions(candidate: dict) -> dict:
             api_version = matches[-1]
             assert_version_code(api_name, api_version, api_sha)
 
+        resolved[service] = {"api_version": api_version}
+    return resolved
+
+
+def resolve_versions(candidate: dict) -> dict:
+    resolved = resolve_api_versions(candidate)
+    for service in ("auth", "core"):
+        details = candidate["services"][service]
         runner_name = f"gootip-dev-{service}-migrations"
         migration_sha = digest_base64(details["artifacts"]["migration"]["sha256"])
         runner_matches = numeric_versions(runner_name, migration_sha)
@@ -112,10 +120,7 @@ def resolve_versions(candidate: dict) -> dict:
         ):
             raise VersionResolutionError(f"{service} deployment alias does not target the candidate runner")
         assert_version_code(runner_name, runner_version, migration_sha)
-        resolved[service] = {
-            "api_version": api_version,
-            "runner_version": runner_version,
-        }
+        resolved[service]["runner_version"] = runner_version
     return resolved
 
 
@@ -123,10 +128,15 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--api-only", action="store_true")
     args = parser.parse_args()
     try:
         candidate = json.loads(args.candidate.read_text())
-        result = resolve_versions(candidate)
+        result = (
+            resolve_api_versions(candidate)
+            if args.api_only
+            else resolve_versions(candidate)
+        )
         args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     except (
         OSError,
@@ -137,7 +147,11 @@ def main() -> int:
     ) as error:
         print(f"prepared version check failed closed: {error}", file=sys.stderr)
         return 1
-    print("Exact prepared API and migration-runner versions verified.")
+    print(
+        "Exact candidate API versions verified."
+        if args.api_only
+        else "Exact prepared API and migration-runner versions verified."
+    )
     return 0
 
 

@@ -10,7 +10,7 @@ class DeploymentWorkflowContractTests(unittest.TestCase):
     def test_step_nine_validation_is_isolated_and_candidate_pinned(self):
         source = WORKFLOW.read_text()
         start = source.index("  validate-migrations:\n")
-        end = source.index("  prepare:\n", start)
+        end = source.index("  resolve-activation-targets:\n", start)
         job = source[start:end]
 
         self.assertIn(
@@ -25,6 +25,26 @@ class DeploymentWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("migration_protocol.py", job)
         self.assertNotIn("terraform", job)
         self.assertNotIn("active.json", job)
+
+    def test_step_ten_has_a_candidate_pinned_plan_only_path(self):
+        source = WORKFLOW.read_text()
+        start = source.index("  resolve-activation-targets:\n")
+        end = source.index("  prepare:\n", start)
+        section = source[start:end]
+
+        self.assertIn("inputs.mode == 'plan_activation_only'", section)
+        self.assertIn("verify_migration_results.py", section)
+        self.assertIn("prepared_release_versions.py", section)
+        self.assertIn("--api-only", section)
+        self.assertIn("phase: activate", section)
+        self.assertIn("candidate_commit_sha: a49616a69cde3dbab6c6713330f93cf6bd2ad22e", section)
+        self.assertNotIn("migration_protocol.py", section)
+        self.assertNotIn("terraform apply", section)
+        self.assertNotIn("promote_active_release.py", section)
+
+        planner = (WORKFLOW.parents[0] / "terraform-plan.yml").read_text()
+        self.assertIn('CANDIDATE_COMMIT_SHA: ${{ inputs.candidate_commit_sha || github.sha }}', planner)
+        self.assertIn('releases/dev/candidates/"$CANDIDATE_COMMIT_SHA"/*', planner)
 
     def test_two_approval_gates_are_serialized_and_promotion_is_last(self):
         source = WORKFLOW.read_text()

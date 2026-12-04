@@ -22,6 +22,22 @@ def verify_results(
             "migration_manifest_sha256"
         ]
         item = results[service]
+        if item.get("evidence_type") == "validate_only":
+            if (
+                item.get("operation") != "validate"
+                or item.get("commit_sha") != candidate.get("commit_sha")
+                or item.get("status") != "succeeded"
+                or item.get("runner_version") != runner_versions[service]
+                or item.get("manifest_sha256") != expected_manifest
+                or not DIGEST_RE.fullmatch(str(item.get("history_sha256", "")))
+                or item.get("pending") != []
+                or not isinstance(item.get("run_id"), str)
+                or not item["run_id"].endswith(f"-{service}-validate")
+            ):
+                raise ValueError(
+                    f"{service} read-only validation evidence is incomplete or mismatched"
+                )
+            continue
         if (
             item.get("status") != "verified"
             or item.get("runner_version") != runner_versions[service]
