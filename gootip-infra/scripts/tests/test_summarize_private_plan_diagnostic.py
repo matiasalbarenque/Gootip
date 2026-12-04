@@ -7,7 +7,7 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-import summarize_private_plan_diagnostic as diagnostic  # noqa: E402
+import summarize_private_plan_diagnostic as diagnostic
 
 
 class PrivatePlanDiagnosticSummaryTests(unittest.TestCase):
@@ -42,6 +42,46 @@ arn:aws:s3:::private-bucket. RequestID: secret-request-id
         self.assertIn("Terraform/provider error", summary)
         self.assertNotIn("secret-value", summary)
 
+    def test_missing_archive_reports_file_and_source_without_private_values(self):
+        contents = """\x1b[31m│ Error: Invalid function argument\x1b[0m
+│ on lambda.tf line 173, in resource "aws_lambda_function" "lambda_db_config":
+│ Invalid value for "path" parameter: no file exists at
+│ "/private/secret-directory/gootip-db-config/lambda.zip".
+│ secret_string = "secret-value"
+"""
+        summary = diagnostic.summarize_diagnostic(contents)
+        for expected in (
+            "required local file is missing",
+            "Invalid function argument",
+            "lambda.tf:173",
+            "gootip-db-config/lambda.zip",
+        ):
+            self.assertIn(expected, summary)
+        for secret in ("secret-directory", "secret-value", "secret_string"):
+            self.assertNotIn(secret, summary)
+
+    def test_inconsistent_archive_and_stale_plan_have_specific_causes(self):
+        cases = {
+            'Error: Inconsistent function result\nFunction "filebase64sha256" returned an inconsistent result.': "artifact bytes differ between planning and apply",
+            "Error: Saved plan is stale": "state changed",
+            "Error: Error acquiring the state lock": "could not acquire the state lock",
+            "Error: Inconsistent dependency lock file": "provider lock file does not match",
+        }
+        for contents, expected in cases.items():
+            with self.subTest(contents=contents):
+                self.assertIn(expected, diagnostic.summarize_diagnostic(contents))
+
+    def test_provider_api_error_keeps_code_and_request_id_without_raw_message(self):
+        summary = diagnostic.summarize_diagnostic(
+            "Error: updating Lambda code\n"
+            "operation error Lambda: UpdateFunctionCode, api error RequestEntityTooLargeException: "
+            "secret-raw-detail; RequestID: 12345678-1234-1234-1234-123456789abc"
+        )
+        self.assertIn("Lambda.UpdateFunctionCode", summary)
+        self.assertIn("RequestEntityTooLargeException", summary)
+        self.assertIn("12345678-1234-1234-1234-123456789abc", summary)
+        self.assertNotIn("secret-raw-detail", summary)
+
     def test_recovery_workflow_reads_only_the_exact_versioned_private_object(self):
         workflow = (
             Path(__file__).resolve().parents[3]
@@ -50,9 +90,7 @@ arn:aws:s3:::private-bucket. RequestID: secret-request-id
         self.assertIn("diagnostic_key:", workflow)
         self.assertIn("diagnostic_version_id:", workflow)
         self.assertIn("DIAGNOSTIC_KEY: ${{ inputs.diagnostic_key }}", workflow)
-        self.assertIn(
-            "terraform-(init|plan|show|scope)-diagnostic\\.log", workflow
-        )
+        self.assertIn("terraform-(init|plan|show|scope)-diagnostic\\.log", workflow)
         self.assertIn(
             "arn:aws:iam::254234664925:role/gootip/cicd/planning/gootip-ci-planning",
             workflow,

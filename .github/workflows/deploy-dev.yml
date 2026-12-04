@@ -184,18 +184,14 @@ jobs:
           allowed_account_ids = ["254234664925"]
           EOF
           chmod 600 "$RUNNER_TEMP/dev.s3.tfbackend"
-          terraform -chdir=gootip-infra init -input=false -lockfile=readonly \
-            -backend-config="$RUNNER_TEMP/dev.s3.tfbackend" \
-            >"$RUNNER_TEMP/terraform-init.log" 2>&1 || {
-              echo "Terraform initialization failed; private details were withheld." >&2
-              exit 1
-            }
-          terraform -chdir=gootip-infra apply -input=false -no-color \
-            "$RUNNER_TEMP/verified-prepare-plan/terraform.tfplan" \
-            >"$RUNNER_TEMP/terraform-apply.log" 2>&1 || {
-              echo "Prepare apply failed; private details were withheld." >&2
-              exit 1
-            }
+          python3 gootip-infra/scripts/run_terraform_with_diagnostics.py \
+            --stage init --log-file "$RUNNER_TEMP/terraform-init.log" -- \
+            terraform -chdir=gootip-infra init -input=false -lockfile=readonly \
+              -backend-config="$RUNNER_TEMP/dev.s3.tfbackend"
+          python3 gootip-infra/scripts/run_terraform_with_diagnostics.py \
+            --stage apply --log-file "$RUNNER_TEMP/terraform-apply.log" -- \
+            terraform -chdir=gootip-infra apply -input=false -no-color \
+              "$RUNNER_TEMP/verified-prepare-plan/terraform.tfplan"
         env:
           TF_IN_AUTOMATION: "true"
       - name: Resolve exact published API and migration runner versions
@@ -346,12 +342,10 @@ jobs:
           allowed_account_ids = ["254234664925"]
           EOF
           chmod 600 "$RUNNER_TEMP/dev.s3.tfbackend"
-          terraform -chdir=gootip-infra init -input=false -lockfile=readonly \
-            -backend-config="$RUNNER_TEMP/dev.s3.tfbackend" \
-            >"$RUNNER_TEMP/terraform-init.log" 2>&1 || {
-              echo "Terraform initialization failed; private details were withheld." >&2
-              exit 1
-            }
+          python3 gootip-infra/scripts/run_terraform_with_diagnostics.py \
+            --stage init --log-file "$RUNNER_TEMP/terraform-init.log" -- \
+            terraform -chdir=gootip-infra init -input=false -lockfile=readonly \
+              -backend-config="$RUNNER_TEMP/dev.s3.tfbackend"
           terraform -chdir=gootip-infra state pull >"$RUNNER_TEMP/current-state.json"
           current_state_version="$(aws s3api head-object \
             --bucket gootip-terraform-state-254234664925 \
@@ -378,12 +372,10 @@ jobs:
           TF_IN_AUTOMATION: "true"
         run: |
           set -euo pipefail
-          terraform -chdir=gootip-infra apply -input=false -no-color \
-            "$RUNNER_TEMP/verified-prepare-plan/terraform.tfplan" \
-            >"$RUNNER_TEMP/terraform-apply.log" 2>&1 || {
-              echo "Reviewed prepare apply failed; private details were withheld." >&2
-              exit 1
-            }
+          python3 gootip-infra/scripts/run_terraform_with_diagnostics.py \
+            --stage apply --log-file "$RUNNER_TEMP/terraform-apply.log" -- \
+            terraform -chdir=gootip-infra apply -input=false -no-color \
+              "$RUNNER_TEMP/verified-prepare-plan/terraform.tfplan"
       - name: Verify the prepared Core migration runner and preserve stable applications
         shell: bash
         run: |
@@ -525,18 +517,14 @@ jobs:
           allowed_account_ids = ["254234664925"]
           EOF
           chmod 600 "$RUNNER_TEMP/dev.s3.tfbackend"
-          terraform -chdir=gootip-infra init -input=false -lockfile=readonly \
-            -backend-config="$RUNNER_TEMP/dev.s3.tfbackend" \
-            >"$RUNNER_TEMP/terraform-init.log" 2>&1 || {
-              echo "Terraform initialization failed; private details were withheld." >&2
-              exit 1
-            }
-          terraform -chdir=gootip-infra apply -input=false -no-color \
-            "$RUNNER_TEMP/verified-activate-plan/terraform.tfplan" \
-            >"$RUNNER_TEMP/terraform-apply.log" 2>&1 || {
-              echo "Activation apply failed; active pointer was not changed." >&2
-              exit 1
-            }
+          python3 gootip-infra/scripts/run_terraform_with_diagnostics.py \
+            --stage init --log-file "$RUNNER_TEMP/terraform-init.log" -- \
+            terraform -chdir=gootip-infra init -input=false -lockfile=readonly \
+              -backend-config="$RUNNER_TEMP/dev.s3.tfbackend"
+          python3 gootip-infra/scripts/run_terraform_with_diagnostics.py \
+            --stage apply --log-file "$RUNNER_TEMP/terraform-apply.log" -- \
+            terraform -chdir=gootip-infra apply -input=false -no-color \
+              "$RUNNER_TEMP/verified-activate-plan/terraform.tfplan"
       - name: Verify stable aliases and API integrations
         shell: bash
         run: |
