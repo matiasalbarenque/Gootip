@@ -25,43 +25,6 @@ on:
         description: SHA-256 of the exact candidate record bytes
         required: true
         type: string
-      reviewed_plan_run_id:
-        description: Original planning workflow run ID (reviewed prepare only)
-        required: false
-        type: string
-      reviewed_plan_commit_sha:
-        description: Commit SHA recorded in the approved prepare plan
-        required: false
-        type: string
-      reviewed_plan_version_id:
-        description: Exact approved terraform.tfplan S3 VersionId
-        required: false
-        type: string
-      reviewed_plan_sha256:
-        description: Exact approved terraform.tfplan SHA-256
-        required: false
-        type: string
-      reviewed_json_version_id:
-        description: Exact approved full plan JSON S3 VersionId
-        required: false
-        type: string
-      reviewed_json_sha256:
-        description: Exact approved full plan JSON SHA-256
-        required: false
-        type: string
-      reviewed_record_version_id:
-        description: Exact approved plan record S3 VersionId
-        required: false
-        type: string
-      reviewed_supplement_version_id:
-        description: Exact supplemental review S3 VersionId
-        required: false
-        type: string
-      reviewed_supplement_sha256:
-        description: Exact supplemental review SHA-256
-        required: false
-        type: string
-
 permissions:
   contents: read
 
@@ -83,15 +46,6 @@ jobs:
         env:
           PLAN_ID: ${{ inputs.plan_id }}
           MODE: ${{ inputs.mode }}
-          REVIEWED_PLAN_RUN_ID: ${{ inputs.reviewed_plan_run_id }}
-          REVIEWED_PLAN_COMMIT_SHA: ${{ inputs.reviewed_plan_commit_sha }}
-          REVIEWED_PLAN_VERSION_ID: ${{ inputs.reviewed_plan_version_id }}
-          REVIEWED_PLAN_SHA256: ${{ inputs.reviewed_plan_sha256 }}
-          REVIEWED_JSON_VERSION_ID: ${{ inputs.reviewed_json_version_id }}
-          REVIEWED_JSON_SHA256: ${{ inputs.reviewed_json_sha256 }}
-          REVIEWED_RECORD_VERSION_ID: ${{ inputs.reviewed_record_version_id }}
-          REVIEWED_SUPPLEMENT_VERSION_ID: ${{ inputs.reviewed_supplement_version_id }}
-          REVIEWED_SUPPLEMENT_SHA256: ${{ inputs.reviewed_supplement_sha256 }}
           CANDIDATE_KEY: ${{ inputs.candidate_key }}
           CANDIDATE_VERSION_ID: ${{ inputs.candidate_version_id }}
           CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
@@ -103,16 +57,7 @@ jobs:
           [[ "$PLAN_ID" =~ ^[A-Za-z0-9._-]{1,78}$ ]]
           expected_commit="$GITHUB_SHA"
           if [[ "$MODE" == apply_reviewed_prepare ]]; then
-            [[ "$REVIEWED_PLAN_RUN_ID" =~ ^[0-9]+$ ]]
-            [[ "$REVIEWED_PLAN_COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
-            [[ "$REVIEWED_PLAN_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
-            [[ "$REVIEWED_PLAN_SHA256" =~ ^[0-9a-f]{64}$ ]]
-            [[ "$REVIEWED_JSON_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
-            [[ "$REVIEWED_JSON_SHA256" =~ ^[0-9a-f]{64}$ ]]
-            [[ "$REVIEWED_RECORD_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
-            [[ "$REVIEWED_SUPPLEMENT_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
-            [[ "$REVIEWED_SUPPLEMENT_SHA256" =~ ^[0-9a-f]{64}$ ]]
-            expected_commit="$REVIEWED_PLAN_COMMIT_SHA"
+            expected_commit=918129592ea05718253add923d283570ff1a1269
           fi
           [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$expected_commit"/* ]]
           [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
@@ -120,18 +65,9 @@ jobs:
           [[ "$CANDIDATE_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
           if [[ "$MODE" == apply_reviewed_prepare ]]; then
             [[ "$PLAN_ID" == spec11-prepare-918129-1 ]]
-            [[ "$REVIEWED_PLAN_VERSION_ID" == UeXHrJBYRlu.mG6RFnuTZqFATRwFT0rQ ]]
-            [[ "$REVIEWED_PLAN_SHA256" == 1dacdd3bf4e2a86ab9659ed5b962dc76c51075a23277044a27adc51084e7567d ]]
-            [[ "$REVIEWED_JSON_VERSION_ID" == AngWdgGtiHY4S6SJs1mXtvL41ytbFvrf ]]
-            [[ "$REVIEWED_JSON_SHA256" == a2863ffb3c32af154d07d02823a6afbac71ba4014b529ce90b6ea711c83d77e7 ]]
-            [[ "$REVIEWED_RECORD_VERSION_ID" == J4KwKw3EMNwAc9Uzf3ifInIbj6P4rxB4 ]]
-            [[ "$REVIEWED_SUPPLEMENT_VERSION_ID" == IZXUQo13DrpB.iumJlJGkd2PpxTtH7vz ]]
-            [[ "$REVIEWED_SUPPLEMENT_SHA256" == 5ff8e14ed555faa8b3a905f68c6a893a2dd447f3b1c21ac403e9ad235da54f75 ]]
             [[ "$CANDIDATE_KEY" == releases/dev/candidates/918129592ea05718253add923d283570ff1a1269/47382680701/ab7bcfd2e8b5fb0d0a9da2848cc44418a1d2d1fc9c448c76c3107baf13ba1eda.json ]]
             [[ "$CANDIDATE_VERSION_ID" == 6x_CuYyipA.F88ist551Jbu8GT0jkl17 ]]
             [[ "$CANDIDATE_SHA256" == ab7bcfd2e8b5fb0d0a9da2848cc44418a1d2d1fc9c448c76c3107baf13ba1eda ]]
-            [[ "$REVIEWED_PLAN_COMMIT_SHA" == 918129592ea05718253add923d283570ff1a1269 ]]
-            [[ "$REVIEWED_PLAN_RUN_ID" == 47383743555 ]]
           fi
           {
             echo "candidate_key=$CANDIDATE_KEY"
@@ -304,15 +240,15 @@ jobs:
       CANDIDATE_VERSION_ID: ${{ needs.validate.outputs.candidate_version_id }}
       CANDIDATE_SHA256: ${{ needs.validate.outputs.candidate_sha256 }}
       PLAN_ID: ${{ inputs.plan_id }}
-      PLAN_RUN_ID: ${{ inputs.reviewed_plan_run_id }}
-      PLAN_COMMIT_SHA: ${{ inputs.reviewed_plan_commit_sha }}
-      PLAN_VERSION_ID: ${{ inputs.reviewed_plan_version_id }}
-      PLAN_SHA256: ${{ inputs.reviewed_plan_sha256 }}
-      JSON_VERSION_ID: ${{ inputs.reviewed_json_version_id }}
-      JSON_SHA256: ${{ inputs.reviewed_json_sha256 }}
-      RECORD_VERSION_ID: ${{ inputs.reviewed_record_version_id }}
-      SUPPLEMENT_VERSION_ID: ${{ inputs.reviewed_supplement_version_id }}
-      SUPPLEMENT_SHA256: ${{ inputs.reviewed_supplement_sha256 }}
+      PLAN_RUN_ID: "47383743555"
+      PLAN_COMMIT_SHA: "918129592ea05718253add923d283570ff1a1269"
+      PLAN_VERSION_ID: "UeXHrJBYRlu.mG6RFnuTZqFATRwFT0rQ"
+      PLAN_SHA256: "1dacdd3bf4e2a86ab9659ed5b962dc76c51075a23277044a27adc51084e7567d"
+      JSON_VERSION_ID: "AngWdgGtiHY4S6SJs1mXtvL41ytbFvrf"
+      JSON_SHA256: "a2863ffb3c32af154d07d02823a6afbac71ba4014b529ce90b6ea711c83d77e7"
+      RECORD_VERSION_ID: "J4KwKw3EMNwAc9Uzf3ifInIbj6P4rxB4"
+      SUPPLEMENT_VERSION_ID: "IZXUQo13DrpB.iumJlJGkd2PpxTtH7vz"
+      SUPPLEMENT_SHA256: "5ff8e14ed555faa8b3a905f68c6a893a2dd447f3b1c21ac403e9ad235da54f75"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
