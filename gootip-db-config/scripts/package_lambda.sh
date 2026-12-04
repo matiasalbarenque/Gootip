@@ -26,8 +26,7 @@ uv pip install \
 rsync -a --exclude '__pycache__' --exclude '*.pyc' \
   "${ROOT}/src/gootip_db_config/" "${BUILD}/gootip_db_config/"
 
-# Normalize filesystem timestamps because ZIP records them in the deployment hash.
-TZ=UTC find "${BUILD}" -exec touch -t 198001010000 {} +
-(cd "${BUILD}" && TZ=UTC zip -r -q -X "${ARCHIVE}" .)
+# -X strips extra file attributes so the archive is byte-stable across runs.
+(cd "${BUILD}" && zip -r -q -X "${ARCHIVE}" .)
 
 echo "Wrote ${ARCHIVE}"
