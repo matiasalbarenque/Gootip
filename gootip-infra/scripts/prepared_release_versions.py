@@ -26,8 +26,16 @@ def aws_json(args: list[str]) -> dict:
         text=True,
     )
     if result.returncode:
-        raise VersionResolutionError("Lambda version resolution failed")
-    return json.loads(result.stdout)
+        raise VersionResolutionError(
+            f"AWS read failed for {' '.join(args)} (exit {result.returncode}): "
+            f"{result.stderr.strip() or 'no AWS diagnostic'}"
+        )
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise VersionResolutionError(
+            f"AWS returned invalid JSON for {' '.join(args)}"
+        ) from error
 
 
 def digest_base64(artifact_sha256: str) -> str:
@@ -66,7 +74,9 @@ def assert_version_code(function_name: str, version: str, expected_sha: str) -> 
         ]
     )
     if config.get("CodeSha256") != expected_sha or config.get("Version") != version:
-        raise VersionResolutionError(f"published code version does not match: {function_name}")
+        raise VersionResolutionError(
+            f"published code version/hash mismatch: {function_name}:{version}"
+        )
 
 
 def resolve_versions(candidate: dict) -> dict:

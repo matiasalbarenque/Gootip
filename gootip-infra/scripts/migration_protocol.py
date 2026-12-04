@@ -42,7 +42,12 @@ def validate_invoke(
         or invoke_metadata.get("FunctionError")
         or invoke_metadata.get("ExecutedVersion") != expected_version
     ):
-        raise MigrationError("migration invocation status or executed version mismatch")
+        raise MigrationError(
+            "migration invocation status or executed version mismatch: "
+            f"status={invoke_metadata.get('StatusCode')}, "
+            f"executed_version={invoke_metadata.get('ExecutedVersion')}, "
+            f"function_error={invoke_metadata.get('FunctionError') or 'none'}"
+        )
     pending_field = "pending_ids" if service == "auth" else "pending_names"
     applied_field = "applied_ids" if service == "auth" else "applied_names"
     if (
@@ -58,7 +63,13 @@ def validate_invoke(
         or not isinstance(response.get(pending_field), list)
         or not isinstance(response.get(applied_field), list)
     ):
-        raise MigrationError("migration response identity or status is invalid")
+        raise MigrationError(
+            "migration response identity or status is invalid: "
+            f"status={response.get('status')}, "
+            f"error_code={response.get('error_code') or 'none'}, "
+            f"operation={response.get('operation')}, "
+            f"run_id={response.get('run_id')}"
+        )
     if expected_history_sha256 is not None and response["history_sha256"] != expected_history_sha256:
         raise MigrationError("migration history changed unexpectedly")
     if operation == "apply" and response[pending_field]:
@@ -134,7 +145,9 @@ def invoke(
             text=True,
         )
         if result.returncode:
-            raise MigrationError("migration Lambda invocation failed")
+            raise MigrationError(
+                f"migration Lambda AWS CLI invocation failed (exit {result.returncode})"
+            )
         try:
             metadata = json.loads(result.stdout)
             response = json.loads(response_path.read_text())
