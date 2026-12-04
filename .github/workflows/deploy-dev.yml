@@ -154,6 +154,7 @@ jobs:
     needs: validate
     if: github.ref == 'refs/heads/main' && inputs.mode == 'plan_activation_only'
     runs-on: ubuntu-24.04
+    environment: dev
     permissions:
       contents: read
       id-token: write

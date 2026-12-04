@@ -33,6 +33,7 @@ class DeploymentWorkflowContractTests(unittest.TestCase):
         section = source[start:end]
 
         self.assertIn("inputs.mode == 'plan_activation_only'", section)
+        self.assertIn("    environment: dev", section)
         self.assertIn("verify_migration_results.py", section)
         self.assertIn("prepared_release_versions.py", section)
         self.assertIn("--api-only", section)
