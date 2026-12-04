@@ -53,7 +53,7 @@ jobs:
           identity="$(aws sts get-caller-identity --output json)"
           [[ "$(jq -r .Account <<<"$identity")" == "254234664925" ]]
           [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-planning/* ]]
-          [[ "$key" =~ ^plans/[A-Za-z0-9._-]{1,80}/[0-9]+/(adoption|prepare|activate)/terraform-(init|plan|show|scope)-diagnostic\.log$ ]]
+          [[ "$key" =~ ^plans/[A-Za-z0-9._-]{1,80}/[0-9]+/(adoption|prepare|activate)/(terraform-(init|plan|show|scope)-diagnostic\.log|terraform-plan-review\.json)$ ]]
           [[ "$version_id" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
 
           if ! aws s3api get-object \
@@ -81,7 +81,13 @@ jobs:
           fi
           echo "Diagnostic read verified for the requested VersionId; sanitized AWS error code: none."
 
-          python3 gootip-infra/scripts/summarize_private_plan_diagnostic.py \
-            "$diagnostic" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$key" == */terraform-plan-review.json ]]; then
+            phase="$(cut -d/ -f4 <<<"$key")"
+            python3 gootip-infra/scripts/analyze_private_plan_outputs.py \
+              "$diagnostic" "$phase" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 gootip-infra/scripts/summarize_private_plan_diagnostic.py \
+              "$diagnostic" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           echo "Diagnostic content was processed in the job and was not emitted." \
             >>"$GITHUB_STEP_SUMMARY"

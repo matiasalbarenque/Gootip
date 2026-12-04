@@ -207,9 +207,15 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
         for stage in ("init", "plan", "show", "scope"):
             self.assertIn(f"--stage {stage}", workflow)
         self.assertIn("Private Terraform diagnostic capture:", workflow)
-        self.assertEqual(workflow.count("Upload and verification result:"), 4)
-        self.assertEqual(workflow.count("VersionId:"), 4)
+        self.assertEqual(workflow.count("Upload and verification result:"), 5)
+        self.assertEqual(workflow.count("VersionId:"), 5)
         self.assertEqual(workflow.count("Sanitized AWS error code:"), 4)
+        self.assertIn("terraform-plan-review.json", workflow)
+        recovery_workflow = (
+            Path(__file__).resolve().parents[3]
+            / ".github/workflows/recover-private-plan-diagnostic.yml"
+        ).read_text()
+        self.assertIn("analyze_private_plan_outputs.py", recovery_workflow)
         self.assertEqual(workflow.count("terraform-plan-diagnostic-capture.json"), 1)
         self.assertIn("terraform-init-diagnostic-capture.json", workflow)
         self.assertIn("terraform-show-diagnostic-capture.json", workflow)

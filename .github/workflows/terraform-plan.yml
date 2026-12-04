@@ -445,6 +445,37 @@ jobs:
               >"$private_dir/release-plan-scope.stdout" \
               2>"$private_dir/release-plan-scope.stderr" || scope_status=$?
             if [[ "$scope_status" != 0 ]]; then
+              readonly review_key="$key_prefix/terraform-plan-review.json"
+              readonly review_upload="$RUNNER_TEMP/terraform-plan-review-upload.json"
+              readonly review_head="$RUNNER_TEMP/terraform-plan-review-head.json"
+              aws s3api put-object \
+                --bucket "$PLAN_BUCKET" --key "$review_key" --body "$plan_json" \
+                --expected-bucket-owner 254234664925 \
+                --server-side-encryption AES256 \
+                --content-type application/json \
+                >"$review_upload" 2>"$RUNNER_TEMP/terraform-plan-review-upload.log" || {
+                  echo "Private plan review data upload failed; details were withheld." >&2
+                  exit 1
+                }
+              review_version="$(jq -er .VersionId "$review_upload")"
+              aws s3api head-object \
+                --bucket "$PLAN_BUCKET" --key "$review_key" \
+                --version-id "$review_version" \
+                --expected-bucket-owner 254234664925 \
+                --region us-east-2 --output json \
+                >"$review_head" 2>"$RUNNER_TEMP/terraform-plan-review-head.log" || {
+                  echo "Private plan review data verification failed; details were withheld." >&2
+                  exit 1
+                }
+              [[ "$(jq -r .VersionId "$review_head")" == "$review_version" ]]
+              [[ "$(jq -r .ContentLength "$review_head")" == "$(stat -c %s "$plan_json")" ]]
+              [[ "$(jq -r .ServerSideEncryption "$review_head")" == AES256 ]]
+              {
+                echo "Private plan review data:"
+                echo "- Key: \`s3://$PLAN_BUCKET/$review_key\`"
+                echo "- VersionId: \`$review_version\`"
+                echo "- Upload and verification result: \`verified\`"
+              } >>"$GITHUB_STEP_SUMMARY"
               readonly diagnostic_key="plans/$PLAN_ID/$GITHUB_RUN_ID/$PLAN_PHASE/terraform-scope-diagnostic.log"
               readonly capture_record="$RUNNER_TEMP/terraform-scope-diagnostic-capture.json"
               readonly capture_stderr="$RUNNER_TEMP/terraform-scope-diagnostic-capture.stderr"
