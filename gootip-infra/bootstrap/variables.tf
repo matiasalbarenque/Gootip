@@ -231,6 +231,12 @@ variable "core_migrations_log_access_enabled" {
   default     = false
 }
 
+variable "active_pointer_promotion_enabled" {
+  description = "Whether the deployment role may write the dev active-release pointer; keep disabled until the separately approved activation phase."
+  type        = bool
+  default     = false
+}
+
 variable "core_runtime_secret_arn" {
   description = "Exact ARN of the Core runtime credential container after creation."
   type        = string

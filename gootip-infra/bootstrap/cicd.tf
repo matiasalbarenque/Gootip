@@ -584,10 +584,27 @@ data "aws_iam_policy_document" "cicd_deployment_permissions" {
   }
 
   statement {
-    sid       = "PromoteVerifiedActiveReleasePointer"
+    sid       = "ListExactActiveReleaseRecord"
     effect    = "Allow"
-    actions   = ["s3:PutObject"]
-    resources = ["${local.cicd_artifact_bucket_arn}/releases/dev/active.json"]
+    actions   = ["s3:ListBucket"]
+    resources = [local.cicd_artifact_bucket_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:prefix"
+      values   = ["releases/dev/active.json"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.active_pointer_promotion_enabled ? [true] : []
+
+    content {
+      sid       = "PromoteVerifiedActiveReleasePointer"
+      effect    = "Allow"
+      actions   = ["s3:PutObject"]
+      resources = ["${local.cicd_artifact_bucket_arn}/releases/dev/active.json"]
+    }
   }
 }
 

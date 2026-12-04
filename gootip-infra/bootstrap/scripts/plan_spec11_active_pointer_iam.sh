@@ -23,8 +23,9 @@ export TF_VAR_api_gateway_id=nzdgsp46z3
 export TF_VAR_api_gateway_core_permissions_enabled=true
 export TF_VAR_secretsmanager_vpc_endpoint_id=vpce-006dfbcde9a89457f
 export TF_VAR_core_migrations_log_access_enabled=true
+export TF_VAR_active_pointer_promotion_enabled=false
 
-plan="artifacts/plans/spec-11-active-pointer-iam-$(date -u +%Y%m%dT%H%M%SZ).tfplan"
+plan="artifacts/plans/spec-11-active-pointer-read-iam-$(date -u +%Y%m%dT%H%M%SZ).tfplan"
 if terraform -chdir=bootstrap plan \
   -input=false \
   -no-color \
@@ -88,18 +89,28 @@ after = json.loads(change["after"]["policy"])
 before_statements = {statement["Sid"]: statement for statement in before["Statement"]}
 after_statements = {statement["Sid"]: statement for statement in after["Statement"]}
 assert set(after_statements) == set(before_statements) | {
-    "PromoteVerifiedActiveReleasePointer"
+    "ListExactActiveReleaseRecord"
 }, "unexpected IAM statement changes"
 assert all(
     before_statements[sid] == after_statements[sid]
     for sid in before_statements
 ), "existing deployment permissions changed"
-assert after_statements["PromoteVerifiedActiveReleasePointer"] == {
-    "Sid": "PromoteVerifiedActiveReleasePointer",
+assert after_statements["ListExactActiveReleaseRecord"] == {
+    "Sid": "ListExactActiveReleaseRecord",
     "Effect": "Allow",
-    "Action": "s3:PutObject",
-    "Resource": f"arn:aws:s3:::gootip-deployment-artifacts-{account_id}/releases/dev/active.json",
+    "Action": "s3:ListBucket",
+    "Resource": f"arn:aws:s3:::gootip-deployment-artifacts-{account_id}",
+    "Condition": {
+        "StringEquals": {"s3:prefix": "releases/dev/active.json"}
+    },
 }
+assert "PromoteVerifiedActiveReleasePointer" not in after_statements
+assert not any(
+    statement.get("Action") == "s3:PutObject"
+    and statement.get("Resource")
+    == f"arn:aws:s3:::gootip-deployment-artifacts-{account_id}/releases/dev/active.json"
+    for statement in after_statements.values()
+), "plan unexpectedly enables active-pointer promotion"
 assert len(json.dumps(after, separators=(",", ":"))) < 5500, "policy exceeds repository size budget"
 planned = json.loads(
     subprocess.run(
@@ -123,7 +134,10 @@ assert not any(
     == f"arn:aws:s3:::gootip-deployment-artifacts-{account_id}/releases/dev/active.json"
     for statement in publisher_statements
 ), "publisher unexpectedly received active-pointer PutObject"
-print("Verified: one in-place update to the CI deployment policy, adding only exact active-pointer PutObject.")
+print("Verified IAM policy diff:")
+print("+ " + json.dumps(after_statements["ListExactActiveReleaseRecord"], sort_keys=True))
+print("- none; existing statements are unchanged")
+print("Active-pointer promotion remains disabled; no PutObject grant is planned.")
 PY
 then
   rejected="artifacts/plans/REJECTED-scope-$(basename "$plan")"
