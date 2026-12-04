@@ -160,6 +160,12 @@ def summarize_diagnostic(contents: str) -> str:
         lines.append("Deployment archive(s): " + ", ".join(artifacts) + ".")
     if operations:
         lines.append("AWS operation(s): " + ", ".join(operations) + ".")
+    error_codes = sorted(
+        set(re.findall(r"\bapi error ([A-Z][A-Za-z0-9]{1,80}):", contents))
+        | set(re.findall(r"\bAn error occurred \(([A-Z][A-Za-z0-9]{1,80})\)", contents))
+    )
+    if error_codes:
+        lines.append("AWS error code(s): " + ", ".join(error_codes) + ".")
     if iam_actions:
         lines.append("Denied IAM action(s): " + ", ".join(iam_actions) + ".")
     if resources:

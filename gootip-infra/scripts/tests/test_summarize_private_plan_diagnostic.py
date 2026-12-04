@@ -71,6 +71,17 @@ arn:aws:s3:::private-bucket. RequestID: secret-request-id
             with self.subTest(contents=contents):
                 self.assertIn(expected, diagnostic.summarize_diagnostic(contents))
 
+    def test_provider_api_error_keeps_code_and_request_id_without_raw_message(self):
+        summary = diagnostic.summarize_diagnostic(
+            "Error: updating Lambda code\n"
+            "operation error Lambda: UpdateFunctionCode, api error RequestEntityTooLargeException: "
+            "secret-raw-detail; RequestID: 12345678-1234-1234-1234-123456789abc"
+        )
+        self.assertIn("Lambda.UpdateFunctionCode", summary)
+        self.assertIn("RequestEntityTooLargeException", summary)
+        self.assertIn("12345678-1234-1234-1234-123456789abc", summary)
+        self.assertNotIn("secret-raw-detail", summary)
+
     def test_recovery_workflow_reads_only_the_exact_versioned_private_object(self):
         workflow = (
             Path(__file__).resolve().parents[3]
