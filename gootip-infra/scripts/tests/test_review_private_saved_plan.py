@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from argparse import Namespace
 from contextlib import redirect_stderr
 from datetime import UTC, datetime, timedelta
 from io import StringIO
@@ -16,6 +17,35 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
 import review_private_saved_plan as private_plan
+
+EXPECTED = Namespace(
+    run_id="47423010754",
+    plan_name="spec11-prepare-9339b67-1",
+    commit="9339b674d199749afe303ce158ae393e12623ef5",
+    candidate_key="releases/dev/candidates/9339b674d199749afe303ce158ae393e12623ef5/47422236929/67b681c9b2f70fc00182d44cec42013b31f07cd276d60c0f5843ee5044705ea2.json",
+    candidate_version="RhLZii_o6pM2U2cfkvFUWQBXiO3Db5I6",
+    candidate_sha256="67b681c9b2f70fc00182d44cec42013b31f07cd276d60c0f5843ee5044705ea2",
+)
+
+
+def review_arguments(repo: str) -> list[str]:
+    return [
+        "review",
+        "--run-id",
+        EXPECTED.run_id,
+        "--plan-name",
+        EXPECTED.plan_name,
+        "--commit",
+        EXPECTED.commit,
+        "--candidate-key",
+        EXPECTED.candidate_key,
+        "--candidate-version",
+        EXPECTED.candidate_version,
+        "--candidate-sha256",
+        EXPECTED.candidate_sha256,
+        "--repo-root",
+        repo,
+    ]
 
 
 class PrivateSavedPlanReviewTests(unittest.TestCase):
@@ -50,13 +80,7 @@ class PrivateSavedPlanReviewTests(unittest.TestCase):
                 mock.patch.object(
                     sys,
                     "argv",
-                    [
-                        "review",
-                        "--run-id",
-                        private_plan.RUN_ID,
-                        "--repo-root",
-                        str(repo),
-                    ],
+                    review_arguments(str(repo)),
                 ),
                 mock.patch.object(
                     private_plan, "read_exact_object", side_effect=read_object
@@ -149,7 +173,7 @@ class PrivateSavedPlanReviewTests(unittest.TestCase):
             mock.patch.object(
                 sys,
                 "argv",
-                ["review", "--run-id", private_plan.RUN_ID, "--repo-root", "."],
+                review_arguments("."),
             ),
             mock.patch.object(private_plan, "read_exact_object", side_effect=failure),
             redirect_stderr(stderr),
@@ -161,7 +185,7 @@ class PrivateSavedPlanReviewTests(unittest.TestCase):
 
     def test_review_record_must_bind_exact_plan_and_json_versions_and_hashes(self):
         record = {
-            "plan_id": private_plan.PLAN_ID,
+            "plan_id": f"{EXPECTED.plan_name}-{EXPECTED.run_id}",
             "phase": "prepare",
             "commit_sha": "9339b674d199749afe303ce158ae393e12623ef5",
             "plan_object_key": "plans/x/prepare/terraform.tfplan",
@@ -185,6 +209,7 @@ class PrivateSavedPlanReviewTests(unittest.TestCase):
             "plans/x/prepare/terraform-plan.json",
             "json-version",
             "b" * 64,
+            EXPECTED,
         )
         with self.assertRaisesRegex(ValueError, "not linked"):
             private_plan.verify_artifact_links(
@@ -195,6 +220,7 @@ class PrivateSavedPlanReviewTests(unittest.TestCase):
                 "plans/x/prepare/terraform-plan.json",
                 "json-version",
                 "b" * 64,
+                EXPECTED,
             )
 
     def test_summary_reports_only_addresses_actions_and_field_names(self):

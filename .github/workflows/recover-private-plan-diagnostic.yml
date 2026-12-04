@@ -21,6 +21,26 @@ on:
         description: Authorized saved prepare-plan run (review_saved_plan only)
         required: false
         type: string
+      plan_name:
+        description: Exact operator plan reference, without the run suffix
+        required: false
+        type: string
+      plan_commit:
+        description: Exact commit used by the successful plan run
+        required: false
+        type: string
+      candidate_key:
+        description: Exact candidate record key verified for that commit
+        required: false
+        type: string
+      candidate_version:
+        description: Exact candidate record VersionId
+        required: false
+        type: string
+      candidate_sha256:
+        description: Exact candidate record SHA-256
+        required: false
+        type: string
 
 permissions: {}
 
@@ -116,15 +136,24 @@ jobs:
         shell: bash
         env:
           PLAN_RUN_ID: ${{ inputs.plan_run_id }}
+          PLAN_NAME: ${{ inputs.plan_name }}
+          PLAN_COMMIT: ${{ inputs.plan_commit }}
+          CANDIDATE_KEY: ${{ inputs.candidate_key }}
+          CANDIDATE_VERSION: ${{ inputs.candidate_version }}
+          CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
         run: |
           set -euo pipefail
-          [[ "$PLAN_RUN_ID" == "47423010754" ]]
+          [[ "$PLAN_RUN_ID" =~ ^[0-9]+$ ]]
           identity="$(aws sts get-caller-identity --output json)"
           [[ "$(jq -r .Account <<<"$identity")" == "254234664925" ]]
           [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-planning/* ]]
           python3 gootip-infra/scripts/review_private_saved_plan.py \
             --run-id "$PLAN_RUN_ID" \
+            --plan-name "$PLAN_NAME" --commit "$PLAN_COMMIT" \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version "$CANDIDATE_VERSION" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
             --repo-root "$GITHUB_WORKSPACE" \
             | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "Only the exact binary, JSON, and plan-record objects for this run were read; no Terraform plan or apply was run." \
+          echo "Only the exact saved-plan objects and its recorded workspace package were read; no Terraform plan or apply was run." \
             >>"$GITHUB_STEP_SUMMARY"

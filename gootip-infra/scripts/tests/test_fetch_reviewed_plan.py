@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import sys
@@ -8,6 +9,7 @@ import unittest
 from argparse import Namespace
 from copy import deepcopy
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -16,6 +18,79 @@ import fetch_reviewed_plan as fetch
 
 
 class ReviewedPlanSupplementTests(unittest.TestCase):
+    def test_exact_plan_workspace_zip_is_restored_and_tampered_bytes_are_rejected(self):
+        package = b"exact deployed db-config zip"
+        digest = hashlib.sha256(package).hexdigest()
+        record = {
+            "plan_object_key": "plans/p/123/prepare/terraform.tfplan",
+            "db_config_artifact": {
+                "key": "plans/p/123/prepare/db-config-lambda.zip",
+                "version_id": "db-version",
+                "sha256": digest,
+            },
+        }
+        plan = {
+            "resource_changes": [
+                {
+                    "address": "aws_lambda_function.gootip_db_config[0]",
+                    "change": {
+                        "after": {
+                            "source_code_hash": base64.b64encode(
+                                bytes.fromhex(digest)
+                            ).decode()
+                        }
+                    },
+                }
+            ]
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "private"
+            output.mkdir()
+            workspace = root / "workspace"
+
+            def download(bucket, key, version, destination):
+                self.assertEqual(
+                    (bucket, key, version),
+                    ("bucket", record["db_config_artifact"]["key"], "db-version"),
+                )
+                destination.write_bytes(package)
+
+            with patch.object(fetch, "get_exact_object", side_effect=download):
+                fetch.restore_db_config_artifact(
+                    record, plan, "bucket", output, workspace
+                )
+            self.assertEqual(
+                (workspace / "gootip-db-config/lambda.zip").read_bytes(), package
+            )
+            with (
+                patch.object(
+                    fetch,
+                    "get_exact_object",
+                    side_effect=lambda b, k, v, p: p.write_bytes(b"tampered"),
+                ),
+                self.assertRaisesRegex(ValueError, "bytes do not match"),
+            ):
+                fetch.restore_db_config_artifact(
+                    record, plan, "bucket", output, root / "other"
+                )
+            self.assertFalse((root / "other/gootip-db-config/lambda.zip").exists())
+            for field, value in (
+                ("key", "releases/dev/unrelated.zip"),
+                ("version_id", "null"),
+                ("sha256", "a" * 64),
+            ):
+                with self.subTest(field=field):
+                    bad = {
+                        **record,
+                        "db_config_artifact": {
+                            **record["db_config_artifact"],
+                            field: value,
+                        },
+                    }
+                    with self.assertRaises(fetch.review.PlanReviewError):
+                        fetch.review.verify_db_config_artifact(bad, plan)
+
     def test_supplement_binds_exact_plan_json_record_and_state(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
