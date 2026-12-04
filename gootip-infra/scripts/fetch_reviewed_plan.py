@@ -216,9 +216,21 @@ def verify_state(args: argparse.Namespace) -> None:
         or state.get("serial") != args.expected_state_serial
         or s3_state.get("lineage") != args.expected_state_lineage
         or s3_state.get("serial") != args.expected_state_serial
-        or s3_state != state
     ):
-        raise ValueError("Terraform state changed since the reviewed plan")
+        raise ValueError(
+            "Terraform state changed since the reviewed plan (identity mismatch)"
+        )
+    # State pull can reorder check results while reserializing an unchanged snapshot.
+    for snapshot in (state, s3_state):
+        checks = snapshot.get("check_results")
+        if isinstance(checks, list):
+            snapshot["check_results"] = sorted(
+                checks, key=lambda check: json.dumps(check, sort_keys=True)
+            )
+    if s3_state != state:
+        raise ValueError(
+            "Terraform state changed since the reviewed plan (content mismatch)"
+        )
 
 
 def main() -> int:

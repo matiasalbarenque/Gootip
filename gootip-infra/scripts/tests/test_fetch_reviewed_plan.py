@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from argparse import Namespace
+from copy import deepcopy
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -126,6 +127,79 @@ class ReviewedPlanSupplementTests(unittest.TestCase):
             args.state_object_version = "changed-version"
             with self.assertRaisesRegex(ValueError, "state changed"):
                 fetch.verify_state(args)
+
+    def test_state_pull_check_order_does_not_hide_content_or_identity_changes(self):
+        state = {
+            "lineage": "lineage-id",
+            "serial": 17,
+            "resources": [{"type": "aws_lambda_alias", "name": "stable"}],
+            "outputs": {"api_url": {"value": "https://example.test"}},
+            "check_results": [
+                {
+                    "object_kind": "var",
+                    "config_addr": f"var.{name}",
+                    "status": "pass",
+                    "objects": [{"object_addr": f"var.{name}", "status": "pass"}],
+                }
+                for name in ("aws_account_id", "aws_region")
+            ],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = Namespace(
+                record=root / "plan-record.json",
+                supplement=None,
+                state_file=root / "pulled-state.json",
+                s3_state_file=root / "s3-state.json",
+                state_object_version="state-version",
+                expected_state_lineage="lineage-id",
+                expected_state_serial=17,
+            )
+            args.record.write_text(
+                json.dumps(
+                    {
+                        "state_lineage": "lineage-id",
+                        "state_serial": 17,
+                        "state_object_version": "state-version",
+                    }
+                )
+            )
+            args.s3_state_file.write_text(json.dumps(state))
+            pulled = deepcopy(state)
+            pulled["check_results"].reverse()
+            args.state_file.write_text(json.dumps(pulled))
+            fetch.verify_state(args)
+
+            cases = {
+                "resource": {"resources": []},
+                "output": {"outputs": {}},
+                "lineage": {"lineage": "other-lineage"},
+                "serial": {"serial": 18},
+                "missing check": {"check_results": pulled["check_results"][:1]},
+                "duplicate check": {"check_results": pulled["check_results"] * 2},
+                "failed check": {
+                    "check_results": [
+                        {**pulled["check_results"][0], "status": "fail"},
+                        pulled["check_results"][1],
+                    ]
+                },
+                "failed check object": {
+                    "check_results": [
+                        {
+                            **pulled["check_results"][0],
+                            "objects": [
+                                {"object_addr": "var.aws_region", "status": "fail"}
+                            ],
+                        },
+                        pulled["check_results"][1],
+                    ]
+                },
+            }
+            for name, change in cases.items():
+                with self.subTest(name=name):
+                    args.state_file.write_text(json.dumps({**pulled, **change}))
+                    with self.assertRaisesRegex(ValueError, "state changed"):
+                        fetch.verify_state(args)
 
 
 if __name__ == "__main__":
