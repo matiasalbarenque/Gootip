@@ -29,10 +29,15 @@ locals {
     purpose => "${local.iam_account_arn_prefix}:role${role.path}${role.name}"
   }
 
-  cicd_policy_arns = {
-    for purpose in ["planning", "publishing", "deployment", "cleanup"] :
-    purpose => "${local.iam_account_arn_prefix}:policy/gootip/cicd/gootip-ci-${purpose}"
-  }
+  cicd_policy_arns = merge(
+    {
+      for purpose in ["planning", "publishing", "deployment", "cleanup"] :
+      purpose => "${local.iam_account_arn_prefix}:policy/gootip/cicd/gootip-ci-${purpose}"
+    },
+    {
+      planning_refresh = "${local.iam_account_arn_prefix}:policy/gootip/cicd/gootip-ci-planning-refresh"
+    },
+  )
 
   cicd_deployment_capability_policy_arns = [
     local.deployment_policy_arn,
@@ -66,6 +71,13 @@ locals {
     local.core_api_logs_policy_arn,
     local.core_api_vpc_policy_arn,
   ]
+
+  cicd_planning_log_group_arns = distinct(concat(
+    local.observability_log_group_arns,
+    local.api_observability_log_group_arns,
+    [local.core_migrations_log_group_arn],
+  ))
+  cicd_planning_api_gateway_read_arn = "arn:${data.aws_partition.current.partition}:apigateway:${var.aws_region}::/apis/nzdgsp46z3"
 }
 
 data "aws_iam_policy_document" "cicd_role_trust" {
@@ -246,15 +258,83 @@ data "aws_iam_policy_document" "cicd_planning_permissions" {
     resources = local.cicd_application_policy_arns
   }
 
-  dynamic "statement" {
-    for_each = var.api_gateway_read_id == null ? [] : [true]
+}
 
-    content {
-      sid       = "ReadOnlyPreparedHttpApi"
-      effect    = "Allow"
-      actions   = ["apigateway:GET"]
-      resources = [local.api_gateway_read_arn, "${local.api_gateway_read_arn}/*"]
+data "aws_iam_policy_document" "cicd_planning_refresh_permissions" {
+  statement {
+    sid    = "ReadExactReleaseArtifactBucketConfiguration"
+    effect = "Allow"
+    actions = [
+      "s3:GetBucketOwnershipControls",
+      "s3:GetBucketPublicAccessBlock",
+      "s3:GetBucketVersioning",
+      "s3:GetEncryptionConfiguration",
+      "s3:ListBucket",
+    ]
+    resources = [local.cicd_artifact_bucket_arn]
+  }
+
+  statement {
+    sid       = "ReadExactDbConfigPolicies"
+    effect    = "Allow"
+    actions   = ["iam:GetPolicy", "iam:GetPolicyVersion"]
+    resources = [local.db_config_logs_policy_arn, local.db_config_vpc_policy_arn]
+  }
+
+  statement {
+    sid    = "ReadRegionalVpcAttributes"
+    effect = "Allow"
+    actions = [
+      "ec2:DescribeVpcAttribute",
+    ]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.aws_region]
     }
+  }
+
+  statement {
+    sid       = "ReadExactApplicationLogGroupTags"
+    effect    = "Allow"
+    actions   = ["logs:ListTagsForResource"]
+    resources = local.cicd_planning_log_group_arns
+  }
+
+  statement {
+    sid     = "ReadExactFoundationParameterValues"
+    effect  = "Allow"
+    actions = ["rds:DescribeDBParameters"]
+    resources = [
+      local.foundation_parameter_group_arn,
+      local.postgres18_parameter_group_arn,
+    ]
+  }
+
+  statement {
+    sid       = "ReadExactOperationalAlarmTopic"
+    effect    = "Allow"
+    actions   = ["sns:GetTopicAttributes"]
+    resources = [local.observability_topic_arn]
+  }
+
+  statement {
+    sid       = "ReadExactMonthlyBudget"
+    effect    = "Allow"
+    actions   = ["budgets:ViewBudget"]
+    resources = [local.observability_budget_arn]
+  }
+
+  statement {
+    sid     = "ReadOnlyPreparedHttpApi"
+    effect  = "Allow"
+    actions = ["apigateway:GET"]
+    resources = [
+      local.cicd_planning_api_gateway_read_arn,
+      "${local.cicd_planning_api_gateway_read_arn}/*",
+    ]
   }
 }
 
@@ -444,11 +524,32 @@ resource "aws_iam_policy" "cicd" {
   depends_on = [aws_iam_role_policy_attachment.bootstrap_cicd_admin_permissions]
 }
 
+resource "aws_iam_policy" "cicd_planning_refresh" {
+  name        = "gootip-ci-planning-refresh"
+  path        = "/gootip/cicd/"
+  description = "Read-only Terraform refresh permissions for exact application resources."
+  policy      = data.aws_iam_policy_document.cicd_planning_refresh_permissions.json
+
+  tags = {
+    Name       = "gootip-ci-planning-refresh"
+    project    = var.project
+    env        = var.env
+    managed_by = "terraform"
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.bootstrap_cicd_admin_permissions]
+}
+
 resource "aws_iam_role_policy_attachment" "cicd" {
   for_each = local.cicd_roles
 
   role       = aws_iam_role.cicd[each.key].name
   policy_arn = aws_iam_policy.cicd[each.key].arn
+}
+
+resource "aws_iam_role_policy_attachment" "cicd_planning_refresh" {
+  role       = aws_iam_role.cicd["planning"].name
+  policy_arn = aws_iam_policy.cicd_planning_refresh.arn
 }
 
 resource "aws_iam_role_policy_attachment" "cicd_deployment_capabilities" {

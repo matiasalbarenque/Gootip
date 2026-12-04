@@ -134,6 +134,16 @@ jobs:
         with:
           terraform_version: 1.17.1
           terraform_wrapper: false
+      - name: Package and verify the pinned RDS CA layer
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ./gootip-infra/scripts/package_rds_ca_layer.sh >/dev/null 2>&1 || {
+            echo "Pinned RDS CA layer packaging failed; private details were withheld." >&2
+            exit 1
+          }
+          ./gootip-infra/scripts/verify_rds_ca_layer.sh >/dev/null
       - name: Verify trusted ref and plan inputs
         shell: bash
         run: |
@@ -197,6 +207,12 @@ jobs:
             --candidate-sha256 "$CANDIDATE_SHA256" \
             --commit "$GITHUB_SHA" \
             --artifact-root "$GITHUB_WORKSPACE"
+      - name: Verify staged candidate RDS CA layer against pinned digest
+        if: env.PLAN_PHASE != 'adoption'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gootip-infra/scripts/verify_rds_ca_layer.sh >/dev/null
       - name: Verify publisher identity used for candidate fetch
         if: env.PLAN_PHASE != 'adoption'
         shell: bash
@@ -237,10 +253,6 @@ jobs:
           python3 gootip-infra/scripts/fetch_live_lambda_inputs.py \
             --auth-output "$GITHUB_WORKSPACE/gootip-auth/lambda.zip" \
             --core-output "$GITHUB_WORKSPACE/gootip-core/lambda.zip"
-          ./gootip-infra/scripts/package_rds_ca_layer.sh >/dev/null 2>&1 || {
-            echo "Pinned RDS CA layer packaging failed; private details were withheld." >&2
-            exit 1
-          }
       - name: Pin stable aliases for preparation or activation
         id: phase-targets
         if: env.PLAN_PHASE != 'adoption'

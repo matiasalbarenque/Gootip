@@ -170,6 +170,10 @@ INSTANCE_SUFFIX_PATTERN = re.compile(r"\[[^\]]+\]$")
 REVIEWED_WILDCARDS: dict[tuple[str, str, str], str] = {
     ("gootip-ci-planning", "ReadRegionalTerraformInventory", "Resource"):
         "The bundled EC2, RDS, Logs, and Service Quotas inventory actions do not all support resource-level scoping; the grant is limited to us-east-2.",
+    ("gootip-ci-planning-refresh", "ReadRegionalVpcAttributes", "Resource"):
+        "EC2 DescribeVpcAttribute does not support resource-level authorization; the grant is limited to us-east-2.",
+    ("gootip-ci-planning-refresh", "ReadOnlyPreparedHttpApi", "Resource"):
+        "API Gateway GET routes are nested below the exact prepared API ID; the wildcard is confined to that API subtree and grants no writes.",
     ("gootip-ci-planning", "ReadAndWritePrivatePlanObjects", "Resource"):
         "Saved plans require arbitrary per-run object keys, but only below the dedicated private plans/ prefix.",
     ("gootip-ci-planning", "ReadExactApplicationFunctions", "Resource"):

@@ -96,6 +96,59 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
         self.assertLess(package_step, backend_init)
         self.assertIn("Stage and verify deployed DB-config package", workflow)
 
+    def test_workflow_pins_rds_ca_layer_before_plan_and_checks_candidate_bytes(self):
+        workflow = (
+            Path(__file__).resolve().parents[3] / ".github/workflows/terraform-plan.yml"
+        ).read_text()
+        package_step = workflow.index("Package and verify the pinned RDS CA layer")
+        candidate_fetch = workflow.index(
+            "Fetch and verify the exact candidate and artifact versions"
+        )
+        candidate_check = workflow.index(
+            "Verify staged candidate RDS CA layer against pinned digest"
+        )
+        backend_init = workflow.index(
+            "- name: Initialize canonical application backend"
+        )
+        self.assertLess(package_step, backend_init)
+        self.assertLess(candidate_fetch, candidate_check)
+        self.assertLess(candidate_check, backend_init)
+        self.assertGreaterEqual(workflow.count("verify_rds_ca_layer.sh"), 2)
+
+    def test_planning_read_permissions_are_scoped_to_refresh_resources(self):
+        policy = (Path(__file__).resolve().parents[2] / "bootstrap/cicd.tf").read_text()
+        for action in (
+            "s3:GetBucketOwnershipControls",
+            "s3:GetBucketPublicAccessBlock",
+            "s3:GetBucketVersioning",
+            "s3:GetEncryptionConfiguration",
+            "s3:ListBucket",
+            "ec2:DescribeVpcAttribute",
+            "logs:ListTagsForResource",
+            "rds:DescribeDBParameters",
+            "sns:GetTopicAttributes",
+            "budgets:ViewBudget",
+        ):
+            self.assertIn(action, policy)
+        self.assertIn("local.db_config_logs_policy_arn", policy)
+        self.assertIn("local.db_config_vpc_policy_arn", policy)
+        self.assertIn('apis/nzdgsp46z3"', policy)
+        self.assertIn('"apigateway:GET"', policy)
+        refresh_policy = policy.split(
+            'data "aws_iam_policy_document" "cicd_planning_refresh_permissions" {',
+            1,
+        )[1].split('data "aws_iam_policy_document" "cicd_publishing_permissions" {', 1)[
+            0
+        ]
+        for write_action in (
+            "s3:PutObject",
+            "iam:PassRole",
+            "iam:CreateRole",
+            "apigateway:POST",
+            "apigateway:PATCH",
+        ):
+            self.assertNotIn(write_action, refresh_policy)
+
 
 if __name__ == "__main__":
     unittest.main()
