@@ -201,15 +201,30 @@ run "deployment_passrole_and_capabilities_exclude_admin_and_db_config" {
     condition = (
       one([
         for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
-        if statement.Sid == "PromoteVerifiedActiveReleasePointer"
-      ]).Action == "s3:PutObject" &&
+        if statement.Sid == "ListExactActiveReleaseRecord"
+      ]).Action == "s3:ListBucket" &&
       one([
         for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "ListExactActiveReleaseRecord"
+      ]).Resource == local.cicd_artifact_bucket_arn &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "ListExactActiveReleaseRecord"
+      ]).Condition.StringEquals["s3:prefix"] == "releases/dev/active.json" &&
+      contains(flatten(one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "ReadPublishedReleaseAndActiveRecords"
+      ]).Action), "s3:GetObject") &&
+      contains(one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "ReadPublishedReleaseAndActiveRecords"
+      ]).Resource, "${local.cicd_artifact_bucket_arn}/releases/dev/active.json") &&
+      length([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
         if statement.Sid == "PromoteVerifiedActiveReleasePointer"
-      ]).Resource == "${local.cicd_artifact_bucket_arn}/releases/dev/active.json" &&
-      !contains(flatten([for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement.Action if statement.Sid == "PromoteVerifiedActiveReleasePointer"]), "s3:DeleteObject")
+      ]) == 0
     )
-    error_message = "Only the deployment role may write the exact active pointer, without delete access."
+    error_message = "Deployment may list only the exact active-pointer prefix, retain its exact GetObject access, and keep promotion disabled by default."
   }
 
   assert {
@@ -245,6 +260,28 @@ run "deployment_passrole_and_capabilities_exclude_admin_and_db_config" {
   }
 }
 
+run "active_pointer_promotion_requires_explicit_opt_in" {
+  command = plan
+
+  variables {
+    active_pointer_promotion_enabled = true
+  }
+
+  assert {
+    condition = (
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "PromoteVerifiedActiveReleasePointer"
+      ]).Action == "s3:PutObject" &&
+      one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "PromoteVerifiedActiveReleasePointer"
+      ]).Resource == "${local.cicd_artifact_bucket_arn}/releases/dev/active.json"
+    )
+    error_message = "Active-pointer promotion must be enabled only by its explicit opt-in."
+  }
+}
+
 run "bootstrap_can_manage_only_the_exact_cicd_identities" {
   command = plan
 
@@ -259,7 +296,10 @@ run "bootstrap_can_manage_only_the_exact_cicd_identities" {
       toset(one([
         for statement in jsondecode(data.aws_iam_policy_document.bootstrap_cicd_admin_permissions.json).Statement : statement
         if statement.Sid == "ManageExactCicdPolicies"
-      ]).Resource) == toset(values(local.cicd_policy_arns)) &&
+        ]).Resource) == toset(concat(
+        values(local.cicd_policy_arns),
+        [local.cicd_planning_refresh_policy_arn],
+      )) &&
       one([
         for statement in jsondecode(data.aws_iam_policy_document.bootstrap_cicd_admin_permissions.json).Statement : statement
         if statement.Sid == "ManageExactGitHubActionsOidcProvider"

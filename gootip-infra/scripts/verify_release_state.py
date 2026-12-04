@@ -4,16 +4,13 @@ from __future__ import annotations
 
 import argparse
 import base64
-import hashlib
 import json
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import publish_release_artifacts as publisher
-import verify_release_artifacts as verifier
 
 ACCOUNT_ID = "254234664925"
 REGION = "us-east-2"
@@ -36,6 +33,7 @@ def aws_json(args: list[str]) -> dict:
         ["aws", *args, "--region", REGION, "--output", "json"],
         capture_output=True,
         text=True,
+        check=False,
     )
     if result.returncode:
         raise ReleaseStateError("AWS release-state read failed")
@@ -44,47 +42,24 @@ def aws_json(args: list[str]) -> dict:
 
 def verify_role() -> None:
     caller = identity()
-    if (
-        caller.get("Account") != ACCOUNT_ID
-        or not str(caller.get("Arn", "")).startswith(
-            f"arn:aws:sts::{ACCOUNT_ID}:assumed-role/gootip-ci-deployment/"
-        )
+    if caller.get("Account") != ACCOUNT_ID or not str(caller.get("Arn", "")).startswith(
+        f"arn:aws:sts::{ACCOUNT_ID}:assumed-role/gootip-ci-deployment/"
     ):
-        raise ReleaseStateError("release state verification requires the deployment role")
+        raise ReleaseStateError(
+            "release state verification requires the deployment role"
+        )
 
 
 def read_active_pointer() -> tuple[dict | None, str | None, str | None, str | None]:
-    with tempfile.TemporaryDirectory(prefix="gootip-active-state-") as temp:
-        path = Path(temp) / "active.json"
-        result = subprocess.run(
-            [
-                "aws",
-                "s3api",
-                "get-object",
-                "--bucket",
-                BUCKET,
-                "--key",
-                ACTIVE_KEY,
-                "--region",
-                REGION,
-                str(path),
-            ],
-            capture_output=True,
-            text=True,
+    try:
+        active, digest, version_id, etag = publisher.read_active_release_record(
+            publisher.AwsCliS3(), BUCKET, ACCOUNT_ID
         )
-        if result.returncode:
-            if "NoSuchKey" in result.stderr or "404" in result.stderr:
-                return None, None, None, None
-            raise ReleaseStateError("active pointer could not be read")
-        metadata = json.loads(result.stdout)
-        version_id = metadata.get("VersionId")
-        etag = metadata.get("ETag")
-        if not version_id or version_id == "null" or not etag:
-            raise ReleaseStateError("active pointer is not versioned or lacks an ETag")
-        active = verifier.load_active_release(path)
-        if active["aws_account_id"] != ACCOUNT_ID:
-            raise ReleaseStateError("active pointer belongs to another account")
-        return active, version_id, etag, hashlib.sha256(path.read_bytes()).hexdigest()
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
+        raise ReleaseStateError(
+            "active pointer could not be read or validated"
+        ) from error
+    return active, version_id, etag, digest
 
 
 def alias_snapshot(service: str) -> dict:
@@ -93,9 +68,8 @@ def alias_snapshot(service: str) -> dict:
         ["lambda", "get-alias", "--function-name", function_name, "--name", "stable"]
     )
     version = str(alias.get("FunctionVersion", ""))
-    if (
-        not VERSION_RE.fullmatch(version)
-        or alias.get("RoutingConfig", {}).get("AdditionalVersionWeights", {})
+    if not VERSION_RE.fullmatch(version) or alias.get("RoutingConfig", {}).get(
+        "AdditionalVersionWeights", {}
     ):
         raise ReleaseStateError(f"{service} stable alias is weighted or invalid")
     config = aws_json(
@@ -111,7 +85,9 @@ def alias_snapshot(service: str) -> dict:
     try:
         code_sha256 = base64.b64decode(config["CodeSha256"], validate=True).hex()
     except (KeyError, ValueError, TypeError) as error:
-        raise ReleaseStateError(f"{service} stable version code digest is invalid") from error
+        raise ReleaseStateError(
+            f"{service} stable version code digest is invalid"
+        ) from error
     return {"version": version, "code_sha256": code_sha256}
 
 
@@ -133,7 +109,9 @@ def verify_candidate_precondition(
             candidate.get("previous_active_record_version_id") is not None
             or candidate.get("previous_active_record_etag") is not None
         ):
-            raise ReleaseStateError("candidate was published against a different active pointer")
+            raise ReleaseStateError(
+                "candidate was published against a different active pointer"
+            )
         expected = {
             service: {
                 "version": details["stable_version"],
@@ -147,7 +125,9 @@ def verify_candidate_precondition(
             or candidate.get("previous_active_record_etag") != active_etag
             or candidate.get("previous_active_record_sha256") != active_sha256
         ):
-            raise ReleaseStateError("candidate was published against a stale active pointer")
+            raise ReleaseStateError(
+                "candidate was published against a stale active pointer"
+            )
         expected = {
             service: {
                 "version": details["function_version"],
@@ -179,7 +159,9 @@ def verify_expected_aliases(expected: dict[str, str], candidate: dict) -> dict:
         snapshot = alias_snapshot(service)
         expected_sha = candidate["services"][service]["artifacts"]["api"]["sha256"]
         if snapshot != {"version": version, "code_sha256": expected_sha}:
-            raise ReleaseStateError(f"{service} stable alias does not match activation target")
+            raise ReleaseStateError(
+                f"{service} stable alias does not match activation target"
+            )
         observed[service] = snapshot
     api = aws_json(["apigatewayv2", "get-api", "--api-id", API_ID])
     if api.get("Name") != "gootip-auth-dev":
@@ -188,7 +170,9 @@ def verify_expected_aliases(expected: dict[str, str], candidate: dict) -> dict:
         ["apigatewayv2", "get-integrations", "--api-id", API_ID]
     ).get("Items", [])
     if len(integrations) != 2:
-        raise ReleaseStateError("active HTTP API does not have exactly two integrations")
+        raise ReleaseStateError(
+            "active HTTP API does not have exactly two integrations"
+        )
     for service in ("auth", "core"):
         expected_arn = (
             f"arn:aws:lambda:{REGION}:{ACCOUNT_ID}:function:gootip-{service}-dev:"
