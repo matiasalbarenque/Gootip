@@ -15,7 +15,8 @@ from typing import Any
 import deployment_plan_review as review
 
 RUN_ID = "47407257095"
-PLAN_ID = "spec11-prepare-22e6c69-1-47407257095"
+PLAN_NAME = "spec11-prepare-22e6c69-1"
+PLAN_ID = f"{PLAN_NAME}-{RUN_ID}"
 COMMIT_SHA = "22e6c6942b6694733ff760e5d0535c1ad30a3aaa"
 CANDIDATE_KEY = (
     "releases/dev/candidates/22e6c6942b6694733ff760e5d0535c1ad30a3aaa/"
@@ -115,6 +116,8 @@ def read_exact_object(key: str, destination: Path) -> tuple[str, str]:
             BUCKET,
             "--key",
             key,
+            "--version-id",
+            version,
             "--expected-bucket-owner",
             "254234664925",
             "--region",
@@ -210,7 +213,7 @@ def main() -> int:
     if args.run_id != RUN_ID:
         parser.error("only the specifically authorized plan run can be reviewed")
 
-    prefix = f"plans/{PLAN_ID}/{RUN_ID}/prepare"
+    prefix = f"plans/{PLAN_NAME}/{RUN_ID}/prepare"
     plan_key = f"{prefix}/terraform.tfplan"
     json_key = f"{prefix}/terraform-plan.json"
     record_key = f"{prefix}/plan-record.json"
