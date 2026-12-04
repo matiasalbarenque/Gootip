@@ -79,6 +79,9 @@ jobs:
     needs: validate
     if: inputs.mode == 'full_deploy'
     uses: ./.github/workflows/terraform-plan.yml
+    permissions:
+      contents: read
+      id-token: write
     with:
       plan_id: ${{ inputs.plan_id }}-p
       phase: prepare
@@ -399,6 +402,9 @@ jobs:
     needs: [validate, prepare]
     if: inputs.mode == 'full_deploy'
     uses: ./.github/workflows/terraform-plan.yml
+    permissions:
+      contents: read
+      id-token: write
     with:
       plan_id: ${{ inputs.plan_id }}-a
       phase: activate

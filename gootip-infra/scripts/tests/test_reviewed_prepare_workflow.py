@@ -5,6 +5,9 @@ import unittest
 from pathlib import Path
 
 WORKFLOW = (Path(__file__).resolve().parents[3] / ".github/workflows/deploy-dev.yml").read_text()
+PLAN_WORKFLOW = (
+    Path(__file__).resolve().parents[3] / ".github/workflows/terraform-plan.yml"
+).read_text()
 
 
 def job_section(name: str) -> str:
@@ -50,6 +53,22 @@ class ReviewedPrepareWorkflowTests(unittest.TestCase):
             'SUPPLEMENT_VERSION_ID: "IZXUQo13DrpB.iumJlJGkd2PpxTtH7vz"',
             job,
         )
+
+    def test_reusable_plan_callers_grant_only_the_called_workflow_permissions(self):
+        for job_name in ("prepare-plan", "activate-plan"):
+            section = job_section(job_name)
+            self.assertRegex(
+                section,
+                r"(?m)^    permissions:\n      contents: read\n      id-token: write$",
+            )
+            self.assertIn("uses: ./.github/workflows/terraform-plan.yml", section)
+
+        self.assertRegex(
+            PLAN_WORKFLOW,
+            r"(?m)^    permissions:\n      contents: read\n      id-token: write$",
+        )
+        top_level_permissions = PLAN_WORKFLOW.split("jobs:", maxsplit=1)[0]
+        self.assertNotIn("id-token: write", top_level_permissions)
 
 
 if __name__ == "__main__":
