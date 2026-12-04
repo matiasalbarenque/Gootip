@@ -257,6 +257,20 @@ jobs:
           echo "TF_VAR_core_stable_version=$core_version" >>"$GITHUB_ENV"
           echo "auth_stable_version=$auth_version" >>"$GITHUB_OUTPUT"
           echo "core_stable_version=$core_version" >>"$GITHUB_OUTPUT"
+      - name: Install pinned uv for DB-config packaging
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -LsSf https://astral.sh/uv/0.8.22/install.sh | sh
+          echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+      - name: Package DB-config Lambda for Terraform planning
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gootip-db-config/scripts/package_lambda.sh >/dev/null 2>&1 || {
+            echo "DB-config Lambda packaging failed; private details were withheld." >&2
+            exit 1
+          }
       - name: Initialize canonical application backend
         shell: bash
         run: |

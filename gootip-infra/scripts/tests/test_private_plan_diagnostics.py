@@ -85,6 +85,17 @@ class PrivatePlanDiagnosticTests(unittest.TestCase):
         self.assertIn("diagnostic is private and expires after 24 hours", workflow)
         self.assertNotIn('cat "$private_dir/terraform-plan.log"', workflow)
 
+    def test_workflow_packages_db_config_before_initializing_terraform(self):
+        workflow = (
+            Path(__file__).resolve().parents[3] / ".github/workflows/terraform-plan.yml"
+        ).read_text()
+        package_step = workflow.index("./gootip-db-config/scripts/package_lambda.sh")
+        backend_init = workflow.index(
+            "- name: Initialize canonical application backend"
+        )
+        self.assertLess(package_step, backend_init)
+        self.assertIn("Install pinned uv for DB-config packaging", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()
