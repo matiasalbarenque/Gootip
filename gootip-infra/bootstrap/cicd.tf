@@ -29,15 +29,11 @@ locals {
     purpose => "${local.iam_account_arn_prefix}:role${role.path}${role.name}"
   }
 
-  cicd_policy_arns = merge(
-    {
-      for purpose in ["planning", "publishing", "deployment", "cleanup"] :
-      purpose => "${local.iam_account_arn_prefix}:policy/gootip/cicd/gootip-ci-${purpose}"
-    },
-    {
-      planning_refresh = "${local.iam_account_arn_prefix}:policy/gootip/cicd/gootip-ci-planning-refresh"
-    },
-  )
+  cicd_policy_arns = {
+    for purpose in ["planning", "publishing", "deployment", "cleanup"] :
+    purpose => "${local.iam_account_arn_prefix}:policy/gootip/cicd/gootip-ci-${purpose}"
+  }
+  cicd_planning_refresh_policy_arn = "${local.iam_account_arn_prefix}:policy/gootip/cicd/gootip-ci-planning-refresh"
 
   cicd_deployment_capability_policy_arns = [
     local.deployment_policy_arn,
