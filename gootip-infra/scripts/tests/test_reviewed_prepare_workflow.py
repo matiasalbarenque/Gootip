@@ -37,13 +37,18 @@ class ReviewedPrepareWorkflowTests(unittest.TestCase):
             section = job_section(job_name)
             self.assertIn("inputs.mode == 'full_deploy'", section)
 
-    def test_every_reviewed_prepare_dispatch_input_has_a_declared_type(self):
+    def test_reviewed_prepare_artifacts_are_pinned_not_dispatch_inputs(self):
+        inputs = WORKFLOW.split("permissions:", maxsplit=1)[0]
+        self.assertNotIn("reviewed_plan_", inputs)
+        self.assertNotIn("reviewed_json_", inputs)
+        self.assertNotIn("reviewed_record_", inputs)
+        self.assertNotIn("reviewed_supplement_", inputs)
+        job = job_section("prepare-reviewed")
+        self.assertIn('PLAN_RUN_ID: "47383743555"', job)
+        self.assertIn('PLAN_VERSION_ID: "UeXHrJBYRlu.mG6RFnuTZqFATRwFT0rQ"', job)
         self.assertIn(
-            "reviewed_supplement_sha256:\n"
-            "        description: Exact supplemental review SHA-256\n"
-            "        required: false\n"
-            "        type: string",
-            WORKFLOW,
+            'SUPPLEMENT_VERSION_ID: "IZXUQo13DrpB.iumJlJGkd2PpxTtH7vz"',
+            job,
         )
 
 
