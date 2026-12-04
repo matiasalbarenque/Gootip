@@ -15,16 +15,16 @@ from typing import Any
 
 import deployment_plan_review as review
 
-RUN_ID = "47407257095"
-PLAN_NAME = "spec11-prepare-22e6c69-1"
+RUN_ID = "47423010754"
+PLAN_NAME = "spec11-prepare-9339b67-1"
 PLAN_ID = f"{PLAN_NAME}-{RUN_ID}"
-COMMIT_SHA = "22e6c6942b6694733ff760e5d0535c1ad30a3aaa"
+COMMIT_SHA = "9339b674d199749afe303ce158ae393e12623ef5"
 CANDIDATE_KEY = (
-    "releases/dev/candidates/22e6c6942b6694733ff760e5d0535c1ad30a3aaa/"
-    "47406515170/61499fc5b5207a6e0e346bdc274bca8281fc28181e4750d8e24f26aa4b20abed.json"
+    "releases/dev/candidates/9339b674d199749afe303ce158ae393e12623ef5/"
+    "47422236929/67b681c9b2f70fc00182d44cec42013b31f07cd276d60c0f5843ee5044705ea2.json"
 )
-CANDIDATE_VERSION = "FfwFuD0thudDW09cvuSskWjb5goHpRya"
-CANDIDATE_SHA256 = "61499fc5b5207a6e0e346bdc274bca8281fc28181e4750d8e24f26aa4b20abed"
+CANDIDATE_VERSION = "RhLZii_o6pM2U2cfkvFUWQBXiO3Db5I6"
+CANDIDATE_SHA256 = "67b681c9b2f70fc00182d44cec42013b31f07cd276d60c0f5843ee5044705ea2"
 BUCKET = "gootip-deployment-artifacts-254234664925"
 STABLE_RESOURCES = {
     "aws_lambda_function.gootip_auth[0]",

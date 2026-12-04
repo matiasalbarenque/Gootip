@@ -37,10 +37,34 @@ The saved bootstrap plan
 has SHA-256 `6e2d06abe0538b98cb599c475ee1a1ab85b816735f7143bd2453cd0ca47d7406`.
 It changes only `aws_iam_policy.cicd["deployment"]` in place, with no creates,
 deletes, replacements, or output changes. Its policy is 1,583 compact characters.
-No IAM apply or deployment retry was executed for this correction. The global
-Terraform configuration digest includes bootstrap files, so a saved application
+The user authorized this exact plan and it was applied on 2026-12-04 after
+revalidating the SHA-256, bootstrap identity, canonical backend, saved source,
+plan age, remote state, and active policy against the approved before-state.
+Terraform reported 0 added, 1 changed, 0 destroyed. The active policy is version
+`v3`; its complete content matches the approved after-state and its attachment
+to `gootip-ci-deployment` was verified. Bootstrap lineage remains
+`17e4ec99-368a-0e0f-2f6b-dfef74b4610d`, with serial advancing from 207 to 208.
+The plan is consumed. Private evidence is stored beside it in `.apply.log` and
+`.applied.json`. No deployment retry, migration, activation, or active-pointer
+write was performed under this authorization. The global Terraform
+configuration digest includes bootstrap files, so a saved application
 plan must not be reused after this source change without matching its recorded
 configuration identity; prepare a newly reviewed application plan when it differs.
+
+### Refreshed candidate and private prepare review — 2026-12-04
+
+Publication run [47422236929](https://github.com/matiasalbarenque/Gootip/actions/runs/47422236929)
+completed for commit `9339b674d199749afe303ce158ae393e12623ef5`.
+Its candidate record is
+`releases/dev/candidates/9339b674d199749afe303ce158ae393e12623ef5/47422236929/67b681c9b2f70fc00182d44cec42013b31f07cd276d60c0f5843ee5044705ea2.json`,
+VersionId `RhLZii_o6pM2U2cfkvFUWQBXiO3Db5I6`, SHA-256
+`67b681c9b2f70fc00182d44cec42013b31f07cd276d60c0f5843ee5044705ea2`.
+Prepare run [47423010754](https://github.com/matiasalbarenque/Gootip/actions/runs/47423010754)
+uses that exact candidate and commit, with plan reference `spec11-prepare-9339b67-1`.
+The private review workflow and reader are pinned to this run and candidate;
+they only retrieve and verify the saved binary, JSON, and record. They do not
+plan or apply infrastructure. No prepare apply, migration, activation, or
+active-pointer write is authorized by this read-only review update.
 
 This section distinguishes repository implementation from remote service evidence.
 
@@ -50,10 +74,11 @@ This section distinguishes repository implementation from remote service evidenc
 | 2 | Candidate publication verified | Four Auth/Core ZIPs, reproducibility, archive checks, candidate generation, and the scoped publisher policy are implemented. Candidate run `47122366694` successfully published the verified candidate recorded below. This is not an active release and did not deploy application code or modify `active.json`. |
 | 3 | Complete | Bootstrap provisioning and trust correction are complete. GitHub Actions successfully assumed all four roles through OIDC in diagnostic run [47007620786](https://github.com/matiasalbarenque/Gootip/actions/runs/47007620786); account and assumed-role ARN checks passed. This validates authentication only, not the roles' deployment permissions or an application deployment. |
 | 4 | Candidate storage path verified | The private, versioned, SSE-S3 artifact bucket is provisioned with TLS-only bucket policy, public-access blocks, and bucket-owner enforced ownership. The successful candidate publication exercised the scoped artifact write/read path. |
-| 5 | Implemented; CI planning not exercised | The manual private planning workflow and exact-plan verifier are merged. Required repository variables are configured. Focused tests pass; the manual planning workflow itself has not been dispatched. |
+| 5 | Planning and private review exercised | Successful planning run `47407257095` and private review `47415203081` verified the saved binary, JSON, record, and stable-resource preservation. That plan is superseded by the bootstrap configuration change above; the refreshed candidate and plan require their own review. |
 | 6 | Complete; adopted baseline verified | Auth and Core `stable` aliases point to immutable version `1`; API integrations and qualified permissions were verified, and all five bounded smoke checks passed. These two versions are the initial adoption baseline. The candidate publisher's run `47122366694` is not this baseline. |
-| 7 | In implementation; not deployable yet | `terraform-plan.yml` is present but has no recorded run. Its plan-only AWS workflow has not been exercised; do not rely on it for deployment until a separately authorized manual run validates the private plan and review path. No release workflow, migration, activation, or `active.json` promotion is authorized by this implementation work. |
-| 8–12 | Not implemented | Keep the existing serving release and database unchanged. Continue only after the preceding plan workflow and two independent approval gates have been exercised and reviewed. |
+| 7 | Implemented; end-to-end exercise pending | Candidate-bound prepare/activate orchestration and the reviewed-prepare mode are merged. The protected `dev` approval was exercised, but reviewed-prepare run `47417332456` stopped at the preflight read denial before apply. The IAM correction above is applied; the refreshed plan remains separately reviewable. |
+| 8 | In progress; prepare not applied | Generate and review the refreshed exact prepare plan. Any application requires its own approval through `dev`; preserve serving applications and stable aliases. |
+| 9–12 | Live verification pending | Migration verification, activation, retention/recovery evidence, and the two-gate end-to-end release remain incomplete. Existing serving releases and database remain unchanged. |
 
 Local verification on 2026-11-13:
 

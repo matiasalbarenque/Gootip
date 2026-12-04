@@ -163,7 +163,7 @@ class PrivateSavedPlanReviewTests(unittest.TestCase):
         record = {
             "plan_id": private_plan.PLAN_ID,
             "phase": "prepare",
-            "commit_sha": "22e6c6942b6694733ff760e5d0535c1ad30a3aaa",
+            "commit_sha": "9339b674d199749afe303ce158ae393e12623ef5",
             "plan_object_key": "plans/x/prepare/terraform.tfplan",
             "plan_object_version": "binary-version",
             "plan_sha256": "a" * 64,
@@ -171,11 +171,11 @@ class PrivateSavedPlanReviewTests(unittest.TestCase):
             "plan_json_object_version": "json-version",
             "plan_json_sha256": "b" * 64,
             "candidate_record_key": (
-                "releases/dev/candidates/22e6c6942b6694733ff760e5d0535c1ad30a3aaa/"
-                "47406515170/61499fc5b5207a6e0e346bdc274bca8281fc28181e4750d8e24f26aa4b20abed.json"
+                "releases/dev/candidates/9339b674d199749afe303ce158ae393e12623ef5/"
+                "47422236929/67b681c9b2f70fc00182d44cec42013b31f07cd276d60c0f5843ee5044705ea2.json"
             ),
-            "candidate_record_version": "FfwFuD0thudDW09cvuSskWjb5goHpRya",
-            "candidate_record_sha256": "61499fc5b5207a6e0e346bdc274bca8281fc28181e4750d8e24f26aa4b20abed",
+            "candidate_record_version": "RhLZii_o6pM2U2cfkvFUWQBXiO3Db5I6",
+            "candidate_record_sha256": "67b681c9b2f70fc00182d44cec42013b31f07cd276d60c0f5843ee5044705ea2",
         }
         private_plan.verify_artifact_links(
             record,
