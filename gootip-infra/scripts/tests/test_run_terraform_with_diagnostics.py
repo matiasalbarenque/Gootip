@@ -106,9 +106,9 @@ password=secret-value
 
     def test_all_deployment_init_and_apply_commands_use_visible_diagnostics(self):
         workflow = (SCRIPT.parents[2] / ".github/workflows/deploy-dev.yml").read_text()
-        self.assertEqual(workflow.count("run_terraform_with_diagnostics.py"), 6)
-        self.assertEqual(workflow.count("--stage init --log-file"), 3)
-        self.assertEqual(workflow.count("--stage apply --log-file"), 3)
+        self.assertEqual(workflow.count("run_terraform_with_diagnostics.py"), 8)
+        self.assertEqual(workflow.count("--stage init --log-file"), 4)
+        self.assertEqual(workflow.count("--stage apply --log-file"), 4)
         self.assertNotIn('>"$RUNNER_TEMP/terraform-apply.log" 2>&1', workflow)
         self.assertNotIn('>"$RUNNER_TEMP/terraform-init.log" 2>&1', workflow)
 

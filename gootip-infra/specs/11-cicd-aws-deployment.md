@@ -17,6 +17,49 @@
 
 ## Implementation progress and verification evidence
 
+### Step 10 permission and isolated activation route — 2026-12-05
+
+The operator authorized and applied the exact bootstrap plan
+`bootstrap/artifacts/plans/spec11-active-pointer-promotion-20261205T005509Z.tfplan`,
+SHA-256 `4b6502ec6f76ad3c8b448c9a88b2bae53fd96d04e4ff3af619c064fc2891ba4e`.
+Terraform reported **0 added, 1 changed, 0 destroyed**. Deployment policy `v4`
+exactly matches the reviewed after-state and is attached only to
+`gootip-ci-deployment`. Its only addition is `s3:PutObject` on the exact
+`releases/dev/active.json` object. Bootstrap lineage is unchanged; serial advanced
+from 208 to 209. The application state and active pointer were not modified.
+The existing opt-in variable was enabled as an input; no Terraform source changed.
+Future bootstrap planning must preserve `active_pointer_promotion_enabled=true`
+unless revoking this capability is an explicitly reviewed change.
+
+The earlier Organizations result used incomplete request context. Read-only
+simulation with `aws:RequestedRegion=us-east-2`, `aws:SecureTransport=true`,
+`s3:ResourceAccount=254234664925`, and
+`s3:x-amz-server-side-encryption=AES256` returned `AllowedByOrganizations=true`.
+Before the grant it returned `implicitDeny`; adding the exact proposed statement
+only in simulation returned `allowed`. After applying v4, the same contextual
+simulation against the actual attached policies also returned `allowed`. The
+activation binary and its stored JSON were compared with Terraform 1.17.1 and
+matched exactly; application state remains serial 109 at the recorded S3 version.
+This does not establish a live write or
+identify an SCP. No Organizations change or further cost investigation is needed
+for this bounded activation; a real conditional write remains untested.
+
+The isolated `apply_reviewed_activation` mode pins activation plan run
+`47447090199`, its exact binary/record versions and digest, planning commit
+`b1e29e75425d1340e36e28b686da513b090ac4d3`, and the historical candidate
+`a49616a69cde3dbab6c6713330f93cf6bd2ad22e`. It preserves the protected `dev`
+approval, rejects any resource action, checks current state/configuration and
+expiry, and revalidates Auth 4 / Core 3 once without applying SQL. Migration
+histories must match step 9. It then applies only the saved no-op binary, checks
+stable versions 1 / 1 and exact alias integration URIs, and runs public and
+authenticated acceptance checks. The dedicated test credentials stay in protected
+`dev` secrets. The Core operation creates a private draft and archives that exact
+disposable product; the archived test row is retained, not physically deleted.
+The session is revoked, including on failure where possible. Only successful
+checks permit a conditional pointer write, followed by exact VersionId, digest,
+and SSE-S3 read-back. No prepare, SQL apply, or activation was run while preparing
+this route; step 10 remains open until its live acceptance succeeds.
+
 ### Exact candidate preparation completed — 2026-12-04
 
 Candidate publication `47434083168` and prepare planning `47434952649` used
@@ -100,7 +143,7 @@ This section distinguishes repository implementation from remote service evidenc
 | 7 | Implemented; end-to-end exercise pending | Candidate-bound prepare/activate orchestration and the reviewed-prepare mode are merged. The protected `dev` approval was exercised, but reviewed-prepare run `47417332456` stopped at the preflight read denial before apply. The IAM correction above is applied; the refreshed plan remains separately reviewable. |
 | 8 | Complete; exact prepare applied and verified | Run `47437554682` applied the user-authorized saved plan after `dev` approval: 0 added, 2 changed, 0 destroyed. Candidate runner/alias checks and unchanged serving application/stable-alias fingerprints passed. No migration, activation, or active-pointer promotion ran. |
 | 9 | Complete; candidate migration histories validated | Run `47442098847` validated the exact candidate through OIDC: Auth runner version 4 and Core runner version 3 matched their candidate code hashes and manifests. Both validations succeeded with no pending migrations; history SHA-256 values are recorded below. No SQL was applied. |
-| 10 | Plan ready; promotion blocked | Isolated no-op activation plan `47447090199` is exact, unexpired, and unapplied. Effective active-pointer access is explicitly denied by Organizations; the controlling policy is unreadable with the current principal. Approval, activation, and smoke checks remain outstanding. |
+| 10 | Plan reviewed; live activation pending | The exact no-op plan `47447090199` remains unapplied. The narrowly scoped promotion grant is applied in deployment policy v4; the incomplete Organizations simulation is superseded by the contextual evaluation above. A protected isolated activation, migration revalidation, authenticated smoke, and conditional pointer promotion remain outstanding. |
 | 11 | Cleanup path exercised; partial | Cleanup run `47451911467` removed and verified one expired private diagnostic version while preserving the current activation plan. Fixture tests pass. Ongoing retention reporting and release-pruning evidence remain outstanding. |
 | 12 | Fixture coverage verified; live acceptance pending | Failure, expiry, cancellation, and approval-serialization checks pass without release mutation. The two live approval gates, rollback exercise, recovery evidence, and cost readiness remain outstanding. |
 
@@ -163,8 +206,9 @@ applied deployment policy: policy version `v3` was verified as attached after a
 plan that changed only exact Auth/Core alias and function-configuration reads.
 Promotion was recorded as disabled, and no later IAM apply is recorded. The
 current Terraform opt-in `active_pointer_promotion_enabled` also defaults to
-`false`. No `s3:PutObject` grant for `releases/dev/active.json` is established;
-do not promote the pointer.
+`false`. At that checkpoint no `s3:PutObject` grant for `releases/dev/active.json` was
+established. The separately approved v4 apply recorded above supersedes this
+permission checkpoint; it does not authorize a release activation.
 
 ### Activation, retention, and cost readiness — 2026-12-05
 
@@ -182,16 +226,17 @@ configuration digest and state identity (lineage
 `6b7b3a86149516f9f2c98ef7f8771271cb567b95617ec083d19d194da767dd50`;
 it records zero create, update, delete, or replacement actions and expires
 `2026-12-05T23:31:08Z`. Preserve this plan while those identities and expiry
-remain valid; it is not applied. Successful step-9 validation evidence remains
-validate-only and is reused, not rerun.
+remain valid; it is not applied. Step-9 evidence remains validate-only. Activation revalidates each service once
+and requires the same history hashes before applying the saved plan.
 
 The role-policy simulation for the exact active-pointer ARN returned
 `explicitDeny` with `AllowedByOrganizations: false` under its supplied context.
 This is not proof of the actual OIDC job's `PutObject` outcome, and it does not
 identify an Organizations policy. No Organizations change, IAM apply,
 activation, or pointer write was made. Do not promote until an authorized
-read-only investigation identifies the applicable policy and effective access
-is established through a separately approved change.
+read-only investigation establishes effective access through a separately
+approved change. This historical diagnostic is superseded by the contextual
+simulation and authorized IAM apply recorded above.
 
 Cleanup workflow run
 [47451911467](https://github.com/matiasalbarenque/Gootip/actions/runs/47451911467)
