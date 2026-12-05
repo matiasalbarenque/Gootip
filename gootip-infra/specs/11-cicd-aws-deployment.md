@@ -17,6 +17,108 @@
 
 ## Implementation progress and verification evidence
 
+### Step 12 recovery verification and final capability gap — 2026-12-05 UTC
+
+GitHub approval history independently confirms `matiasalbarenque` approved
+Environment `dev` for prepare `47437554682` and activation `47461640219` as
+two separate operations. Existing candidate, runner/history, active-pointer and
+retention evidence is reused; no additional deployment or SQL invocation is
+needed for the recovery rehearsal.
+
+`tests/release_rollback.tftest.hcl` uses only mocked AWS/billing providers and
+isolated Terraform test state. It creates a synthetic serving version 5 and
+plans a return to version 1. With Terraform 1.17.1, both runs passed; verification
+of the actual machine-readable plan found exactly two in-place stable-alias
+updates, with only `function_version` changing 5 → 1. Code, configuration,
+routes, integrations, database, networking, IAM, storage and outputs are no-op.
+No live alias rollback was performed. The CI infrastructure job now repeats this
+bounded rehearsal and fails if its exact scope/toolchain assertions fail.
+
+The CLI promotion fixture now proves that **both** failed migration evidence
+and failed smoke evidence leave the pointer writer uncalled. Existing state,
+checksum, expiry, cancellation and approval-serialization fixtures remain in
+force. CI PR/fork trust is checked as a credential-free workflow contract;
+no external fork account/PR was created for this fixture. Historical PR CI
+`47030243846` failed because its required infrastructure check failed, and the
+live active main ruleset still requires all six strict checks. A cold-cache
+installation will be checked in this final PR's normal CI, without a deployment.
+
+This review found an operational gap masked by the no-op activation: CI deployment
+lacks `lambda:PublishVersion` and `lambda:UpdateAlias` for Auth/Core APIs. Those
+capabilities were previously added only to the human policy. Read-only simulation
+returns `implicitDeny` for both APIs/actions; Organizations allows the supplied
+regional context. The proposed CI-only statement adds exactly these two actions
+on the two exact unqualified Auth/Core function ARNs, with no new principal,
+PassRole, admin-function access, create/delete action or wildcard resource.
+`UpdateAlias` authorizes the parent function and therefore covers all aliases
+of these two functions; the saved-plan scope guard still permits only stable
+alias updates. The official
+[Lambda authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_lambda.html)
+confirms both operations require only their corresponding actions on functions.
+Hypothetical-policy simulation allows the four intended cases and denies both
+actions on an unrelated function. The ten focused bootstrap CI tests passed.
+
+The full bootstrap plan is
+`bootstrap/artifacts/plans/spec11-ci-api-version-activation-20261205T021826Z.tfplan`,
+SHA-256 `811673f145f3f7ba023293de9b276d4e7c84cc6b85c65239c25ce0bc4a49ef0f`.
+It contains only one policy update, with zero creates, deletes or replacements;
+all existing statements, including conditional active-pointer permission, remain
+unchanged. Bootstrap state is lineage
+`17e4ec99-368a-0e0f-2f6b-dfef74b4610d`, serial 209. This plan is not applied;
+its exact apply requires separate authorization. Step 12 and final spec closure
+remain pending that capability's application and effective-permission check.
+
+The [recovery runbook](../README.md#dev-release-recovery-spec-11) covers uncertain
+apply, failed migration/smoke, cancellation, pointer-write ambiguity, and supported
+rollback-as-a-new-release without reversing SQL or reusing stale candidate ETags.
+Existing budget/credit evidence is sufficient for this bounded dev closeout;
+aggregate baseline forecast exceeds $10 and exact pipeline/runner attribution
+remains unmeasured. No cost audit, budget change, Organizations edit or unattended
+application deployment is introduced. These limits must remain explicit at closure.
+
+### Step 11 completed — 2026-12-05 UTC
+
+[PR 51](https://github.com/matiasalbarenque/Gootip/pull/51) merged as
+`b957f06e56c3181f9c8e9ee4285005f63f67b542` after all six required checks passed.
+Local full verification passed 346 tests, 3 deselected and 98 subtests, both
+Terraform roots and IAM guardrails; focused Ruff and actionlint also passed.
+
+[Manual cleanup 47464304160](https://github.com/matiasalbarenque/Gootip/actions/runs/47464304160)
+used `gootip-ci-cleanup` and succeeded. It removed and post-verified all **eight**
+versions in the exact consumed prepare/activation directories, including their
+saved binary, full JSON, record and retained DB-config input. Both consumed
+prefixes are empty. No new planning, application apply, SQL, IAM change or active
+pointer write was involved.
+
+Between the pre-cleanup inventory and this run, scheduled cleanup
+[47464097118](https://github.com/matiasalbarenque/Gootip/actions/runs/47464097118)
+had already removed the **one expired** version. Its log and the version's
+recorded age reconcile the difference: 27 initial plan versions, one scheduled
+delete, eight manual deletes, **18 unexpired versions remaining**. The manual
+report therefore correctly records 26 examined versions, eight removed, and zero
+overdue versions before/after its own sweep. Independent post-run listing found
+no expired versions or remaining consumed-prefix objects.
+
+A private before/after inventory of **all 103 release object versions** matched
+exactly, including the active pointer and candidate/artifact versions. The
+adopted Auth/Core version-1 baseline remains represented by the retained active
+API artifact hashes. No releases, Lambda versions, aliases, state or layers were
+pruned. No distinct previous active record is fabricated for this first release.
+
+The only uploaded artifact contains `plan-cleanup-report.json` and allowlisted
+status/count/age fields. Its JSON SHA-256 is
+`39af4de4f03f3b0b7511f5400d1f2682ccf47d37cd6a7770e5f67efdc16d821b`;
+GitHub artifact `15908762595` reports expiry `2027-01-04T01:54:59Z`, verified as
+30 days after creation. Future successful phase jobs invoke this same cleanup
+workflow; their wiring has fixture/syntax coverage, not a second deployment.
+
+Sanitized evidence is retained in
+[`step-11-retention-47464304160.json`](../releases/dev/evidence/step-11-retention-47464304160.json).
+Step 11 is complete for the documented dev retention policy and bounded live
+verification. Hourly GitHub scheduling remains best effort, not a hard physical
+deletion SLA; the 24-hour plan-validity check remains independent and enforced.
+Step 12 recovery/acceptance closure is still outstanding.
+
 ### Step 11 retention implementation — 2026-12-05
 
 The existing plan-only cleanup workflow now supports exact consumed-phase
@@ -40,7 +142,7 @@ compatible stable baseline. All release objects and Lambda versions remain
 retained. Any future pruning requires a separately reviewed exact version list;
 it is not performed by plan cleanup. The first active release and the prior
 adopted serving baseline both use Auth/Core version 1; no distinct earlier
-active record is invented. Live consumed-plan cleanup evidence is still pending.
+active record is invented. Live consumed-plan cleanup and report-retention evidence are recorded above.
 
 ### Step 10 completed — 2026-12-05
 
@@ -211,8 +313,8 @@ This section distinguishes repository implementation from remote service evidenc
 | 8 | Complete; exact prepare applied and verified | Run `47437554682` applied the user-authorized saved plan after `dev` approval: 0 added, 2 changed, 0 destroyed. Candidate runner/alias checks and unchanged serving application/stable-alias fingerprints passed. No migration, activation, or active-pointer promotion ran. |
 | 9 | Complete; candidate migration histories validated | Run `47442098847` validated the exact candidate through OIDC: Auth runner version 4 and Core runner version 3 matched their candidate code hashes and manifests. Both validations succeeded with no pending migrations; history SHA-256 values are recorded below. No SQL was applied. |
 | 10 | Complete; active release verified | Run `47461640219` passed the fresh dev approval, applied the exact no-op activation plan, revalidated migration histories without SQL, verified stable aliases/integrations and public/authenticated smoke, and conditionally promoted active.json. Independent S3 read-back matched the exact version/digest and SSE-S3. |
-| 11 | Cleanup path exercised; partial | Cleanup run `47451911467` removed and verified one expired private diagnostic version while preserving the current activation plan. Fixture tests pass. Ongoing retention reporting and release-pruning evidence remain outstanding. |
-| 12 | Approval gates observed; recovery closure pending | Failure, expiry, cancellation, and approval-serialization fixtures pass. Prepare run `47437554682` and activation run `47461640219` demonstrate separate dev approvals. Retention/recovery closure and bounded rollback evidence remain outstanding; existing cost estimates and their attribution limits are recorded below. |
+| 11 | Complete; bounded retention verified | Run `47464304160` removed/verified eight consumed versions; scheduled run `47464097118` removed one expired version. No overdue versions remain. The sanitized report has verified 30-day retention; all 103 release versions remain identical. Automatic phase cleanup and the operator-reviewed pruning runbook are merged. GitHub scheduling is best effort. |
+| 12 | Recovery rehearsal passed; final IAM capability pending | Both dev approvals are recorded. The actual mocked rollback plan changes only the two stable target versions; failure/cancellation/stale-plan fixtures and the recovery runbook are complete. The no-op release masked missing API PublishVersion/UpdateAlias permissions in CI; the minimal saved bootstrap plan awaits separate approval/apply and an effective check. |
 
 Step 9 evidence for candidate commit `a49616a69cde3dbab6c6713330f93cf6bd2ad22e`,
 candidate record SHA-256
@@ -376,7 +478,7 @@ reason that payer-side Cost Explorer resource granularity is opt-in; enabling
 it was not attempted. GitHub hosted-runner charges are outside AWS Cost Explorer
 and were not measured here.
 
-The `$10` monthly dev budget is healthy at `$2.944` actual and `$26.746`
+The `$10` monthly dev budget reports `$2.944` actual and `$26.746`
 forecast. Its single configured notification is an actual-cost email alert at
 80% (`$8`); notification state is `OK`. There is no forecasted-cost alert.
 Cost Explorer's current gross monthly forecast excluding credits is `$26.274`;
@@ -785,7 +887,7 @@ Record observed alias targets separately from smoke-test status. If activation s
 
 ### D. Retention and recovery
 
-11. Remove consumed plans promptly and sweep abandoned plan object versions within 24 hours with the plan-only cleanup role. Monitor overdue cleanup and retain sanitized reports for 30 days. Keep active, alias-referenced, and at least one previous stable release with its artifacts. Document operator-reviewed pruning of older releases and Lambda versions after checking references, state ownership, and S3 object versions.
+11. **Complete for the documented dev retention policy.** Remove consumed plans promptly and sweep abandoned plan object versions within 24 hours with the plan-only cleanup role. Monitor overdue cleanup and retain sanitized reports for 30 days. Keep active, alias-referenced, and at least one previous stable release with its artifacts. Document operator-reviewed pruning of older releases and Lambda versions after checking references, state ownership, and S3 object versions.
 12. Exercise the two independent approval gates once on a reviewed dev release. Test failure, cancellation, stale-plan, and rollback paths with offline or non-mutating fixtures where possible. Record bounded live evidence for the actual release and complete the recovery runbook. Reuse the existing dev budget and alerts. Check current credits, expiry, and the incremental storage, workflow, and migration cost before enabling routine use.
 
 ## Acceptance criteria

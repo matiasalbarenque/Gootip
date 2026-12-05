@@ -149,6 +149,17 @@ jobs:
         run: |
           terraform init -backend=false -input=false -lockfile=readonly
           terraform -chdir=bootstrap init -backend=false -input=false -lockfile=readonly
+      - name: Exercise rollback with mocked AWS and verify alias-only changes
+        env:
+          AWS_PROFILE: gootip-recovery-fixture-no-credentials
+          AWS_EC2_METADATA_DISABLED: "true"
+        run: |
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN -u AWS_SECURITY_TOKEN \
+            terraform -chdir=gootip-infra test -filter=tests/release_rollback.tftest.hcl -verbose -json \
+            >"$RUNNER_TEMP/mocked-rollback.jsonl"
+          python3 gootip-infra/scripts/verify_mocked_rollback.py \
+            --test-output "$RUNNER_TEMP/mocked-rollback.jsonl" \
+            --report "$RUNNER_TEMP/mocked-rollback-report.json"
       - run: ./scripts/package_lambda.sh
         working-directory: gootip-db-config
       - run: ./scripts/verify_full.sh

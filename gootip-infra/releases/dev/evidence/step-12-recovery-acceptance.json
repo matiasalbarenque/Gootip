@@ -1,0 +1,105 @@
+{
+  "approvals": [
+    {
+      "agent_approved": false,
+      "approved_by": "matiasalbarenque",
+      "environment": "dev",
+      "phase": "prepare",
+      "run_id": "47437554682"
+    },
+    {
+      "agent_approved": false,
+      "approved_by": "matiasalbarenque",
+      "environment": "dev",
+      "phase": "activate",
+      "run_id": "47461640219"
+    }
+  ],
+  "aws_application_mutated_for_rehearsal": false,
+  "ci_api_capability": {
+    "actions": [
+      "lambda:PublishVersion",
+      "lambda:UpdateAlias"
+    ],
+    "applied": false,
+    "apply_authorized": true,
+    "functions": [
+      "gootip-auth-dev",
+      "gootip-core-dev"
+    ],
+    "plan_sha256": "811673f145f3f7ba023293de9b276d4e7c84cc6b85c65239c25ce0bc4a49ef0f",
+    "resource_counts": {
+      "create": 0,
+      "delete": 0,
+      "replace": 0,
+      "update": 1
+    },
+    "unrelated_function_denied_in_hypothetical_simulation": true
+  },
+  "cold_cache_ci": {
+    "main_pnpm_caches_invalidated": 4,
+    "status": "pending_final_pr_ci"
+  },
+  "cost_review": {
+    "baseline_forecast_exceeds_budget": true,
+    "credit_expiry_utc": "2027-04-08T15:54:39Z",
+    "existing_budget_usd": 10,
+    "new_always_on_infrastructure": false,
+    "pipeline_and_runner_increment_separately_attributed": false,
+    "remaining_credits_usd_at_recorded_review": 117.468491,
+    "reused_existing_evidence": true
+  },
+  "failed_required_ci": {
+    "event": "pull_request",
+    "failed_job": "Release artifacts and infrastructure",
+    "run_id": "47030243846",
+    "workflow_conclusion": "failure"
+  },
+  "fixtures": [
+    "failed migration never calls pointer writer",
+    "failed smoke never calls pointer writer",
+    "changed state serial/lineage/version/content rejected",
+    "expired or altered saved plan rejected",
+    "cancelled prerequisites skip activation/promotion",
+    "fork PR workflow has no cloud identity or deployment secrets"
+  ],
+  "live_fork_pr_created": false,
+  "mocked_rollback": {
+    "auth": {
+      "after": "1",
+      "before": "5"
+    },
+    "aws_mutated": false,
+    "core": {
+      "after": "1",
+      "before": "5"
+    },
+    "live_rollback_exercised": false,
+    "mocked_runs_passed": 2,
+    "only_stable_target_versions_changed": true,
+    "record_type": "mocked_alias_rollback",
+    "resource_actions": {
+      "create": 0,
+      "delete": 0,
+      "replace": 0,
+      "update": 2
+    },
+    "terraform_version": "1.17.1"
+  },
+  "record_type": "dev_recovery_acceptance",
+  "rehearsal_source_sha256": "3d1d4c262908268b3b3ea7460c124b8c367e499739edb0a2aceb064e0e17bd28",
+  "required_checks": {
+    "contexts": [
+      "Auth",
+      "Core",
+      "Frontend",
+      "DB-config",
+      "Release artifacts and infrastructure",
+      "PostgreSQL integration"
+    ],
+    "enforcement": "active",
+    "ruleset_id": 26728033,
+    "strict": true
+  },
+  "status": "pending_iam_apply_and_final_ci"
+}

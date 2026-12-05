@@ -554,6 +554,14 @@ data "aws_iam_policy_document" "cicd_publishing_permissions" {
 # PassRole is limited to four exact application/migration roles and Lambda.
 #trivy:ignore:AVD-AWS-0342
 data "aws_iam_policy_document" "cicd_deployment_permissions" {
+  # UpdateAlias authorizes the parent function, so IAM covers all its aliases.
+  statement {
+    sid       = "PublishAndActivateExactApiVersions"
+    effect    = "Allow"
+    actions   = ["lambda:PublishVersion", "lambda:UpdateAlias"]
+    resources = [local.auth_api_function_arn, local.core_api_function_arn]
+  }
+
   statement {
     sid       = "ReadStableApiAliases"
     effect    = "Allow"

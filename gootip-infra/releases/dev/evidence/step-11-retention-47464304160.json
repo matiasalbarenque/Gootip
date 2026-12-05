@@ -1,0 +1,42 @@
+{
+  "active_pointer_unchanged": true,
+  "adopted_previous_stable_baseline_retained": true,
+  "cleanup_role": "gootip-ci-cleanup",
+  "consumed_prefixes_empty": true,
+  "consumed_versions_deleted": 8,
+  "deleted_versions": 8,
+  "hard_24_hour_physical_deletion_sla": false,
+  "implementation_pr": "https://github.com/matiasalbarenque/Gootip/pull/51",
+  "no_lambda_versions_pruned": true,
+  "notes": "Hourly GitHub scheduling is best effort; 24-hour plan validity remains enforced.",
+  "overdue_versions_after": 0,
+  "overdue_versions_before": 0,
+  "protected_release_inventory_sha256": "a6cf93e758fd8a40ae22eb4bfb65fc0bf01ae09b89b3329e9ae0a6eed0abcfb9",
+  "protected_release_versions_unchanged": 103,
+  "remaining_plan_versions": 18,
+  "report": {
+    "artifact_id": 15908762595,
+    "artifact_name": "plan-cleanup-report-47464304160-a29a3798a9f9ee52",
+    "contains_only_sanitized_counts_and_status": true,
+    "expires_at": "2027-01-04T01:54:59Z",
+    "retention_days_verified": 30,
+    "sha256": "39af4de4f03f3b0b7511f5400d1f2682ccf47d37cd6a7770e5f67efdc16d821b"
+  },
+  "run_id": "47464304160",
+  "run_url": "https://github.com/matiasalbarenque/Gootip/actions/runs/47464304160",
+  "scheduled_cleanup": {
+    "expired_versions_deleted": 1,
+    "run_id": "47464097118"
+  },
+  "total_removed_between_snapshots": 9,
+  "verification": {
+    "actionlint": "passed",
+    "deselected": 3,
+    "focused_ruff": "passed",
+    "required_ci_checks_passed": 6,
+    "subtests_passed": 98,
+    "tests_passed": 346
+  },
+  "verified_at": "2026-12-05T01:57:29.796689+00:00",
+  "workflow_commit": "b957f06e56c3181f9c8e9ee4285005f63f67b542"
+}

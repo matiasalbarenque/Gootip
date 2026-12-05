@@ -8,6 +8,33 @@ variable "aws_account_id" {
   type = string
 }
 
+run "ci_deployment_publishes_and_activates_only_exact_existing_apis" {
+  command = plan
+
+  assert {
+    condition = (
+      toset(flatten([one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "PublishAndActivateExactApiVersions"
+      ]).Action])) == toset(["lambda:PublishVersion", "lambda:UpdateAlias"]) &&
+      toset(one([
+        for statement in jsondecode(data.aws_iam_policy_document.cicd_deployment_permissions.json).Statement : statement
+        if statement.Sid == "PublishAndActivateExactApiVersions"
+      ]).Resource) == toset([local.auth_api_function_arn, local.core_api_function_arn]) &&
+      alltrue(flatten([
+        for document in [
+          data.aws_iam_policy_document.cicd_planning_permissions.json,
+          data.aws_iam_policy_document.cicd_publishing_permissions.json,
+          data.aws_iam_policy_document.cicd_cleanup_permissions.json,
+          ] : [for statement in jsondecode(document).Statement : alltrue([
+            for action in flatten([statement.Action]) : !contains(["lambda:PublishVersion", "lambda:UpdateAlias"], action)
+        ])]
+      ]))
+    )
+    error_message = "Only CI deployment may publish versions and move aliases on the exact two application functions."
+  }
+}
+
 run "ci_roles_keep_distinct_trust_and_policy_boundaries" {
   command = plan
 
