@@ -59,6 +59,20 @@ Run `direnv allow` from `gootip-infra/` to load the file before planning with
 `-var-file=environments/dev.tfvars`. Without direnv, export the same variables
 in the shell before running Terraform. Keep secret values in Secrets Manager.
 
+## GitHub Actions workflows
+
+- `ci.yml`: credential-free checks for pull requests and `main`.
+- `publish-dev-release.yml`: verify and publish a dev release candidate.
+- `terraform-plan.yml`: create private saved plans, independently or from deployment.
+- `deploy-dev.yml`: coordinate protected preparation, migration validation and activation.
+- `deployment-cleanup.yml`: remove consumed or expired private plans.
+- `recover-private-plan-diagnostic.yml`: inspect private diagnostics or saved plans when troubleshooting.
+
+The standalone OIDC diagnostic and uploader probe were retired after SPEC 11
+verification. Their historical runs remain evidence; the normal workflows
+continue to verify AWS identity and private-object transfers. Exact cleanup of
+historical probe objects remains available in the cleanup workflow.
+
 ## Manual dev release-candidate publication (SPEC 11)
 
 After `.github/workflows/publish-dev-release.yml` and its reviewed publisher IAM
