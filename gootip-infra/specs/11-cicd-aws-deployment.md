@@ -17,6 +17,27 @@
 
 ## Implementation progress and verification evidence
 
+### Exact candidate preparation completed — 2026-12-04
+
+Candidate publication `47434083168` and prepare planning `47434952649` used
+commit `a49616a69cde3dbab6c6713330f93cf6bd2ad22e`. Private read-only review
+`47435296872` verified the binary, JSON, record, and retained DB-config ZIP.
+The user explicitly authorized binary SHA-256
+`5d7e784d26313592880d096a81ac316d6e26ec10e3bb2060b1ed62d19b853e09`.
+
+[Apply run 47437554682](https://github.com/matiasalbarenque/Gootip/actions/runs/47437554682)
+passed the required `dev` approval and all exact-plan, workspace-input,
+configuration, expiry, and pre-apply state checks. Terraform reported **0 added,
+2 changed, 0 destroyed**: only the Core migration runner and its deployment alias.
+Post-apply checks verified the candidate runner version and alias target, and
+confirmed identical serving application/stable-alias fingerprints before and
+after preparation. The saved plan is consumed. The pre-apply state serial was
+108; an independent post-apply serial was not retrieved with the expired local
+credentials and is not asserted. No migration was invoked, no application was
+activated, and `active.json` was not promoted. Step 8 is complete for this
+candidate; step 9 was later completed independently for this candidate. Steps
+10–12 retain their separate live-verification boundaries.
+
 ### Deployment preflight read correction — 2026-12-04
 
 Run `47417332456` stopped before fetching or applying its reviewed plan. CloudTrail
@@ -77,8 +98,85 @@ This section distinguishes repository implementation from remote service evidenc
 | 5 | Planning and private review exercised | Successful planning run `47407257095` and private review `47415203081` verified the saved binary, JSON, record, and stable-resource preservation. That plan is superseded by the bootstrap configuration change above; the refreshed candidate and plan require their own review. |
 | 6 | Complete; adopted baseline verified | Auth and Core `stable` aliases point to immutable version `1`; API integrations and qualified permissions were verified, and all five bounded smoke checks passed. These two versions are the initial adoption baseline. The candidate publisher's run `47122366694` is not this baseline. |
 | 7 | Implemented; end-to-end exercise pending | Candidate-bound prepare/activate orchestration and the reviewed-prepare mode are merged. The protected `dev` approval was exercised, but reviewed-prepare run `47417332456` stopped at the preflight read denial before apply. The IAM correction above is applied; the refreshed plan remains separately reviewable. |
-| 8 | In progress; prepare not applied | Generate and review the refreshed exact prepare plan. Any application requires its own approval through `dev`; preserve serving applications and stable aliases. |
-| 9–12 | Live verification pending | Migration verification, activation, retention/recovery evidence, and the two-gate end-to-end release remain incomplete. Existing serving releases and database remain unchanged. |
+| 8 | Complete; exact prepare applied and verified | Run `47437554682` applied the user-authorized saved plan after `dev` approval: 0 added, 2 changed, 0 destroyed. Candidate runner/alias checks and unchanged serving application/stable-alias fingerprints passed. No migration, activation, or active-pointer promotion ran. |
+| 9 | Complete; candidate migration histories validated | Run `47442098847` validated the exact candidate through OIDC: Auth runner version 4 and Core runner version 3 matched their candidate code hashes and manifests. Both validations succeeded with no pending migrations; history SHA-256 values are recorded below. No SQL was applied. |
+| 10 | Plan ready; promotion blocked | Isolated no-op activation plan `47447090199` is exact, unexpired, and unapplied. Effective active-pointer access is explicitly denied by Organizations; the controlling policy is unreadable with the current principal. Approval, activation, and smoke checks remain outstanding. |
+| 11 | Cleanup path exercised; partial | Cleanup run `47451911467` removed and verified one expired private diagnostic version while preserving the current activation plan. Fixture tests pass. Ongoing retention reporting and release-pruning evidence remain outstanding. |
+| 12 | Fixture coverage verified; live acceptance pending | Failure, expiry, cancellation, and approval-serialization checks pass without release mutation. The two live approval gates, rollback exercise, recovery evidence, and cost readiness remain outstanding. |
+
+Step 9 evidence for candidate commit `a49616a69cde3dbab6c6713330f93cf6bd2ad22e`,
+candidate record SHA-256
+`4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2`, run
+[47442098847](https://github.com/matiasalbarenque/Gootip/actions/runs/47442098847):
+
+| Service | Runner version | Migration manifest SHA-256 | Status | History SHA-256 | Pending |
+| --- | ---: | --- | --- | --- | --- |
+| Auth | 4 | `71d904de09d84ae8f99f48e49dea9a5d888ec8d4c7f3192a78ce19312718d158` | `succeeded` | `8e1500183e9e0c09bcc8cdd36232c1323b3dfcd70cada4c16062357c7bc5ab38` | None |
+| Core | 3 | `da6f760085bb58163320af39f2abcbe69745df003630134c08ab019a84075c86` | `succeeded` | `a3e7a7a527589968494e0157e4dec733ab549cb4295fd657e582f2a962983032` | None |
+
+The run resolved each deployment alias to the exact candidate runner version
+and verified its published code hash before invocation. The isolated mode made
+one `validate` request per service, Auth first. Prepare and activation jobs were
+skipped; no apply runner, Terraform, activation, or `active.json` promotion ran.
+
+Active-pointer permission was checked separately against the latest recorded
+applied deployment policy: policy version `v3` was verified as attached after a
+plan that changed only exact Auth/Core alias and function-configuration reads.
+Promotion was recorded as disabled, and no later IAM apply is recorded. The
+current Terraform opt-in `active_pointer_promotion_enabled` also defaults to
+`false`. No `s3:PutObject` grant for `releases/dev/active.json` is established;
+do not promote the pointer.
+
+### Activation, retention, and cost readiness — 2026-12-05
+
+The isolated activation-plan run
+[47447090199](https://github.com/matiasalbarenque/Gootip/actions/runs/47447090199)
+is bound to candidate commit
+`a49616a69cde3dbab6c6713330f93cf6bd2ad22e`, record key
+`releases/dev/candidates/a49616a69cde3dbab6c6713330f93cf6bd2ad22e/47434083168/4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2.json`,
+VersionId `Y4zooPwcz9lTJqbMYQhzwWktFdF.xDSB`, and record SHA-256
+`4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2`.
+Its private plan record matches the current configuration digest and recorded
+state identity (lineage `f4031d9b-2183-c01e-38b7-9637ee7e7f07`, serial `109`,
+state object VersionId `vsbWQYtykpnFf7SUufw.MMZIhk8FeYlV`). The exact plan SHA-256
+is `6b7b3a86149516f9f2c98ef7f8771271cb567b95617ec083d19d194da767dd50`;
+it records zero create, update, delete, or replacement actions and expires
+`2026-12-05T23:31:08Z`. Preserve this plan while those identities and expiry
+remain valid; it is not applied. Successful step-9 validation evidence remains
+validate-only and is reused, not rerun.
+
+Read-only IAM simulation for the deployment role and exact active-pointer ARN
+returned `explicitDeny` with `AllowedByOrganizations: false`. The caller cannot
+list the applicable Organizations policies, so the controlling policy is
+unknown. No Organizations change, IAM apply, activation, or pointer write was
+made; an IAM allow alone would not clear this effective denial. Do not promote
+until an authorized read-only investigation and a separately approved
+permission change establish the required effective access.
+
+Cleanup workflow run
+[47451911467](https://github.com/matiasalbarenque/Gootip/actions/runs/47451911467)
+used the dedicated cleanup role and succeeded. The pre-run inventory found
+only one version older than 24 hours:
+`plans/spec11-plan-only-diag-043d984/47232691874/prepare/terraform-plan-diagnostic.log`,
+VersionId `0n54Qcl1n6b71eoizq9IKnAbt.6uOIyl`. A post-run version listing confirmed
+that exact version is absent and the current activation plan VersionId
+`Zd04rF29GPu0WV7MFoJH03W2zqUsvLsm` remains. No release artifact was targeted.
+
+Focused fixture tests passed on 2026-12-05: 28 tests across private-plan
+cleanup, promotion validation, plan expiry, migration validation, smoke checks,
+and deployment workflow contracts. They cover failed migration/smoke evidence,
+expired plans, cancellation retention, and serialized approvals without
+mutating a release. No live rollback or two-approval activation was exercised;
+those acceptance items remain open.
+
+The existing monthly dev budget is $10 with an actual-cost alert at 80%.
+As of 2026-12-05, AWS reports the budget healthy, month-to-date actual spend
+`$2.944`, and forecast spend `$26.746`; December 1–5 Cost Explorer usage is
+estimated at `$2.9441`. The account plan is `FREE` and `ACTIVE`, with `$117.468491`
+remaining credits expiring `2027-04-08T15:54:39Z`; no Free Tier usage entries
+were returned. The forecast exceeds the budget despite current health. Do not
+enable routine deployment use until the forecast and incremental pipeline
+consumption are reviewed against the existing budget and alerts.
 
 Local verification on 2026-11-13:
 
