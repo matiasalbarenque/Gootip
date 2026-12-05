@@ -21,12 +21,57 @@
       "lambda:PublishVersion",
       "lambda:UpdateAlias"
     ],
-    "applied": false,
+    "active_pointer_written": false,
+    "active_policy_version": "v5",
+    "aliases_changed": false,
+    "application_versions_published": false,
+    "applied": true,
     "apply_authorized": true,
+    "attached_roles": [
+      "gootip-ci-deployment"
+    ],
+    "bootstrap_state_lineage": "17e4ec99-368a-0e0f-2f6b-dfef74b4610d",
+    "bootstrap_state_serial_after": 210,
+    "bootstrap_state_serial_before": 209,
+    "effective_simulation": [
+      {
+        "action": "lambda:PublishVersion",
+        "decision": "allowed",
+        "function": "gootip-auth-dev"
+      },
+      {
+        "action": "lambda:PublishVersion",
+        "decision": "allowed",
+        "function": "gootip-core-dev"
+      },
+      {
+        "action": "lambda:PublishVersion",
+        "decision": "implicitDeny",
+        "function": "gootip-unrelated-dev"
+      },
+      {
+        "action": "lambda:UpdateAlias",
+        "decision": "allowed",
+        "function": "gootip-auth-dev"
+      },
+      {
+        "action": "lambda:UpdateAlias",
+        "decision": "allowed",
+        "function": "gootip-core-dev"
+      },
+      {
+        "action": "lambda:UpdateAlias",
+        "decision": "implicitDeny",
+        "function": "gootip-unrelated-dev"
+      }
+    ],
     "functions": [
       "gootip-auth-dev",
       "gootip-core-dev"
     ],
+    "no_passrole_expansion": true,
+    "only_grant_added": true,
+    "organizations_allows_supplied_context": true,
     "plan_sha256": "811673f145f3f7ba023293de9b276d4e7c84cc6b85c65239c25ce0bc4a49ef0f",
     "resource_counts": {
       "create": 0,
@@ -36,9 +81,47 @@
     },
     "unrelated_function_denied_in_hypothetical_simulation": true
   },
+  "ci_verification": {
+    "bootstrap_ci_tests_passed": 10,
+    "deselected": 3,
+    "head_sha": "6b21283a8fca477ef3ba2361ecb075feefc9864f",
+    "mocked_terraform_runs_passed": 2,
+    "required_checks_passed": 6,
+    "run_id": "47468097114",
+    "subtests_passed": 105,
+    "tests_passed": 353
+  },
   "cold_cache_ci": {
+    "failure_unrelated_to_install": "mock fixture ran before DB-config ZIP packaging; reproduced and corrected locally",
+    "head_sha": "b12c81449a66239822571235f9a961e69af9b12d",
+    "jobs": [
+      {
+        "cache_miss_observed": true,
+        "frozen_install_completed": true,
+        "initial_install_reused_packages": 0,
+        "job": "Auth",
+        "job_id": "145507088113"
+      },
+      {
+        "cache_miss_observed": true,
+        "frozen_install_completed": true,
+        "initial_install_reused_packages": 0,
+        "job": "Release artifacts and infrastructure",
+        "job_id": "145507088224"
+      }
+    ],
     "main_pnpm_caches_invalidated": 4,
-    "status": "pending_final_pr_ci"
+    "run_id": "47467280445",
+    "workflow_conclusion": "failure"
+  },
+  "completion_boundary": {
+    "combined_full_deploy_live_exercised": false,
+    "existing_budget_and_alerts_unchanged": true,
+    "future_app_deployments_remain_manual_and_dev_gated": true,
+    "live_external_fork_pr_created": false,
+    "live_rollback_exercised": false,
+    "numerical_10_usd_pipeline_budget_fit_asserted": false,
+    "strict_24_hour_physical_cleanup_sla": false
   },
   "cost_review": {
     "baseline_forecast_exceeds_budget": true,
@@ -63,6 +146,14 @@
     "cancelled prerequisites skip activation/promotion",
     "fork PR workflow has no cloud identity or deployment secrets"
   ],
+  "live_failed_check_gate": {
+    "failed_required_job": "Release artifacts and infrastructure",
+    "head_sha": "b12c81449a66239822571235f9a961e69af9b12d",
+    "merge_attempted": false,
+    "merge_state": "BLOCKED",
+    "observed_at": "2026-12-05T02:32:42.751582+00:00",
+    "pr": 52
+  },
   "live_fork_pr_created": false,
   "mocked_rollback": {
     "auth": {
@@ -101,5 +192,6 @@
     "ruleset_id": 26728033,
     "strict": true
   },
-  "status": "pending_iam_apply_and_final_ci"
+  "status": "complete_bounded_dev_baseline",
+  "verified_at_utc": "2026-12-05T02:43:15.576864+00:00"
 }
