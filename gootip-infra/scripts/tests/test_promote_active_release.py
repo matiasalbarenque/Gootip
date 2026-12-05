@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -108,6 +109,57 @@ class PromoteActiveReleaseTests(unittest.TestCase):
             self.build(migration_results=bad_migrations)
         with self.assertRaisesRegex(promotion.PromotionError, "five bounded"):
             self.build(smoke_report={**self.smoke, "all_passed": False})
+
+    def test_failed_migration_recovery_never_writes_active_pointer(self):
+        root = Path(self.temp.name)
+        baseline = {
+            "record_type": "adopted_baseline",
+            "aws_account_id": promotion.ACCOUNT_ID,
+            "region": promotion.REGION,
+        }
+        self.baseline_path.write_text(__import__("json").dumps(baseline))
+        self.baseline_sha = hashlib.sha256(self.baseline_path.read_bytes()).hexdigest()
+        self.candidate["adopted_baseline_sha256"] = self.baseline_sha
+        candidate_path = root / "candidate.json"
+        candidate_path.write_text(__import__("json").dumps(self.candidate))
+        candidate_sha = promotion.sha256_file(candidate_path)
+        migrations = {**self.migrations, "core": {**self.migrations["core"], "status": "failed"}}
+        migration_path = root / "migrations.json"
+        migration_path.write_text(__import__("json").dumps(migrations))
+        smoke_path = root / "smoke.json"
+        smoke_path.write_text(__import__("json").dumps(self.smoke))
+        output_path = root / "promotion-result.json"
+        candidate_key = (
+            f"releases/dev/candidates/{self.candidate['commit_sha']}/"
+            f"{self.candidate['workflow_run_id']}/{candidate_sha}.json"
+        )
+        argv = [
+            "promote_active_release.py",
+            "--candidate", str(candidate_path),
+            "--candidate-key", candidate_key,
+            "--candidate-version", "candidate-v1",
+            "--candidate-sha256", candidate_sha,
+            "--activation-plan-sha256", "e" * 64,
+            "--migration-results", str(migration_path),
+            "--smoke-report", str(smoke_path),
+            "--auth-runner-version", "4",
+            "--core-runner-version", "4",
+            "--baseline", str(self.baseline_path),
+            "--workflow-run-id", "456",
+            "--workflow-run-url", "https://github.com/example/Gootip/actions/runs/456",
+            "--output", str(output_path),
+        ]
+
+        with (
+            mock.patch.object(sys, "argv", argv),
+            mock.patch.object(promotion, "verify_deployment_identity"),
+            mock.patch.object(promotion, "verified_alias_version", return_value="1"),
+            mock.patch.object(promotion, "put_active_pointer") as put_pointer,
+        ):
+            self.assertEqual(promotion.main(), 1)
+
+        put_pointer.assert_not_called()
+        self.assertFalse(output_path.exists())
 
     def test_missing_exact_object_versions_blocks_promotion(self):
         self.candidate["services"]["auth"]["artifacts"]["migration"]["s3_version_id"] = "null"
