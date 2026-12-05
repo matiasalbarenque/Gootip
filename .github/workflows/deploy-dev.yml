@@ -941,3 +941,43 @@ jobs:
         run: |
           python3 gootip-infra/scripts/dev_authenticated_smoke.py cleanup \
             --session-file "$RUNNER_TEMP/dev-smoke-session.json"
+
+  cleanup-reviewed-prepare:
+    needs: prepare-reviewed
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'apply_reviewed_prepare'
+    uses: ./.github/workflows/deployment-cleanup.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      consumed_prefixes: '["plans/spec11-prepare-a49616a-1/47434952649/prepare/"]'
+
+  cleanup-reviewed-activation:
+    needs: activate-reviewed
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'apply_reviewed_activation'
+    uses: ./.github/workflows/deployment-cleanup.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      consumed_prefixes: '["plans/spec11-step10-a49616a-retry1-activate/47447090199/activate/"]'
+
+  cleanup-prepare:
+    needs: [prepare-plan, prepare]
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'full_deploy'
+    uses: ./.github/workflows/deployment-cleanup.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      consumed_prefixes: ${{ format('["plans/{0}-p/{1}/prepare/"]', inputs.plan_id, github.run_id) }}
+
+  cleanup-activation:
+    needs: [activate-plan, activate]
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'full_deploy'
+    uses: ./.github/workflows/deployment-cleanup.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      consumed_prefixes: ${{ format('["plans/{0}-a/{1}/activate/"]', inputs.plan_id, github.run_id) }}

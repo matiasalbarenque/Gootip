@@ -17,6 +17,73 @@
 
 ## Implementation progress and verification evidence
 
+### Step 11 retention implementation — 2026-12-05
+
+The existing plan-only cleanup workflow now supports exact consumed-phase
+prefixes, post-delete verification, and sanitized success/failure reports retained
+as GitHub artifacts for 30 days. Successful prepare/activation jobs call it with
+their own phase prefix; failed/cancelled jobs keep diagnostic inputs until expiry
+or operator reconciliation. The unchanged hourly age-based sweep removes expired
+object versions and delete markers. Reports expose overdue counts and remaining
+ages; overdue discovery produces a warning and failed cleanup/verification fails
+the job. No AWS permission expansion or application-root apply is involved.
+
+The 24-hour plan-validity limit is distinct from physical object expiry. GitHub
+schedules can be delayed/dropped, so this implementation does not claim a hard
+24-hour deletion SLA. The operator runbook covers missed/failed cleanup and
+manual dispatch. A hard deadline would require an independent scheduler/monitor;
+that infrastructure is not introduced for the dev baseline.
+
+The [retention/pruning runbook](../README.md#private-plan-retention-and-release-pruning-spec-11)
+protects the active release, all alias/layer/state references and the previous
+compatible stable baseline. All release objects and Lambda versions remain
+retained. Any future pruning requires a separately reviewed exact version list;
+it is not performed by plan cleanup. The first active release and the prior
+adopted serving baseline both use Auth/Core version 1; no distinct earlier
+active record is invented. Live consumed-plan cleanup evidence is still pending.
+
+### Step 10 completed — 2026-12-05
+
+[Activation run 47461640219](https://github.com/matiasalbarenque/Gootip/actions/runs/47461640219)
+succeeded from main commit `305da49df5c245f286762ade7597358611a2e26c` using the
+isolated `apply_reviewed_activation` mode. GitHub's approval history confirms
+`matiasalbarenque` approved Environment `dev`; the agent did not approve it.
+The exact saved plan SHA-256
+`6b7b3a86149516f9f2c98ef7f8771271cb567b95617ec083d19d194da767dd50`
+passed artifact, configuration, expiry and state checks before apply. Terraform
+reported **0 added, 0 changed, 0 destroyed**. The plan is now consumed and must
+not be reapplied. Preparation and all other planning/apply modes were skipped.
+
+Fresh validate-only calls used Auth runner 4 and Core runner 3. Both histories
+matched step 9 with no pending migrations; no SQL was applied. Auth/Core
+`stable` versions remained 1 / 1, with the exact alias-targeted API integrations.
+All five public/unauthenticated smoke checks passed. The protected test verified
+database-backed Auth login and JWT issuance, anonymous-write rejection, and a
+JWT-authorized Core draft create/read/archive. The private test session was
+revoked. The disposable archived product remains in the database; it was never
+published and was not physically deleted.
+
+The conditional promotion and its version/digest/encryption read-back passed.
+An independent read using the diagnostic identity confirmed the resulting
+`active_release` record, exact candidate identity, stable/runner versions,
+manifest/history hashes, and activation evidence:
+
+- Key: `releases/dev/active.json`
+- VersionId: `nDrQojtbUmerHuET8JpkSAkJFKRiMkVJ`
+- SHA-256: `2fe49b0c95b688a6415238b7b2436eeee9ea132f512815b2556996b1cb0dc532`
+- Encryption: `AES256` (SSE-S3)
+- Candidate commit: `a49616a69cde3dbab6c6713330f93cf6bd2ad22e`
+- Application state: unchanged lineage
+  `f4031d9b-2183-c01e-38b7-9637ee7e7f07`, serial **110**, S3 VersionId
+  `NVhzjD8dJ66Mm6Vl7gcMqEfzjwspH1DQ`
+
+Sanitized evidence is retained in
+[`step-10-activation-47461640219.json`](../releases/dev/evidence/step-10-activation-47461640219.json).
+Raw job logs and read-back files remain private under the ignored plan directory.
+Step 10 is complete. Steps 11–12 still require their remaining retention and
+recovery acceptance; the actual prepare and activation approvals are now both
+observed. No live alias rollback was exercised by this run.
+
 ### Step 10 permission and isolated activation route — 2026-12-05
 
 The operator authorized and applied the exact bootstrap plan
@@ -140,12 +207,12 @@ This section distinguishes repository implementation from remote service evidenc
 | 4 | Candidate storage path verified | The private, versioned, SSE-S3 artifact bucket is provisioned with TLS-only bucket policy, public-access blocks, and bucket-owner enforced ownership. The successful candidate publication exercised the scoped artifact write/read path. |
 | 5 | Planning and private review exercised | Successful planning run `47407257095` and private review `47415203081` verified the saved binary, JSON, record, and stable-resource preservation. That plan is superseded by the bootstrap configuration change above; the refreshed candidate and plan require their own review. |
 | 6 | Complete; adopted baseline verified | Auth and Core `stable` aliases point to immutable version `1`; API integrations and qualified permissions were verified, and all five bounded smoke checks passed. These two versions are the initial adoption baseline. The candidate publisher's run `47122366694` is not this baseline. |
-| 7 | Implemented; end-to-end exercise pending | Candidate-bound prepare/activate orchestration and the reviewed-prepare mode are merged. The protected `dev` approval was exercised, but reviewed-prepare run `47417332456` stopped at the preflight read denial before apply. The IAM correction above is applied; the refreshed plan remains separately reviewable. |
+| 7 | Implemented; bounded release exercised | Candidate publication, exact reviewed prepare, isolated migration validation, and exact reviewed activation completed for the same candidate with serialized protected jobs. The combined full_deploy mode has fixture coverage but was not invoked for this historical candidate. |
 | 8 | Complete; exact prepare applied and verified | Run `47437554682` applied the user-authorized saved plan after `dev` approval: 0 added, 2 changed, 0 destroyed. Candidate runner/alias checks and unchanged serving application/stable-alias fingerprints passed. No migration, activation, or active-pointer promotion ran. |
 | 9 | Complete; candidate migration histories validated | Run `47442098847` validated the exact candidate through OIDC: Auth runner version 4 and Core runner version 3 matched their candidate code hashes and manifests. Both validations succeeded with no pending migrations; history SHA-256 values are recorded below. No SQL was applied. |
-| 10 | Plan reviewed; live activation pending | The exact no-op plan `47447090199` remains unapplied. The narrowly scoped promotion grant is applied in deployment policy v4; the incomplete Organizations simulation is superseded by the contextual evaluation above. A protected isolated activation, migration revalidation, authenticated smoke, and conditional pointer promotion remain outstanding. |
+| 10 | Complete; active release verified | Run `47461640219` passed the fresh dev approval, applied the exact no-op activation plan, revalidated migration histories without SQL, verified stable aliases/integrations and public/authenticated smoke, and conditionally promoted active.json. Independent S3 read-back matched the exact version/digest and SSE-S3. |
 | 11 | Cleanup path exercised; partial | Cleanup run `47451911467` removed and verified one expired private diagnostic version while preserving the current activation plan. Fixture tests pass. Ongoing retention reporting and release-pruning evidence remain outstanding. |
-| 12 | Fixture coverage verified; live acceptance pending | Failure, expiry, cancellation, and approval-serialization checks pass without release mutation. The two live approval gates, rollback exercise, recovery evidence, and cost readiness remain outstanding. |
+| 12 | Approval gates observed; recovery closure pending | Failure, expiry, cancellation, and approval-serialization fixtures pass. Prepare run `47437554682` and activation run `47461640219` demonstrate separate dev approvals. Retention/recovery closure and bounded rollback evidence remain outstanding; existing cost estimates and their attribution limits are recorded below. |
 
 Step 9 evidence for candidate commit `a49616a69cde3dbab6c6713330f93cf6bd2ad22e`,
 candidate record SHA-256
@@ -226,7 +293,8 @@ configuration digest and state identity (lineage
 `6b7b3a86149516f9f2c98ef7f8771271cb567b95617ec083d19d194da767dd50`;
 it records zero create, update, delete, or replacement actions and expires
 `2026-12-05T23:31:08Z`. Preserve this plan while those identities and expiry
-remain valid; it is not applied. Step-9 evidence remains validate-only. Activation revalidates each service once
+remain valid; this was the pre-activation checkpoint. The plan was subsequently
+consumed by successful activation run `47461640219` recorded above. Step-9 evidence remains validate-only. Activation revalidates each service once
 and requires the same history hashes before applying the saved plan.
 
 The role-policy simulation for the exact active-pointer ARN returned
@@ -713,7 +781,7 @@ Record observed alias targets separately from smoke-test status. If activation s
 7. Add the serialized manual release workflow. Run checks and builds before cloud jobs, publish the exact artifacts for the reviewed SHA, and confirm that unchanged services keep their active inputs. Do not depend on `terraform-plan.yml` until its plan-only workflow has been separately exercised and its private review path verified.
 8. Generate the preparation plan and apply its exact file after the first `dev` approval. Prove preparation leaves both serving releases and routes intact and that migration prerequisites still hold. Stop on missing bootstrap prerequisites.
 9. Validate or apply required migrations through the corresponding qualified runner and verify the recorded version, manifest, and history. Block activation on a failed or unresolved outcome.
-10. Generate the activation plan and require a fresh `dev` approval. Revalidate the migration result and apply the saved plan. Verify the active aliases and run bounded smoke checks against the existing API. Cover JWKS, database-backed Auth, a public Core catalog read, an authorized protected Core operation using disposable data, and denial of an unauthorized write.
+10. **Complete for the reviewed candidate.** Generate the activation plan and require a fresh `dev` approval. Revalidate the migration result and apply the saved plan. Verify the active aliases and run bounded smoke checks against the existing API. Cover JWKS, database-backed Auth, a public Core catalog read, an authorized protected Core operation using disposable data, and denial of an unauthorized write.
 
 ### D. Retention and recovery
 

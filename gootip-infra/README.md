@@ -92,6 +92,66 @@ delete, `releases/dev/active.json`. This workflow never promotes the active
 pointer or deploys an application. Published content-addressed versions are
 retained; the publisher has no release-delete permission.
 
+## Private plan retention and release pruning (SPEC 11)
+
+`deployment-cleanup.yml` runs on trusted `main` with only the existing
+`gootip-ci-cleanup` OIDC role. It lists and deletes exact object **versions** and
+delete markers under `plans/`; it cannot modify Terraform state, releases,
+Lambda versions, aliases, or IAM. It completes pagination before deletion and
+lists again afterward. A failed deletion or verification fails the job. Reports
+contain only status, timestamps, ages and counts; raw plans, state, private logs,
+S3 keys and object versions are excluded from the public report. The sanitized
+`plan-cleanup-report-<run-id>` artifact is retained for **30 days**, including a
+failure report when the cleanup script fails.
+
+Successful prepare/activation jobs call the same cleanup workflow for their exact
+consumed `plans/<plan-id>/<planning-run-id>/<phase>/` directories. A failed or
+cancelled release does not trigger this immediate cleanup; its diagnostic inputs
+remain available until expiry or a separately reviewed consumed-plan cleanup.
+The hourly sweep removes abandoned versions at the fixed 24-hour age threshold.
+The report counts overdue versions before and after the sweep, emits a warning
+when overdue versions were found, and fails if any targeted version remains.
+Review GitHub cleanup failures/notifications and the latest successful report;
+when the schedule is late or failed, inspect the report and manually dispatch
+this same restricted workflow instead of using a deployment or human admin role.
+
+GitHub schedules are [best effort](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule):
+they can be delayed or dropped. Plan **validity** is capped at 24 hours, but this
+hourly sweeper is not a guaranteed wall-clock object-deletion SLA. Do not claim
+otherwise; a hard deletion deadline requires an independent scheduler/monitor.
+No bucket lifecycle or application infrastructure change is part of this path.
+
+To remove already consumed plans without redeploying, dispatch
+`deployment-cleanup.yml` on `main` with `consumed_prefixes` set to a JSON array
+of exact reviewed phase prefixes. Confirm each saved binary was applied or
+explicitly abandoned first. Broad prefixes and traversal-like names are rejected.
+Leave this input as `[]` for only the age-based sweep. The older isolated probe
+inputs remain limited to one exact uploader-probe key and VersionId.
+
+Release artifacts and Lambda versions are **retained**, not automatically pruned.
+Keep the active record's exact S3 versions, every alias-referenced API/runner and
+layer, and at least the previous compatible stable release and its artifacts.
+For the first active release, the adopted Auth/Core version-1 baseline remains
+the preceding serving baseline even though activation also keeps version 1.
+There is no fabricated distinct previous active record. Preserving all release
+objects and published Lambda versions preserves this baseline too.
+
+Any later pruning is a separate operator-reviewed operation:
+
+1. Pause competing releases; record the exact active-pointer VersionId, the
+   previous verified stable record/baseline, all API/migration aliases, layer
+   references, and Terraform-owned inputs/state references with an authorized
+   read identity. Do not broaden the cleanup role to collect this inventory.
+2. Protect the union of active, previous compatible stable, alias/layer/state
+   references, and unexpired release candidates. Retain anything uncertain.
+3. Produce an explicit deletion list of **S3 key + VersionId**, or function/layer
+   name + numeric version, with the reason each is unreferenced and outside the
+   protected set. Review migration compatibility and Terraform ownership.
+4. Obtain approval for that exact list, recheck that the active pointer and
+   references did not change, and remove only those versions using the separately
+   authorized operator path. Never delete `active.json`, bulk-delete `releases/`,
+   edit aliases/state, or use the plan-only role for release pruning.
+
 ## Manual private Terraform planning (SPEC 11)
 
 After `.github/workflows/terraform-plan.yml` is merged, dispatch it from `main`
@@ -113,15 +173,18 @@ Required repository-level GitHub variables (the planning role trusts the exact
 
 The binary plan, full Terraform JSON, and bound review record are uploaded as
 versioned objects under the private `plans/` prefix. The review record limits
-plan validity to 24 hours; automated object cleanup is step 11 and is not yet
-implemented. The public job summary contains only the plan identity/digest, aggregate action
+plan validity to 24 hours. The dedicated cleanup workflow removes consumed
+plans after successful release phases and sweeps expired versions hourly; see
+[Private plan retention and release pruning](#private-plan-retention-and-release-pruning-spec-11).
+The public job summary contains only the plan identity/digest, aggregate action
 counts, and sensitive/destructive flags. It never prints the raw plan, state,
 resource addresses, Terraform environment, or detailed errors. The workflow
 does not apply.
 
 The reviewed workflow and these values must be present on `main` before
-dispatch. The current `dev` Environment has no variables or secrets; do not add
-`environment: dev` to this planning job because that changes the OIDC subject
+dispatch. Protected deployment smoke credentials live in the `dev` Environment;
+the planning job must not receive them. Do not add `environment: dev` to this
+planning job because that changes the OIDC subject
 and is not trusted by the read-only planning role.
 
 Before any later apply, download the exact plan object version and verify its
