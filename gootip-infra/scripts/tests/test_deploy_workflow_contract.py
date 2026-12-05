@@ -53,18 +53,19 @@ class DeploymentWorkflowContractTests(unittest.TestCase):
         prepare = source.index("  prepare:\n")
         activation_plan = source.index("  activate-plan:\n")
         activate = source.index("  activate:\n")
+        activation_end = source.index("  activate-reviewed:\n", activate)
         smoke = source.index("- name: Run bounded unauthenticated smoke checks")
         promote = source.index("- name: Promote the verified active release pointer")
 
         self.assertIn("cancel-in-progress: false", source)
         self.assertIn("environment: dev", source[prepare:activation_plan])
-        self.assertIn("environment: dev", source[activate:])
-        self.assertIn("needs: [validate, prepare, activate-plan]", source[activate:])
+        self.assertIn("environment: dev", source[activate:activation_end])
+        self.assertIn("needs: [validate, prepare, activate-plan]", source[activate:activation_end])
         self.assertLess(prepare, activation_plan)
         self.assertLess(activation_plan, activate)
         self.assertLess(smoke, promote)
-        self.assertIn("Revalidate release state and migration evidence", source[activate:])
-        self.assertNotIn("if: always()", source[activate:])
+        self.assertIn("Revalidate release state and migration evidence", source[activate:activation_end])
+        self.assertNotIn("if: always()", source[activate:activation_end])
 
     def test_workflow_has_no_unapproved_trigger_or_unconditional_active_write(self):
         source = WORKFLOW.read_text()

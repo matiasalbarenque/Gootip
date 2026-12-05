@@ -183,12 +183,16 @@ def verify_expected_aliases(expected: dict[str, str], candidate: dict) -> dict:
     for service in ("auth", "core"):
         expected_arn = (
             f"arn:aws:lambda:{REGION}:{ACCOUNT_ID}:function:gootip-{service}-dev:"
-            f"{expected[service]}"
+            "stable"
+        )
+        expected_uri = (
+            f"arn:aws:apigateway:{REGION}:lambda:path/2015-03-31/functions/"
+            f"{expected_arn}/invocations"
         )
         matching = [
             integration
             for integration in integrations
-            if expected_arn in str(integration.get("IntegrationUri", ""))
+            if integration.get("IntegrationUri") == expected_uri
         ]
         if (
             len(matching) != 1
@@ -196,7 +200,7 @@ def verify_expected_aliases(expected: dict[str, str], candidate: dict) -> dict:
             or matching[0].get("PayloadFormatVersion") != "2.0"
         ):
             raise ReleaseStateError(
-                f"{service} HTTP API integration does not target its exact stable version"
+                f"{service} HTTP API integration does not target its stable alias"
             )
     return {"stable_aliases": observed, "api_id": API_ID, "integrations": 2}
 

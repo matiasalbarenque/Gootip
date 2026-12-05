@@ -12,7 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-import verify_release_artifacts as verifier
+from verify_migration_results import verify_results
 
 ACCOUNT_ID = "254234664925"
 REGION = "us-east-2"
@@ -33,6 +33,7 @@ def sha256_file(path: Path) -> str:
 def verify_deployment_identity() -> None:
     result = subprocess.run(
         ["aws", "sts", "get-caller-identity", "--output", "json"],
+        check=False,
         capture_output=True,
         text=True,
     )
@@ -40,18 +41,25 @@ def verify_deployment_identity() -> None:
         raise PromotionError("cannot verify the deployment role identity")
     identity = json.loads(result.stdout)
     expected = f"arn:aws:sts::{ACCOUNT_ID}:assumed-role/gootip-ci-deployment/"
-    if identity.get("Account") != ACCOUNT_ID or not str(identity.get("Arn", "")).startswith(expected):
+    if identity.get("Account") != ACCOUNT_ID or not str(
+        identity.get("Arn", "")
+    ).startswith(expected):
         raise PromotionError("active-pointer promotion requires the CI deployment role")
 
 
 def aws_json(arguments: list[str]) -> dict:
     result = subprocess.run(
         ["aws", *arguments, "--region", REGION, "--output", "json"],
+        check=False,
         capture_output=True,
         text=True,
     )
     if result.returncode:
-        raise PromotionError("AWS verification failed; active pointer was not written")
+        match = re.search(r"An error occurred \(([A-Za-z0-9_.-]+)\)", result.stderr)
+        code = match.group(1) if match else f"exit-{result.returncode}"
+        raise PromotionError(
+            f"AWS {arguments[0]} {arguments[1]} failed: {code}; not retried"
+        )
     return json.loads(result.stdout)
 
 
@@ -79,9 +87,13 @@ def verified_alias_version(service: str, api_sha256: str) -> str:
             configuration["CodeSha256"], validate=True
         ).hex()
     except (KeyError, ValueError, TypeError) as error:
-        raise PromotionError(f"{service} stable version has no valid code digest") from error
+        raise PromotionError(
+            f"{service} stable version has no valid code digest"
+        ) from error
     if actual_sha256 != api_sha256:
-        raise PromotionError(f"{service} stable alias does not serve the candidate API artifact")
+        raise PromotionError(
+            f"{service} stable alias does not serve the candidate API artifact"
+        )
     return version
 
 
@@ -100,6 +112,7 @@ def build_active_record(
     workflow_run_url: str,
     baseline_sha256: str,
     alias_versions: dict[str, str],
+    authenticated_smoke_report: dict | None = None,
 ) -> dict:
     if (
         candidate.get("record_type") != "candidate_release"
@@ -132,14 +145,42 @@ def build_active_record(
         or smoke_report.get("origin") != candidate.get("api_origin")
         or smoke_report.get("authorization_header_on_protected_probe") is not False
         or not isinstance(smoke_results, list)
-        or [item.get("status") for item in smoke_results]
-        != [200, 200, 200, 200, 401]
+        or [item.get("status") for item in smoke_results] != [200, 200, 200, 200, 401]
     ):
         raise PromotionError("active release requires all five bounded smoke checks")
 
     services = candidate.get("services")
     if not isinstance(services, dict) or set(services) != {"auth", "core"}:
         raise PromotionError("candidate does not contain exactly Auth and Core")
+    if any(
+        item.get("evidence_type") == "validate_only"
+        for item in migration_results.values()
+    ):
+        try:
+            verify_results(
+                candidate,
+                migration_results,
+                {"auth": auth_runner_version, "core": core_runner_version},
+            )
+        except (ValueError, KeyError) as error:
+            raise PromotionError(
+                "read-only migration evidence is not verified"
+            ) from error
+    if authenticated_smoke_report is not None and (
+        authenticated_smoke_report.get("origin") != candidate["api_origin"]
+        or any(
+            authenticated_smoke_report.get(field) is not True
+            for field in (
+                "all_passed",
+                "auth_database_verified",
+                "authorized_core_write_verified",
+                "disposable_product_archived",
+                "unauthorized_write_denied",
+                "session_revoked",
+            )
+        )
+    ):
+        raise PromotionError("authenticated smoke evidence is incomplete")
     active_services = {}
     for service, runner_version in (
         ("auth", auth_runner_version),
@@ -149,7 +190,12 @@ def build_active_record(
         migration_artifact = detail["artifacts"]["migration"]
         migration = migration_results.get(service, {})
         if (
-            migration.get("status") != "verified"
+            migration.get("status")
+            != (
+                "succeeded"
+                if migration.get("evidence_type") == "validate_only"
+                else "verified"
+            )
             or migration.get("runner_version") != runner_version
             or migration.get("manifest_sha256")
             != migration_artifact.get("migration_manifest_sha256")
@@ -207,6 +253,19 @@ def build_active_record(
             "smoke_report_sha256": hashlib.sha256(
                 json.dumps(smoke_report, sort_keys=True, separators=(",", ":")).encode()
             ).hexdigest(),
+            **(
+                {
+                    "authenticated_smoke_report_sha256": hashlib.sha256(
+                        json.dumps(
+                            authenticated_smoke_report,
+                            sort_keys=True,
+                            separators=(",", ":"),
+                        ).encode()
+                    ).hexdigest()
+                }
+                if authenticated_smoke_report is not None
+                else {}
+            ),
         },
     }
 
@@ -239,8 +298,33 @@ def put_active_pointer(record: dict, expected_etag: str | None) -> dict:
         response = aws_json(command)
     version_id = response.get("VersionId")
     if not version_id or version_id == "null":
-        raise PromotionError("active-pointer write did not return an immutable VersionId")
-    return {"version_id": version_id, "sha256": hashlib.sha256(payload).hexdigest()}
+        raise PromotionError(
+            "active-pointer write did not return an immutable VersionId"
+        )
+    digest = hashlib.sha256(payload).hexdigest()
+    with tempfile.NamedTemporaryFile(prefix="gootip-active-check-") as received:
+        metadata = aws_json(
+            [
+                "s3api",
+                "get-object",
+                "--bucket",
+                BUCKET,
+                "--key",
+                ACTIVE_KEY,
+                "--expected-bucket-owner",
+                ACCOUNT_ID,
+                received.name,
+            ]
+        )
+        if (
+            metadata.get("VersionId") != version_id
+            or metadata.get("ServerSideEncryption") != "AES256"
+            or sha256_file(Path(received.name)) != digest
+        ):
+            raise PromotionError(
+                "active-pointer read-back did not match the written version"
+            )
+    return {"version_id": version_id, "sha256": digest}
 
 
 def main() -> int:
@@ -252,6 +336,7 @@ def main() -> int:
     parser.add_argument("--activation-plan-sha256", required=True)
     parser.add_argument("--migration-results", type=Path, required=True)
     parser.add_argument("--smoke-report", type=Path, required=True)
+    parser.add_argument("--authenticated-smoke-report", type=Path)
     parser.add_argument("--auth-runner-version", required=True)
     parser.add_argument("--core-runner-version", required=True)
     parser.add_argument("--baseline", type=Path, required=True)
@@ -272,7 +357,9 @@ def main() -> int:
             or baseline.get("region") != REGION
             or candidate.get("adopted_baseline_sha256") != baseline_sha256
         ):
-            raise PromotionError("candidate is not bound to the committed adoption baseline")
+            raise PromotionError(
+                "candidate is not bound to the committed adoption baseline"
+            )
         migration_results = json.loads(args.migration_results.read_text())
         smoke_report = json.loads(args.smoke_report.read_text())
         versions = {
@@ -296,6 +383,11 @@ def main() -> int:
             workflow_run_url=args.workflow_run_url,
             baseline_sha256=baseline_sha256,
             alias_versions=versions,
+            authenticated_smoke_report=json.loads(
+                args.authenticated_smoke_report.read_text()
+            )
+            if args.authenticated_smoke_report
+            else None,
         )
         expected_etag = candidate.get("previous_active_record_etag")
         result = put_active_pointer(record, expected_etag)
@@ -308,9 +400,13 @@ def main() -> int:
         PromotionError,
         subprocess.SubprocessError,
     ) as error:
-        print(f"active release promotion failed; pointer was not changed: {error}", file=sys.stderr)
+        print(
+            f"active release promotion failed; reconcile the pointer before any retry: {error}",
+            file=sys.stderr,
+        )
         return 1
     print("Verified release promoted with a conditional active-pointer write.")
+    print(json.dumps(result, sort_keys=True))
     return 0
 
 

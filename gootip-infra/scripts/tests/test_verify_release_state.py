@@ -223,14 +223,14 @@ class VerifyReleaseStateTests(unittest.TestCase):
                     {
                         "IntegrationUri": "arn:aws:apigateway:us-east-2:lambda:path/"
                         "2015-03-31/functions/arn:aws:lambda:us-east-2:"
-                        "254234664925:function:gootip-auth-dev:1/invocations",
+                        "254234664925:function:gootip-auth-dev:stable/invocations",
                         "IntegrationType": "AWS_PROXY",
                         "PayloadFormatVersion": "2.0",
                     },
                     {
                         "IntegrationUri": "arn:aws:apigateway:us-east-2:lambda:path/"
                         "2015-03-31/functions/arn:aws:lambda:us-east-2:"
-                        "254234664925:function:gootip-core-dev:1/invocations",
+                        "254234664925:function:gootip-core-dev:stable/invocations",
                         "IntegrationType": "AWS_PROXY",
                         "PayloadFormatVersion": "2.0",
                     },
@@ -242,6 +242,17 @@ class VerifyReleaseStateTests(unittest.TestCase):
         )
         self.assertEqual(verified["stable_aliases"], self.aliases)
         self.assertEqual(verified["api_id"], "nzdgsp46z3")
+        # The Terraform integration must follow stable, never bypass it via a version.
+        for qualifier in ("1", "stable-other"):
+            read_aws.side_effect = [
+                {"Name": "gootip-auth-dev"},
+                {"Items": [{
+                    "IntegrationUri": f"arn:aws:apigateway:us-east-2:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-2:254234664925:function:gootip-{service}-dev:{qualifier}/invocations",
+                    "IntegrationType": "AWS_PROXY", "PayloadFormatVersion": "2.0",
+                } for service in ("auth", "core")]},
+            ]
+            with self.subTest(qualifier=qualifier), self.assertRaisesRegex(state.ReleaseStateError, "stable alias"):
+                state.verify_expected_aliases({"auth": "1", "core": "1"}, self.candidate)
         with self.assertRaisesRegex(state.ReleaseStateError, "does not match"):
             state.verify_expected_aliases({"auth": "2", "core": "1"}, self.candidate)
 

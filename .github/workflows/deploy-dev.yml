@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Full release, reviewed prepare, isolated migration validation, or activation planning only
+        description: Full release or an isolated reviewed release phase
         required: true
         default: full_deploy
         type: choice
-        options: [full_deploy, apply_reviewed_prepare, validate_migrations, plan_activation_only]
+        options: [full_deploy, apply_reviewed_prepare, validate_migrations, plan_activation_only, apply_reviewed_activation]
       plan_id:
         description: Short reference for both saved plans
         required: true
@@ -53,26 +53,29 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$MODE" == full_deploy || "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only ]]
+          [[ "$MODE" == full_deploy || "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only || "$MODE" == apply_reviewed_activation ]]
           [[ "$PLAN_ID" =~ ^[A-Za-z0-9._-]{1,78}$ ]]
           if [[ "$MODE" == plan_activation_only ]]; then
             [[ "${#PLAN_ID}" -le 70 ]]
           fi
           expected_commit="$GITHUB_SHA"
-          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only ]]; then
+          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only || "$MODE" == apply_reviewed_activation ]]; then
             expected_commit=a49616a69cde3dbab6c6713330f93cf6bd2ad22e
           fi
           [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$expected_commit"/* ]]
           [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
           [[ "$CANDIDATE_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$CANDIDATE_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
-          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only ]]; then
+          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only || "$MODE" == apply_reviewed_activation ]]; then
             [[ "$CANDIDATE_KEY" == releases/dev/candidates/a49616a69cde3dbab6c6713330f93cf6bd2ad22e/47434083168/4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2.json ]]
             [[ "$CANDIDATE_VERSION_ID" == Y4zooPwcz9lTJqbMYQhzwWktFdF.xDSB ]]
             [[ "$CANDIDATE_SHA256" == 4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2 ]]
           fi
           if [[ "$MODE" == apply_reviewed_prepare ]]; then
             [[ "$PLAN_ID" == spec11-prepare-a49616a-1 ]]
+          fi
+          if [[ "$MODE" == apply_reviewed_activation ]]; then
+            [[ "$PLAN_ID" == spec11-step10-a49616a-retry1 ]]
           fi
           {
             echo "candidate_key=$CANDIDATE_KEY"
@@ -703,3 +706,238 @@ jobs:
             --workflow-run-id "$GITHUB_RUN_ID" \
             --workflow-run-url "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --output "$RUNNER_TEMP/active-pointer-result.json"
+
+  activate-reviewed:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'apply_reviewed_activation'
+    runs-on: ubuntu-24.04
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CANDIDATE_KEY: ${{ needs.validate.outputs.candidate_key }}
+      CANDIDATE_VERSION_ID: ${{ needs.validate.outputs.candidate_version_id }}
+      CANDIDATE_SHA256: ${{ needs.validate.outputs.candidate_sha256 }}
+      PLAN_ID: spec11-step10-a49616a-retry1-activate-47447090199
+      PLAN_COMMIT_SHA: b1e29e75425d1340e36e28b686da513b090ac4d3
+      PLAN_KEY: plans/spec11-step10-a49616a-retry1-activate/47447090199/activate/terraform.tfplan
+      PLAN_VERSION_ID: Zd04rF29GPu0WV7MFoJH03W2zqUsvLsm
+      PLAN_SHA256: 6b7b3a86149516f9f2c98ef7f8771271cb567b95617ec083d19d194da767dd50
+      PLAN_RECORD_KEY: plans/spec11-step10-a49616a-retry1-activate/47447090199/activate/plan-record.json
+      PLAN_RECORD_VERSION_ID: DhPzZsbUD9_0XT9jJqn3USU2GLw.5ogm
+      AUTH_STABLE_VERSION: "1"
+      CORE_STABLE_VERSION: "1"
+      AUTH_RUNNER_VERSION: "4"
+      CORE_RUNNER_VERSION: "3"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.1
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/deployment/gootip-ci-deployment
+          role-session-name: reviewed-activation-${{ github.run_id }}
+          role-duration-seconds: 3600
+          allowed-account-ids: "254234664925"
+      - name: Verify deployment identity and exact prepared candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          identity="$(aws sts get-caller-identity --output json)"
+          [[ "$(jq -r .Account <<<"$identity")" == 254234664925 ]]
+          [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-deployment/* ]]
+          python3 gootip-infra/scripts/release_candidate.py \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version-id "$CANDIDATE_VERSION_ID" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
+            --commit a49616a69cde3dbab6c6713330f93cf6bd2ad22e \
+            --artifact-root "$GITHUB_WORKSPACE"
+          python3 gootip-infra/scripts/verify_release_state.py preflight \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --baseline gootip-infra/releases/dev/adopted-baseline.json \
+            --output "$RUNNER_TEMP/activation-preflight.json"
+      - name: Fetch and verify the exact reviewed activation plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/fetch_reviewed_plan.py \
+            --bucket gootip-deployment-artifacts-254234664925 \
+            --plan-key "$PLAN_KEY" \
+            --plan-version-id "$PLAN_VERSION_ID" \
+            --plan-sha256 "$PLAN_SHA256" \
+            --record-key "$PLAN_RECORD_KEY" \
+            --record-version-id "$PLAN_RECORD_VERSION_ID" \
+            --expected-plan-id "$PLAN_ID" \
+            --expected-phase activate \
+            --expected-commit-sha "$PLAN_COMMIT_SHA" \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version-id "$CANDIDATE_VERSION_ID" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
+            --terraform-version 1.17.1 \
+            --provider-lock-sha256 "$(sha256sum gootip-infra/.terraform.lock.hcl | cut -d' ' -f1)" \
+            --configuration-sha256 "$(python3 gootip-infra/scripts/deployment_plan_review.py configuration-hash --repo-root "$GITHUB_WORKSPACE")" \
+            --approval-reference "environment:dev/run/$GITHUB_RUN_ID/activate" \
+            --output-dir "$RUNNER_TEMP/verified-activate-plan" \
+            --artifact-root "$GITHUB_WORKSPACE" \
+            --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          python3 gootip-infra/scripts/check_release_plan_scope.py \
+            --plan-json "$RUNNER_TEMP/verified-activate-plan/terraform-plan.json" --phase activate
+          jq -e '[.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != [])] | length == 0' \
+            "$RUNNER_TEMP/verified-activate-plan/terraform-plan.json" >/dev/null
+      - name: Initialize backend and revalidate reviewed state
+        shell: bash
+        run: |
+          set -euo pipefail
+          record="$RUNNER_TEMP/verified-activate-plan/plan-record.json"
+          state_version="$(jq -er '.state_object_version' "$record")"
+          state_lineage="$(jq -er '.state_lineage' "$record")"
+          state_serial="$(jq -er '.state_serial' "$record")"
+          umask 077
+          cat >"$RUNNER_TEMP/dev.s3.tfbackend" <<'EOF'
+          bucket              = "gootip-terraform-state-254234664925"
+          key                 = "gootip/dev/terraform.tfstate"
+          region              = "us-east-2"
+          encrypt             = true
+          use_lockfile        = true
+          allowed_account_ids = ["254234664925"]
+          EOF
+          chmod 600 "$RUNNER_TEMP/dev.s3.tfbackend"
+          python3 gootip-infra/scripts/run_terraform_with_diagnostics.py \
+            --stage init --log-file "$RUNNER_TEMP/terraform-init.log" -- \
+            terraform -chdir=gootip-infra init -input=false -lockfile=readonly \
+              -backend-config="$RUNNER_TEMP/dev.s3.tfbackend"
+          terraform -chdir=gootip-infra state pull >"$RUNNER_TEMP/current-state.json"
+          current_state_version="$(aws s3api head-object \
+            --bucket gootip-terraform-state-254234664925 \
+            --key gootip/dev/terraform.tfstate \
+            --expected-bucket-owner 254234664925 --region us-east-2 \
+            --query VersionId --output text)"
+          [[ "$current_state_version" == "$state_version" ]]
+          aws s3api get-object \
+            --bucket gootip-terraform-state-254234664925 \
+            --key gootip/dev/terraform.tfstate \
+            --expected-bucket-owner 254234664925 --region us-east-2 \
+            "$RUNNER_TEMP/current-state-s3.json" >"$RUNNER_TEMP/current-state-s3-metadata.json"
+          [[ "$(jq -r .VersionId "$RUNNER_TEMP/current-state-s3-metadata.json")" == "$current_state_version" ]]
+          python3 gootip-infra/scripts/fetch_reviewed_plan.py verify-state \
+            --record "$RUNNER_TEMP/verified-activate-plan/plan-record.json" \
+            --state-file "$RUNNER_TEMP/current-state.json" \
+            --s3-state-file "$RUNNER_TEMP/current-state-s3.json" \
+            --state-object-version "$current_state_version" \
+            --expected-state-lineage "$state_lineage" \
+            --expected-state-serial "$state_serial"
+      - name: Revalidate exact migration runners and unchanged history without applying SQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/prepared_release_versions.py \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --output "$RUNNER_TEMP/prepared-versions.json"
+          jq -e '.auth.api_version == "1" and .core.api_version == "1" and .auth.runner_version == "4" and .core.runner_version == "3"' \
+            "$RUNNER_TEMP/prepared-versions.json" >/dev/null
+          python3 gootip-infra/scripts/validate_migrations.py \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --versions "$RUNNER_TEMP/prepared-versions.json" \
+            --run-id "spec11-step10-${GITHUB_RUN_ID}" \
+            --output "$RUNNER_TEMP/migration-results.json"
+          python3 gootip-infra/scripts/verify_migration_results.py \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --results "$RUNNER_TEMP/migration-results.json" \
+            --auth-runner-version "$AUTH_RUNNER_VERSION" --core-runner-version "$CORE_RUNNER_VERSION"
+          python3 - "$RUNNER_TEMP/migration-results.json" <<'PYTHON'
+          import json, sys
+          from pathlib import Path
+          current = json.loads(Path(sys.argv[1]).read_text())
+          reviewed = json.loads(Path("gootip-infra/releases/dev/evidence/step-9-validation-47442098847.json").read_text())
+          for service in ("auth", "core"):
+              if current[service]["history_sha256"] != reviewed[service]["history_sha256"]:
+                  raise SystemExit("Migration history changed; activation blocked")
+          PYTHON
+      - name: Verify private test credentials and database-backed Auth before apply
+        shell: bash
+        env:
+          DEV_SMOKE_EMAIL: ${{ secrets.DEV_SMOKE_EMAIL }}
+          DEV_SMOKE_PASSWORD: ${{ secrets.DEV_SMOKE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          frontend_origin="$(aws lambda get-function-configuration \
+            --function-name gootip-auth-dev --qualifier stable --region us-east-2 \
+            --query Environment.Variables.FRONTEND_URL --output text)"
+          python3 gootip-infra/scripts/dev_authenticated_smoke.py authenticate \
+            --session-file "$RUNNER_TEMP/dev-smoke-session.json" \
+            --origin https://nzdgsp46z3.execute-api.us-east-2.amazonaws.com \
+            --frontend-origin "$frontend_origin"
+      - name: Apply only the exact reviewed activation binary
+        shell: bash
+        env:
+          TF_IN_AUTOMATION: "true"
+        run: |
+          set -euo pipefail
+          expires_at="$(jq -er .expires_at "$RUNNER_TEMP/verified-activate-plan/plan-record.json")"
+          if [[ "$(date -u +%s)" -ge "$(date -u -d "$expires_at" +%s)" ]]; then
+            echo "::error::Reviewed activation plan expired; apply blocked."
+            exit 1
+          fi
+          [[ "$(sha256sum "$RUNNER_TEMP/verified-activate-plan/terraform.tfplan" | cut -d' ' -f1)" == "$PLAN_SHA256" ]]
+          python3 gootip-infra/scripts/run_terraform_with_diagnostics.py \
+            --stage apply --log-file "$RUNNER_TEMP/terraform-apply.log" -- \
+            terraform -chdir=gootip-infra apply -input=false -no-color \
+              "$RUNNER_TEMP/verified-activate-plan/terraform.tfplan"
+      - name: Verify stable aliases and API integrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/verify_release_state.py aliases \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --expected-auth-version "$AUTH_STABLE_VERSION" \
+            --expected-core-version "$CORE_STABLE_VERSION" \
+            >"$RUNNER_TEMP/alias-verification.json"
+      - name: Run bounded unauthenticated smoke checks
+        id: smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/dev_release_smoke.py \
+            --origin https://nzdgsp46z3.execute-api.us-east-2.amazonaws.com \
+            --output "$RUNNER_TEMP/smoke-report.json"
+      - name: Verify authenticated Core operation and revoke the disposable session
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/dev_authenticated_smoke.py exercise \
+            --session-file "$RUNNER_TEMP/dev-smoke-session.json" \
+            --output "$RUNNER_TEMP/authenticated-smoke-report.json"
+      - name: Promote the verified active release pointer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gootip-infra/scripts/promote_active_release.py \
+            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
+            --candidate-key "$CANDIDATE_KEY" \
+            --candidate-version "$CANDIDATE_VERSION_ID" \
+            --candidate-sha256 "$CANDIDATE_SHA256" \
+            --activation-plan-sha256 "$PLAN_SHA256" \
+            --migration-results "$RUNNER_TEMP/migration-results.json" \
+            --smoke-report "$RUNNER_TEMP/smoke-report.json" \
+            --authenticated-smoke-report "$RUNNER_TEMP/authenticated-smoke-report.json" \
+            --auth-runner-version "$AUTH_RUNNER_VERSION" \
+            --core-runner-version "$CORE_RUNNER_VERSION" \
+            --baseline gootip-infra/releases/dev/adopted-baseline.json \
+            --workflow-run-id "$GITHUB_RUN_ID" \
+            --workflow-run-url "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --output "$RUNNER_TEMP/active-pointer-result.json"
+      - name: Revoke the private test session on failure or cancellation
+        if: always()
+        shell: bash
+        run: |
+          python3 gootip-infra/scripts/dev_authenticated_smoke.py cleanup \
+            --session-file "$RUNNER_TEMP/dev-smoke-session.json"
