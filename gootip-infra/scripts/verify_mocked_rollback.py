@@ -11,6 +11,20 @@ from check_release_plan_scope import check_plan
 
 
 def verify(messages: list[dict]) -> dict:
+    # Diagnostics here belong only to the synthetic, credential-free fixture.
+    errors = [
+        m["diagnostic"]
+        for m in messages
+        if m.get("type") == "diagnostic" and m["diagnostic"].get("severity") == "error"
+    ]
+    if errors:
+        raise ValueError(
+            "Terraform mock diagnostic: "
+            + "; ".join(
+                f"{e.get('summary', '')}: {e.get('detail', '')}"[:600]
+                for e in errors[:3]
+            )
+        )
     versions = [m.get("terraform") for m in messages if m.get("type") == "version"]
     summaries = [m["test_summary"] for m in messages if m.get("type") == "test_summary"]
     if (

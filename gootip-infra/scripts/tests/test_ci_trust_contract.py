@@ -62,3 +62,8 @@ class CiTrustContractTests(unittest.TestCase):
         source = (ROOT / ".github/workflows/ci.yml").read_text()
         self.assertIn("tests/release_rollback.tftest.hcl", source)
         self.assertIn("verify_mocked_rollback.py", source)
+        self.assertLess(
+            source.index("- run: ./scripts/package_lambda.sh"),
+            source.index("Exercise rollback with mocked AWS"),
+        )
+        self.assertIn("|| terraform_status=$?", source)

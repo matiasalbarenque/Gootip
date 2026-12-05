@@ -81,3 +81,19 @@ class MockedRollbackTests(unittest.TestCase):
                 messages[1]["test_summary"][kind] = 1
             with self.subTest(kind=kind), self.assertRaises(ValueError):
                 rollback.verify(messages)
+
+    def test_synthetic_terraform_diagnostic_is_visible_before_generic_summary_failure(
+        self,
+    ):
+        messages = [
+            {
+                "type": "diagnostic",
+                "diagnostic": {
+                    "severity": "error",
+                    "summary": "Error in function call",
+                    "detail": "filebase64sha256: ../gootip-db-config/lambda.zip is missing",
+                },
+            }
+        ]
+        with self.assertRaisesRegex(ValueError, "gootip-db-config/lambda.zip"):
+            rollback.verify(messages)

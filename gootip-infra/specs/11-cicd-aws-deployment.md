@@ -40,8 +40,12 @@ checksum, expiry, cancellation and approval-serialization fixtures remain in
 force. CI PR/fork trust is checked as a credential-free workflow contract;
 no external fork account/PR was created for this fixture. Historical PR CI
 `47030243846` failed because its required infrastructure check failed, and the
-live active main ruleset still requires all six strict checks. A cold-cache
-installation will be checked in this final PR's normal CI, without a deployment.
+live active main ruleset still requires all six strict checks. Real cache misses and completed frozen installs were recovered from Auth and
+release-artifact jobs in run `47467280445`, without an additional build. That run
+failed later because the new mock fixture ran before DB-config packaging; a clean
+local reproduction confirmed the missing ZIP and passed after staging the existing
+package. CI ordering and visible fixture diagnostics are corrected. GitHub marked
+PR 52 head `b12c814` BLOCKED on that required failure; no merge was attempted.
 
 This review found an operational gap masked by the no-op activation: CI deployment
 lacks `lambda:PublishVersion` and `lambda:UpdateAlias` for Auth/Core APIs. Those
@@ -64,8 +68,7 @@ SHA-256 `811673f145f3f7ba023293de9b276d4e7c84cc6b85c65239c25ce0bc4a49ef0f`.
 It contains only one policy update, with zero creates, deletes or replacements;
 all existing statements, including conditional active-pointer permission, remain
 unchanged. Bootstrap state is lineage
-`17e4ec99-368a-0e0f-2f6b-dfef74b4610d`, serial 209. This plan is not applied;
-its exact apply requires separate authorization. Step 12 and final spec closure
+`17e4ec99-368a-0e0f-2f6b-dfef74b4610d`, serial 209. The operator authorized this exact plan; it remains unapplied pending final CI. Step 12 and final spec closure
 remain pending that capability's application and effective-permission check.
 
 The [recovery runbook](../README.md#dev-release-recovery-spec-11) covers uncertain
