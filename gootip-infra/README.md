@@ -92,6 +92,73 @@ delete, `releases/dev/active.json`. This workflow never promotes the active
 pointer or deploys an application. Published content-addressed versions are
 retained; the publisher has no release-delete permission.
 
+## Dev release recovery (SPEC 11)
+
+The bounded initial release is recorded in `releases/dev/evidence/`: prepare
+`47437554682`, migration validation `47442098847`, activation `47461640219`, and
+cleanup `47464304160`. Prepare and activation received **separate** approvals in
+Environment `dev`. Auth/Core currently serve version 1, with Auth runner 4 and
+Core runner 3 validated against their exact manifests and unchanged histories.
+These records are evidence, not authorization to reuse consumed plans or replay
+historical workflow modes. Never rerun a pinned reviewed mode after its plan was
+applied or cleaned up.
+
+Use this decision table before retrying a failed or interrupted operation:
+
+| Observed boundary | Recovery action |
+| --- | --- |
+| Validation/plan/approval failed or was cancelled before apply | Serving aliases are unchanged. Fix the diagnosed issue, obtain a fresh exact plan if identity/state/configuration/expiry changed, and request authorization for the new attempt. Do not regenerate during apply. |
+| Migration failed or result is uncertain | Block activation and pointer promotion. Reconcile with one separately authorized qualified `validate` request per affected service; check version, code/manifest/history hashes and pending IDs. Do not rerun `migration_protocol.py`, apply uncertain SQL, or reverse database history automatically. |
+| Apply failed or cancellation occurred during apply | Freeze releases. Read canonical state and the exact stable aliases, API integrations and candidate versions; an API error does not prove no resources changed. Consume the attempted saved plan, reconcile partial state, and prepare a new reviewed recovery plan. |
+| Alias verification or public/authenticated smoke failed after apply | Keep `active.json` unchanged. Reconcile serving aliases and migration history before another release. An unchanged pointer does not prove aliases were rolled back. Use the rollback path below or a reviewed fix forward. |
+| Pointer write/read-back failed or was interrupted | Read the exact S3 versions first. Compare candidate, activation run/digest, stable aliases and migration history. If the expected version committed, record it; if it did not, retain the prior pointer. Do not repeat the conditional write blindly or claim a failed request made no change. |
+| Cleanup failed | Release state is unaffected. Inspect the sanitized report, then rerun the plan-only cleanup after reconciliation. Keep active/previous/alias-referenced artifacts; never broaden cleanup to releases or state. |
+
+For an operational rollback, use the existing **new release** path:
+
+1. Pause competing releases/rotation and choose the previous compatible API
+   implementation from the retained baseline or active-record history. Verify
+   its exact object versions and code digests; current step-10/11 evidence retains
+   the initial version-1 baseline. Do not assume old code tolerates a new schema.
+2. Prepare a reviewed change on `main` restoring only the required API behavior.
+   Preserve already applied SQL, current migration manifests/runners, credentials,
+   signing state, private networking and other active service inputs. Rebuild and
+   publish that commit normally. This produces a **new** candidate bound to the
+   current pointer and exact artifacts; unchanged migration inputs are reused
+   where the artifact contracts permit it.
+3. Run normal prepare → first `dev` approval → exact saved apply → migration
+   verification → activation plan → second `dev` approval → exact saved apply.
+   Stop on pending/unexpected migrations or incompatibility; any SQL apply needs
+   its own authorized scope. Only successful alias/integration and smoke checks
+   permit conditional promotion of the new candidate.
+4. Verify the resulting active object VersionId/digest and record the recovery.
+   Never overwrite the pointer with an old JSON body or reuse a historical
+   candidate's stale previous-pointer ETag. This path may publish a new numeric
+   Lambda version with the previous compatible code; it does not rewind schema.
+
+Direct alias-only rollback is also representable by the existing
+`auth_stable_version` / `core_stable_version` pins. The offline
+`tests/release_rollback.tftest.hcl` starts at synthetic version 5, plans a return
+to version 1, and `scripts/verify_mocked_rollback.py` checks the **actual Terraform
+plan**: only those two target fields may change; everything else must be no-op.
+It uses mocked providers and isolated test state, not AWS. An actual alias-only
+recovery still needs a fresh reviewed plan and an approved protected executor;
+the consumed, hard-pinned historical workflow mode is not a general rollback
+executor. Prefer the supported new-release procedure above.
+
+If smoke created an unpublished test draft before interruption, archive only
+that identified draft through the authorized API and revoke the test session.
+A request with an uncertain result can leave a private draft/session; inspect
+before retrying. Never clean up by deleting other users' data.
+
+Existing dev budget/credit evidence is retained in SPEC 11; it is not a new
+cost audit or a hard spending cap. The RDS/VPC baseline forecast exceeds $10;
+the bounded pipeline adds no always-on infrastructure, and precise incremental
+S3/GitHub-runner attribution remains unmeasured. Retain the existing alert,
+credit-expiry and account constraints. This completion does not enable unattended
+application deployments, relax approvals, change the budget, or promise unlimited
+routine usage within $10.
+
 ## Private plan retention and release pruning (SPEC 11)
 
 `deployment-cleanup.yml` runs on trusted `main` with only the existing

@@ -1,21 +1,197 @@
 # SPEC 11 — GitHub Actions CI and Authorized AWS Deployment
 
-> **Status:** Approved
+> **Status:** Implemented — bounded dev baseline
 > **Depends on:** SPEC 02.1, SPEC 04, SPEC 06, SPEC 07.1, SPEC 09, SPEC 10, SPEC 10.1, SPEC 13, and Core SPEC 06
 > **Date:** 2026-10-30
 > **Baseline reviewed:** 2026-11-05
 > **Objective:** Run reproducible monorepo CI and manually authorized, migration-gated AWS dev releases through GitHub Actions.
+
+## Completion boundary — 2026-12-05 UTC
+
+All twelve implementation steps are complete for the **manual dev baseline**.
+The recorded release used one exact candidate, two separate protected approvals,
+qualified migration validation, exact saved plans, bounded public/authenticated
+acceptance, conditional active-pointer promotion, and verified plan retention.
+Step 12's actual Terraform mock plan exercises rollback without changing AWS;
+the final CI capability correction was separately authorized and applied.
+Evidence and recovery procedures are linked below.
+
+This is not a claim of additional live exercises or production readiness:
+
+- Rollback was exercised with mocked providers, not by moving live traffic.
+- Untrusted/fork PR behavior has workflow/trust-contract coverage; no external
+  fork account/PR was created. Real cold installs and a BLOCKED required-check
+  failure are recorded. The combined `full_deploy` mode has fixture coverage;
+  this historical release exercised its phases through the isolated modes.
+- Plan validity is capped at 24 hours; physical cleanup uses GitHub's best-effort
+  hourly scheduler. No hard wall-clock deletion SLA is asserted.
+- Per the owner's pragmatic dev direction, existing RDS/VPC baseline spending is
+  not reopened as a release blocker. The earlier numerical budget-fit assumption
+  is **not established**: the aggregate baseline forecast exceeds $10 and precise
+  pipeline/runner attribution is unmeasured. Acceptance is a bounded review with
+  those limits, preserving the existing budget, alerts, credits and expiry; no
+  hard spending cap or unlimited routine-use allowance is promised.
+
+These verification limits remain explicit follow-ups, not unperformed app applies,
+SQL changes, live rollback, Organizations edits or cost changes hidden by closure.
 
 ## Current baseline
 
 - [SPEC 10](10-final-dev-application-deployment.md#completion-boundary-and-handoff-to-spec-101) deployed Auth and Core on the shared HTTP API. [SPEC 10.1](10.1-dev-api-operational-validation.md#explicitly-deferred-coverage) completed the bounded operational handoff. Reuse the route and JWT authorizer matrix, live migration and runtime evidence, normal traffic, limiter, individual credential transitions, and corrected SQL monitoring. The 20 req/s burst and other deferred exercises retain their recorded limits and owners. Routine release acceptance uses bounded smoke checks.
 - SPEC 02.1 owns the existing account-qualified backend and bootstrap IAM boundaries. SPEC 06 already owns the dev monthly budget, credit notifications, operational alarms, and log retention. Preserve SPEC 07.1 runtime hardening and SPEC 09 credential refresh, signing recovery, and aggregate connection headroom, including deployment overlap.
 - The SPEC 06 decision to leave the dev operational-alert SNS topic without customer-managed KMS encryption is accepted for alerts containing no secrets or personal data. AWS-0095 is excepted only on `aws_sns_topic.operational_alarms`; resolving it with KMS is not a prerequisite for SPEC 11. Revisit if the alert data scope changes.
-- Both private migration executors already publish Lambda versions and have a `deployment` alias. Auth also has an operator-only `baseline` alias. The current [API Gateway integrations](../api-gateway.tf) still invoke the Auth and Core application functions without an alias. Adopting stable application aliases and qualified permissions is new work.
+- Both private migration executors publish Lambda versions and have a `deployment` alias; Auth also has an operator-only `baseline` alias. Step 6 adopted the [API Gateway integrations](../api-gateway.tf) onto Auth/Core `stable` aliases and qualified permissions. The recorded initial active release still serves version 1 for both APIs.
 - The current build and ZIP commands already normalize Auth and Core archive timestamps. Auth packaging validates the committed SQL manifest and reports migration package sizes. Core packaging emits the TypeORM manifest and ZIP digests. The pipeline consumes these outputs.
 - The latest full offline infrastructure check validates both roots and passes the focused guardrails. `GootipTerraformDeployApplicationPermissions` renders to 5,498 characters against the 5,500-character internal limit after shortening a descriptive `Sid`; the limit is unchanged and CI continues to enforce it.
 
 ## Implementation progress and verification evidence
+
+### Step 12 completed — 2026-12-05 UTC
+
+The exact authorized bootstrap plan
+`spec11-ci-api-version-activation-20261205T021826Z.tfplan`, SHA-256
+`811673f145f3f7ba023293de9b276d4e7c84cc6b85c65239c25ce0bc4a49ef0f`,
+was applied after all six checks passed in CI
+[47468097114](https://github.com/matiasalbarenque/Gootip/actions/runs/47468097114).
+Terraform reported **0 added, 1 changed, 0 destroyed**. The active deployment
+policy is **v5**, attached only to `gootip-ci-deployment`; its full document
+matches the reviewed after-state. Only the exact API PublishVersion/UpdateAlias
+statement was added. Bootstrap lineage is unchanged and serial advanced
+**209 → 210**. The plan is consumed and must not be reused.
+
+A contextual simulation of the **actual attached policy after apply** returned
+`allowed` for PublishVersion and UpdateAlias on both exact Auth/Core function
+ARNs, and `implicitDeny` for both operations on an unrelated function. Organizations
+allows the supplied regional context. This is policy-evaluation evidence, not a
+live publication/alias-update exercise. No Lambda versions were published, aliases
+moved, SQL invoked or `active.json` written in step 12.
+
+The MFA source session expired before Terraform's initial state read; no apply
+had started. AWS CLI still held a valid bootstrap session. That same verified
+session was reused through temporary private SDK profile files, removed on exit;
+no persistent credential configuration or permission was changed for login.
+Diagnostic reads used the already authorized `gootip-dev` profile. No repeated
+apply or fresh replacement plan was used.
+
+CI verified **353 tests, 3 deselected, 105 subtests**, both roots, IAM guardrails,
+TFLint and the clean-source Trivy scan. The focused bootstrap tests passed **10**;
+the actual mocked rollback passed **2** with Terraform 1.17.1 and exactly the two
+stable target-version changes. Focused Ruff and actionlint passed (the older local
+linter's existing `ubuntu-26.04` label warning was narrowly excluded).
+Cold-cache/frozen-install evidence and the actual failed-check BLOCKED state are
+recorded from run `47467280445`; its later missing-package fixture failure was
+reproduced locally and corrected by staging DB-config before the fixture and
+making synthetic diagnostics visible. Both real dev approvals, failure/cancelled/
+stale-plan coverage and the [recovery runbook](../README.md#dev-release-recovery-spec-11)
+complete this bounded acceptance without another application deployment.
+
+See [`step-12-recovery-acceptance.json`](../releases/dev/evidence/step-12-recovery-acceptance.json).
+No full Terraform JSON, state, credentials or private job logs are committed.
+
+### Step 12 initial verification and capability gap — superseded checkpoint
+
+GitHub approval history independently confirms `matiasalbarenque` approved
+Environment `dev` for prepare `47437554682` and activation `47461640219` as
+two separate operations. Existing candidate, runner/history, active-pointer and
+retention evidence is reused; no additional deployment or SQL invocation is
+needed for the recovery rehearsal.
+
+`tests/release_rollback.tftest.hcl` uses only mocked AWS/billing providers and
+isolated Terraform test state. It creates a synthetic serving version 5 and
+plans a return to version 1. With Terraform 1.17.1, both runs passed; verification
+of the actual machine-readable plan found exactly two in-place stable-alias
+updates, with only `function_version` changing 5 → 1. Code, configuration,
+routes, integrations, database, networking, IAM, storage and outputs are no-op.
+No live alias rollback was performed. The CI infrastructure job now repeats this
+bounded rehearsal and fails if its exact scope/toolchain assertions fail.
+
+The CLI promotion fixture now proves that **both** failed migration evidence
+and failed smoke evidence leave the pointer writer uncalled. Existing state,
+checksum, expiry, cancellation and approval-serialization fixtures remain in
+force. CI PR/fork trust is checked as a credential-free workflow contract;
+no external fork account/PR was created for this fixture. Historical PR CI
+`47030243846` failed because its required infrastructure check failed, and the
+live active main ruleset still requires all six strict checks. Real cache misses and completed frozen installs were recovered from Auth and
+release-artifact jobs in run `47467280445`, without an additional build. That run
+failed later because the new mock fixture ran before DB-config packaging; a clean
+local reproduction confirmed the missing ZIP and passed after staging the existing
+package. CI ordering and visible fixture diagnostics are corrected. GitHub marked
+PR 52 head `b12c814` BLOCKED on that required failure; no merge was attempted.
+
+This review found an operational gap masked by the no-op activation: CI deployment
+lacks `lambda:PublishVersion` and `lambda:UpdateAlias` for Auth/Core APIs. Those
+capabilities were previously added only to the human policy. Read-only simulation
+returns `implicitDeny` for both APIs/actions; Organizations allows the supplied
+regional context. The proposed CI-only statement adds exactly these two actions
+on the two exact unqualified Auth/Core function ARNs, with no new principal,
+PassRole, admin-function access, create/delete action or wildcard resource.
+`UpdateAlias` authorizes the parent function and therefore covers all aliases
+of these two functions; the saved-plan scope guard still permits only stable
+alias updates. The official
+[Lambda authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_lambda.html)
+confirms both operations require only their corresponding actions on functions.
+Hypothetical-policy simulation allows the four intended cases and denies both
+actions on an unrelated function. The ten focused bootstrap CI tests passed.
+
+The full bootstrap plan is
+`bootstrap/artifacts/plans/spec11-ci-api-version-activation-20261205T021826Z.tfplan`,
+SHA-256 `811673f145f3f7ba023293de9b276d4e7c84cc6b85c65239c25ce0bc4a49ef0f`.
+It contains only one policy update, with zero creates, deletes or replacements;
+all existing statements, including conditional active-pointer permission, remain
+unchanged. Bootstrap state is lineage
+`17e4ec99-368a-0e0f-2f6b-dfef74b4610d`, serial 209. The operator authorized this exact plan; it remains unapplied pending final CI. That historical pending checkpoint is superseded by the authorized v5 apply
+and effective-permission verification recorded above.
+
+The [recovery runbook](../README.md#dev-release-recovery-spec-11) covers uncertain
+apply, failed migration/smoke, cancellation, pointer-write ambiguity, and supported
+rollback-as-a-new-release without reversing SQL or reusing stale candidate ETags.
+Existing budget/credit evidence is sufficient for this bounded dev closeout;
+aggregate baseline forecast exceeds $10 and exact pipeline/runner attribution
+remains unmeasured. No cost audit, budget change, Organizations edit or unattended
+application deployment is introduced. These limits must remain explicit at closure.
+
+### Step 11 completed — 2026-12-05 UTC
+
+[PR 51](https://github.com/matiasalbarenque/Gootip/pull/51) merged as
+`b957f06e56c3181f9c8e9ee4285005f63f67b542` after all six required checks passed.
+Local full verification passed 346 tests, 3 deselected and 98 subtests, both
+Terraform roots and IAM guardrails; focused Ruff and actionlint also passed.
+
+[Manual cleanup 47464304160](https://github.com/matiasalbarenque/Gootip/actions/runs/47464304160)
+used `gootip-ci-cleanup` and succeeded. It removed and post-verified all **eight**
+versions in the exact consumed prepare/activation directories, including their
+saved binary, full JSON, record and retained DB-config input. Both consumed
+prefixes are empty. No new planning, application apply, SQL, IAM change or active
+pointer write was involved.
+
+Between the pre-cleanup inventory and this run, scheduled cleanup
+[47464097118](https://github.com/matiasalbarenque/Gootip/actions/runs/47464097118)
+had already removed the **one expired** version. Its log and the version's
+recorded age reconcile the difference: 27 initial plan versions, one scheduled
+delete, eight manual deletes, **18 unexpired versions remaining**. The manual
+report therefore correctly records 26 examined versions, eight removed, and zero
+overdue versions before/after its own sweep. Independent post-run listing found
+no expired versions or remaining consumed-prefix objects.
+
+A private before/after inventory of **all 103 release object versions** matched
+exactly, including the active pointer and candidate/artifact versions. The
+adopted Auth/Core version-1 baseline remains represented by the retained active
+API artifact hashes. No releases, Lambda versions, aliases, state or layers were
+pruned. No distinct previous active record is fabricated for this first release.
+
+The only uploaded artifact contains `plan-cleanup-report.json` and allowlisted
+status/count/age fields. Its JSON SHA-256 is
+`39af4de4f03f3b0b7511f5400d1f2682ccf47d37cd6a7770e5f67efdc16d821b`;
+GitHub artifact `15908762595` reports expiry `2027-01-04T01:54:59Z`, verified as
+30 days after creation. Future successful phase jobs invoke this same cleanup
+workflow; their wiring has fixture/syntax coverage, not a second deployment.
+
+Sanitized evidence is retained in
+[`step-11-retention-47464304160.json`](../releases/dev/evidence/step-11-retention-47464304160.json).
+Step 11 is complete for the documented dev retention policy and bounded live
+verification. Hourly GitHub scheduling remains best effort, not a hard physical
+deletion SLA; the 24-hour plan-validity check remains independent and enforced.
+Step 12 was outstanding at this checkpoint and is now completed above.
 
 ### Step 11 retention implementation — 2026-12-05
 
@@ -40,7 +216,7 @@ compatible stable baseline. All release objects and Lambda versions remain
 retained. Any future pruning requires a separately reviewed exact version list;
 it is not performed by plan cleanup. The first active release and the prior
 adopted serving baseline both use Auth/Core version 1; no distinct earlier
-active record is invented. Live consumed-plan cleanup evidence is still pending.
+active record is invented. Live consumed-plan cleanup and report-retention evidence are recorded above.
 
 ### Step 10 completed — 2026-12-05
 
@@ -80,9 +256,9 @@ manifest/history hashes, and activation evidence:
 Sanitized evidence is retained in
 [`step-10-activation-47461640219.json`](../releases/dev/evidence/step-10-activation-47461640219.json).
 Raw job logs and read-back files remain private under the ignored plan directory.
-Step 10 is complete. Steps 11–12 still require their remaining retention and
-recovery acceptance; the actual prepare and activation approvals are now both
-observed. No live alias rollback was exercised by this run.
+Step 10 is complete. At this checkpoint steps 11–12 still required retention
+and recovery acceptance; both are now completed above. The actual prepare and
+activation approvals are recorded independently. No live alias rollback was exercised by this run.
 
 ### Step 10 permission and isolated activation route — 2026-12-05
 
@@ -201,18 +377,18 @@ This section distinguishes repository implementation from remote service evidenc
 
 | Plan steps | Status | Evidence and remaining boundary |
 | --- | --- | --- |
-| 1 | Partially implemented | CI workflow, pinned setup, disposable PostgreSQL path, and required-check names exist. The local full infrastructure cycle now runs from CI. A successful run of the prior workflow is recorded below; fork-PR behavior, cold-cache behavior, and failure blocking have not been deliberately exercised. |
-| 2 | Candidate publication verified | Four Auth/Core ZIPs, reproducibility, archive checks, candidate generation, and the scoped publisher policy are implemented. Candidate run `47122366694` successfully published the verified candidate recorded below. This is not an active release and did not deploy application code or modify `active.json`. |
+| 1 | Complete within the recorded CI verification boundary | All six required checks and the full infrastructure cycle pass. Actual cold frozen installs and a failed required check with PR BLOCKED were observed; untrusted/fork trust has fixture coverage without creating an external fork PR. |
+| 2 | Complete; exact candidate published and activated | Four Auth/Core ZIPs and the pinned CA layer pass reproducibility/layout/hash/manifest/size checks. Publication `47434083168` produced the exact candidate later prepared, validated and activated in `47461640219`. Earlier historical candidates remain separate. |
 | 3 | Complete | Bootstrap provisioning and trust correction are complete. GitHub Actions successfully assumed all four roles through OIDC in diagnostic run [47007620786](https://github.com/matiasalbarenque/Gootip/actions/runs/47007620786); account and assumed-role ARN checks passed. This validates authentication only, not the roles' deployment permissions or an application deployment. |
 | 4 | Candidate storage path verified | The private, versioned, SSE-S3 artifact bucket is provisioned with TLS-only bucket policy, public-access blocks, and bucket-owner enforced ownership. The successful candidate publication exercised the scoped artifact write/read path. |
-| 5 | Planning and private review exercised | Successful planning run `47407257095` and private review `47415203081` verified the saved binary, JSON, record, and stable-resource preservation. That plan is superseded by the bootstrap configuration change above; the refreshed candidate and plan require their own review. |
+| 5 | Complete; exact private review/apply exercised | Preparation `47434952649` and activation `47447090199` bound private binary/JSON/record/input versions, configuration and state. Their approved exact files were applied and consumed; stale/expired/altered inputs fail closed. Do not reuse historical plans. |
 | 6 | Complete; adopted baseline verified | Auth and Core `stable` aliases point to immutable version `1`; API integrations and qualified permissions were verified, and all five bounded smoke checks passed. These two versions are the initial adoption baseline. The candidate publisher's run `47122366694` is not this baseline. |
 | 7 | Implemented; bounded release exercised | Candidate publication, exact reviewed prepare, isolated migration validation, and exact reviewed activation completed for the same candidate with serialized protected jobs. The combined full_deploy mode has fixture coverage but was not invoked for this historical candidate. |
 | 8 | Complete; exact prepare applied and verified | Run `47437554682` applied the user-authorized saved plan after `dev` approval: 0 added, 2 changed, 0 destroyed. Candidate runner/alias checks and unchanged serving application/stable-alias fingerprints passed. No migration, activation, or active-pointer promotion ran. |
 | 9 | Complete; candidate migration histories validated | Run `47442098847` validated the exact candidate through OIDC: Auth runner version 4 and Core runner version 3 matched their candidate code hashes and manifests. Both validations succeeded with no pending migrations; history SHA-256 values are recorded below. No SQL was applied. |
 | 10 | Complete; active release verified | Run `47461640219` passed the fresh dev approval, applied the exact no-op activation plan, revalidated migration histories without SQL, verified stable aliases/integrations and public/authenticated smoke, and conditionally promoted active.json. Independent S3 read-back matched the exact version/digest and SSE-S3. |
-| 11 | Cleanup path exercised; partial | Cleanup run `47451911467` removed and verified one expired private diagnostic version while preserving the current activation plan. Fixture tests pass. Ongoing retention reporting and release-pruning evidence remain outstanding. |
-| 12 | Approval gates observed; recovery closure pending | Failure, expiry, cancellation, and approval-serialization fixtures pass. Prepare run `47437554682` and activation run `47461640219` demonstrate separate dev approvals. Retention/recovery closure and bounded rollback evidence remain outstanding; existing cost estimates and their attribution limits are recorded below. |
+| 11 | Complete; bounded retention verified | Run `47464304160` removed/verified eight consumed versions; scheduled run `47464097118` removed one expired version. No overdue versions remain. The sanitized report has verified 30-day retention; all 103 release versions remain identical. Automatic phase cleanup and the operator-reviewed pruning runbook are merged. GitHub scheduling is best effort. |
+| 12 | Complete for bounded dev acceptance | Both dev approvals, real cold install/check blocking, failed migration/smoke, cancellation/stale-plan rejection, mocked alias-only rollback and the recovery runbook are recorded. The separately approved 0/1/0 CI capability plan is applied in policy v5 and effective scope is simulated. Verification/cost limits remain explicit above. |
 
 Step 9 evidence for candidate commit `a49616a69cde3dbab6c6713330f93cf6bd2ad22e`,
 candidate record SHA-256
@@ -376,7 +552,7 @@ reason that payer-side Cost Explorer resource granularity is opt-in; enabling
 it was not attempted. GitHub hosted-runner charges are outside AWS Cost Explorer
 and were not measured here.
 
-The `$10` monthly dev budget is healthy at `$2.944` actual and `$26.746`
+The `$10` monthly dev budget reports `$2.944` actual and `$26.746`
 forecast. Its single configured notification is an actual-cost email alert at
 80% (`$8`); notification state is `OK`. There is no forecasted-cost alert.
 Cost Explorer's current gross monthly forecast excluding credits is `$26.274`;
@@ -785,31 +961,31 @@ Record observed alias targets separately from smoke-test status. If activation s
 
 ### D. Retention and recovery
 
-11. Remove consumed plans promptly and sweep abandoned plan object versions within 24 hours with the plan-only cleanup role. Monitor overdue cleanup and retain sanitized reports for 30 days. Keep active, alias-referenced, and at least one previous stable release with its artifacts. Document operator-reviewed pruning of older releases and Lambda versions after checking references, state ownership, and S3 object versions.
-12. Exercise the two independent approval gates once on a reviewed dev release. Test failure, cancellation, stale-plan, and rollback paths with offline or non-mutating fixtures where possible. Record bounded live evidence for the actual release and complete the recovery runbook. Reuse the existing dev budget and alerts. Check current credits, expiry, and the incremental storage, workflow, and migration cost before enabling routine use.
+11. **Complete for the documented dev retention policy.** Remove consumed plans promptly and sweep abandoned plan object versions within 24 hours with the plan-only cleanup role. Monitor overdue cleanup and retain sanitized reports for 30 days. Keep active, alias-referenced, and at least one previous stable release with its artifacts. Document operator-reviewed pruning of older releases and Lambda versions after checking references, state ownership, and S3 object versions.
+12. **Complete for bounded dev acceptance.** Exercise the two independent approval gates once on a reviewed dev release. Test failure, cancellation, stale-plan, and rollback paths with offline or non-mutating fixtures where possible. Record bounded live evidence for the actual release and complete the recovery runbook. Reuse the existing dev budget and alerts. Check current credits, expiry, and the incremental storage, workflow, and migration cost before enabling routine use.
 
 ## Acceptance criteria
 
 ### CI
 
-- [ ] PRs and `main` pushes run the pinned credential-free checks, including the shared PostgreSQL fixtures and both Terraform roots. Failures block the required check.
-- [ ] Each Node project installs from its frozen lockfile even on a cache hit. Node comes from `.nvmrc` and pnpm pins agree across projects.
-- [ ] The four release ZIPs pass layout, reproducibility, architecture, size, and digest checks. Migration manifests retain their service-specific validation.
+- [x] PRs and `main` pushes run the pinned credential-free checks, including the shared PostgreSQL fixtures and both Terraform roots. Failures block the required check.
+- [x] Each Node project installs from its frozen lockfile even on a cache hit. Node comes from `.nvmrc` and pnpm pins agree across projects.
+- [x] The four release ZIPs pass layout, reproducibility, architecture, size, and digest checks. Migration manifests retain their service-specific validation.
 
 ### AWS and approval
 
-- [ ] Offline IAM guardrails are clear before AWS workflow enablement. Bootstrap owns OIDC trust and roles. CI jobs cannot alter that trust, broaden PassRole, read AWS secret values, trigger administrative bootstrap or rotation, or execute untrusted PR code with AWS credentials.
-- [ ] Trusted workflows consume the existing account, region, and state contract using OIDC. The plan role cannot apply. The cleanup role can remove private plans only.
-- [ ] Dev deploys only by manual dispatch on trusted `main`. Each apply uses the same Terraform version and exact saved file reviewed for its phase. A real workflow exercise demonstrates two separate approvals.
-- [ ] Review material remains private. Public summaries and failure output are sanitized. Mismatched, stale, expired, unexpected, or sensitive plans stop pending the required review.
+- [x] Offline IAM guardrails are clear before AWS workflow enablement. Bootstrap owns OIDC trust and roles. CI jobs cannot alter that trust, broaden PassRole, read AWS secret values, trigger administrative bootstrap or rotation, or execute untrusted PR code with AWS credentials.
+- [x] Trusted workflows consume the existing account, region, and state contract using OIDC. The plan role cannot apply. The cleanup role can remove private plans only.
+- [x] Dev deploys only by manual dispatch on trusted `main`. Each apply uses the same Terraform version and exact saved file reviewed for its phase. A real workflow exercise demonstrates two separate approvals.
+- [x] Review material remains private. Public summaries and failure output are sanitized. Mismatched, stale, expired, unexpected, or sensitive plans stop pending the required review.
 
 ### Release and operation
 
 - [x] Step 6 adoption preserves the existing API and routes traffic through Terraform-owned stable aliases. Preparation must leave the serving code and configuration intact.
-- [ ] Qualified Auth/Core migrations use their own protocol and verified artifact/history identities. Failure or uncertainty prevents activation, including after the approval wait. Unchanged services retain their releases.
-- [ ] The dev smoke checks pass against the recorded release and preserve existing authorization, runtime hardening, and aggregate connection headroom.
-- [ ] Used and abandoned private plans are removed within the required retention window. Reports and rollback inputs are retained. Recovery covers failed migration, smoke failure, and cancellation without automatic SQL rollback.
-- [ ] Incremental pipeline consumption fits the existing dev budget and account constraints.
+- [x] Qualified Auth/Core migrations use their own protocol and verified artifact/history identities. Failure or uncertainty prevents activation, including after the approval wait. Unchanged services retain their releases.
+- [x] The dev smoke checks pass against the recorded release and preserve existing authorization, runtime hardening, and aggregate connection headroom.
+- [x] Consumed plans are removed and abandoned plans use the documented 24-hour age policy with best-effort hourly sweeping. Sanitized reports are retained for 30 days and rollback inputs are preserved. Recovery covers failed migration, smoke failure, and cancellation without automatic SQL rollback; this is not a hard physical-deletion SLA.
+- [x] Existing budget, credit expiry and account constraints are reviewed for bounded manual dev use, with the aggregate-forecast and unmeasured incremental/runner-cost limits explicitly retained above; numerical $10 budget fit is not asserted.
 
 ## Decisions
 

@@ -184,6 +184,21 @@ class PromoteActiveReleaseTests(unittest.TestCase):
         put_pointer.assert_not_called()
         self.assertFalse(output_path.exists())
 
+        # A failed smoke must block the real CLI writer too, even with clean migrations.
+        migration_path.write_text(__import__("json").dumps(self.migrations))
+        smoke_path.write_text(
+            __import__("json").dumps({**self.smoke, "all_passed": False})
+        )
+        with (
+            mock.patch.object(sys, "argv", argv),
+            mock.patch.object(promotion, "verify_deployment_identity"),
+            mock.patch.object(promotion, "verified_alias_version", return_value="1"),
+            mock.patch.object(promotion, "put_active_pointer") as smoke_put,
+        ):
+            self.assertEqual(promotion.main(), 1)
+        smoke_put.assert_not_called()
+        self.assertFalse(output_path.exists())
+
     def test_missing_exact_object_versions_blocks_promotion(self):
         self.candidate["services"]["auth"]["artifacts"]["migration"][
             "s3_version_id"
