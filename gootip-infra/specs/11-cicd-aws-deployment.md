@@ -119,6 +119,45 @@ and verified its published code hash before invocation. The isolated mode made
 one `validate` request per service, Auth first. Prepare and activation jobs were
 skipped; no apply runner, Terraform, activation, or `active.json` promotion ran.
 
+### Recovery runbook — offline and read-only paths
+
+- **Plan or approval failure/cancellation before apply:** stop and retain the
+  sanitized diagnostic and exact plan record. The concurrency group prevents a
+  later run from cancelling an in-progress run; a manual cancellation still
+  stops it. Downstream activation requires successful prerequisites and has no
+  `always()` promotion path. Do not apply a partial or expired plan. Recheck the
+  exact plan digest, configuration, state identity, and expiry before any
+  separately reviewed retry.
+- **Uncertain activation or interruption after apply:** freeze subsequent
+  releases. Do not promote `active.json` or retry activation. Reconcile the
+  exact run and saved plan against Terraform state, both stable alias targets,
+  candidate function versions/code hashes, and current Auth/Core migration
+  histories using the qualified `validate` protocol. If the aliases diverged
+  from the intended candidate, prepare a fresh Terraform plan that restores
+  only the previously verified compatible function versions; review and
+  approve that exact saved plan before applying. Verify both aliases and run
+  bounded smoke checks afterward. Never directly edit an alias or automatically
+  roll back database history, credentials, or signing state.
+- **Pointer-write interruption:** first determine from the exact S3 object
+  versions whether the conditional promotion committed. Reconcile the pointer,
+  aliases, and candidate record before deciding whether a new release record
+  is needed. The pointer write is last and uses the prior ETag (or
+  `If-None-Match: *`); never repeat it blindly.
+
+The failed-migration fixture exercises the promotion entry point with all AWS
+calls mocked and asserts that the active-pointer writer is never called and no
+promotion result is emitted. Workflow-contract fixtures also assert that
+promotion follows successful migration revalidation and bounded smoke checks,
+and is not run with `always()`. These checks do not simulate a Terraform alias
+rollback. `test_publish_release_artifacts` separately verifies that the prior
+active-record digest and S3 VersionId are retained as recovery inputs; an alias
+rollback still requires its own reviewed Terraform plan.
+
+After adding the failure-path fixture, the focused release/retention set passed
+20 tests. Both `scripts/verify_fast.sh` and `scripts/verify_full.sh` passed with
+328 tests, 3 deselected, and 80 subtests; the full check also passed the three
+offline IAM guardrail tests and configuration-rendering checks.
+
 Active-pointer permission was checked separately against the latest recorded
 applied deployment policy: policy version `v3` was verified as attached after a
 plan that changed only exact Auth/Core alias and function-configuration reads.
@@ -136,22 +175,23 @@ is bound to candidate commit
 `releases/dev/candidates/a49616a69cde3dbab6c6713330f93cf6bd2ad22e/47434083168/4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2.json`,
 VersionId `Y4zooPwcz9lTJqbMYQhzwWktFdF.xDSB`, and record SHA-256
 `4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2`.
-Its private plan record matches the current configuration digest and recorded
-state identity (lineage `f4031d9b-2183-c01e-38b7-9637ee7e7f07`, serial `109`,
-state object VersionId `vsbWQYtykpnFf7SUufw.MMZIhk8FeYlV`). The exact plan SHA-256
-is `6b7b3a86149516f9f2c98ef7f8771271cb567b95617ec083d19d194da767dd50`;
+At `2026-12-05T00:21:15Z`, its private plan record still matched the current
+configuration digest and state identity (lineage
+`f4031d9b-2183-c01e-38b7-9637ee7e7f07`, serial `109`, state object VersionId
+`vsbWQYtykpnFf7SUufw.MMZIhk8FeYlV`). The exact plan SHA-256 is
+`6b7b3a86149516f9f2c98ef7f8771271cb567b95617ec083d19d194da767dd50`;
 it records zero create, update, delete, or replacement actions and expires
 `2026-12-05T23:31:08Z`. Preserve this plan while those identities and expiry
 remain valid; it is not applied. Successful step-9 validation evidence remains
 validate-only and is reused, not rerun.
 
-Read-only IAM simulation for the deployment role and exact active-pointer ARN
-returned `explicitDeny` with `AllowedByOrganizations: false`. The caller cannot
-list the applicable Organizations policies, so the controlling policy is
-unknown. No Organizations change, IAM apply, activation, or pointer write was
-made; an IAM allow alone would not clear this effective denial. Do not promote
-until an authorized read-only investigation and a separately approved
-permission change establish the required effective access.
+The role-policy simulation for the exact active-pointer ARN returned
+`explicitDeny` with `AllowedByOrganizations: false` under its supplied context.
+This is not proof of the actual OIDC job's `PutObject` outcome, and it does not
+identify an Organizations policy. No Organizations change, IAM apply,
+activation, or pointer write was made. Do not promote until an authorized
+read-only investigation identifies the applicable policy and effective access
+is established through a separately approved change.
 
 Cleanup workflow run
 [47451911467](https://github.com/matiasalbarenque/Gootip/actions/runs/47451911467)
@@ -162,21 +202,83 @@ VersionId `0n54Qcl1n6b71eoizq9IKnAbt.6uOIyl`. A post-run version listing confirm
 that exact version is absent and the current activation plan VersionId
 `Zd04rF29GPu0WV7MFoJH03W2zqUsvLsm` remains. No release artifact was targeted.
 
-Focused fixture tests passed on 2026-12-05: 28 tests across private-plan
+The initial focused fixture run passed 28 tests across private-plan
 cleanup, promotion validation, plan expiry, migration validation, smoke checks,
 and deployment workflow contracts. They cover failed migration/smoke evidence,
 expired plans, cancellation retention, and serialized approvals without
 mutating a release. No live rollback or two-approval activation was exercised;
 those acceptance items remain open.
 
-The existing monthly dev budget is $10 with an actual-cost alert at 80%.
-As of 2026-12-05, AWS reports the budget healthy, month-to-date actual spend
-`$2.944`, and forecast spend `$26.746`; December 1–5 Cost Explorer usage is
-estimated at `$2.9441`. The account plan is `FREE` and `ACTIVE`, with `$117.468491`
-remaining credits expiring `2027-04-08T15:54:39Z`; no Free Tier usage entries
-were returned. The forecast exceeds the budget despite current health. Do not
-enable routine deployment use until the forecast and incremental pipeline
-consumption are reviewed against the existing budget and alerts.
+### Follow-up cost attribution and OIDC context — 2026-12-05
+
+CloudTrail event `1cf11598-0a93-444b-9412-8825f0c54481` confirms run
+`47447090199` assumed `gootip-ci-deployment` through GitHub OIDC with subject
+`repo:matiasalbarenque@47302620/Gootip@1448606097:environment:dev`, audience
+`sts.amazonaws.com`, and session `step10-resolve-47447090199`. The trust policy
+requires that exact subject and audience. That job resolved the candidate and
+created a plan; it did not attempt `s3:PutObject` on `active.json`.
+
+The earlier `SimulatePrincipalPolicy` request was **not** a replay of the job's
+S3 request. It simulated the IAM role and supplied only
+`aws:SecureTransport=true` and `s3:ResourceAccount=254234664925`; it did not
+execute under the OIDC session or provide an observed `PutObject` request
+context. It returned `AllowedByOrganizations=false`, which is a useful warning
+for that simulated context, not proof of the job's active-pointer outcome and
+not identification of an SCP statement or condition. `ListPoliciesForTarget`
+is denied to both available local principals. The missing read path is an
+authorized Organizations management-account principal able to call
+`organizations:ListParents`, `organizations:ListPoliciesForTarget`, and
+`organizations:DescribePolicy` to enumerate the account's root/OU/account
+attachment chain and read each applicable SCP. Alternatively, an Organizations
+administrator can provide that chain and the exact policy JSON and confirm
+which statement/condition applies to this role and resource. No Organizations
+or IAM change is indicated for diagnosis.
+
+Cost Explorer data is estimated for **2026-12-01 through 2026-12-04**
+(exclusive end date 2026-12-05), and excludes Credit/Refund records for gross
+usage. The service/usage breakdown is:
+
+| Service / usage | Gross cost (USD) | Attribution |
+| --- | ---: | --- |
+| RDS `db.t3.micro` instance | 1.4760 | Existing dev database |
+| RDS GP2 storage and transfer | 0.2535 | Existing dev database |
+| VPC endpoint hours and bytes | 0.8300 | Existing required Secrets Manager endpoint |
+| Secrets Manager secrets and requests | 0.3139 | Existing application/runtime secrets |
+| EC2 Other, gp3 volume | 0.0680 | Existing support infrastructure |
+| EC2 `t4g.micro` compute | 0.0001 | Existing support infrastructure |
+| S3 requests, storage, and transfer | 0.0026 | Account total; may include SPEC 11 artifact/plan activity |
+| API Gateway | 0.000008 | Existing API |
+| Lambda, KMS, CloudWatch, SNS, Glue | 0.0000 | No gross charge reported in this period |
+| **Total gross usage** | **2.9441** | Estimated |
+
+Credit records total `-$2.9441` for the same period, effectively offsetting
+reported gross usage to zero so far. This is consistent with the `FREE`/`ACTIVE`
+account plan, which showed `$117.468491` remaining and expiry
+`2027-04-08T15:54:39Z`. Credits affect the amount payable while eligible and
+unexpired; they do not change this budget's usage calculation, which explicitly
+excludes credits. Cost Explorer resource-level attribution is not enabled at
+the payer, so the exact SPEC 11 S3 increment cannot be separated from the
+account-wide S3 total. The resource-level query was denied with the explicit
+reason that payer-side Cost Explorer resource granularity is opt-in; enabling
+it was not attempted. GitHub hosted-runner charges are outside AWS Cost Explorer
+and were not measured here.
+
+The `$10` monthly dev budget is healthy at `$2.944` actual and `$26.746`
+forecast. Its single configured notification is an actual-cost email alert at
+80% (`$8`); notification state is `OK`. There is no forecasted-cost alert.
+Cost Explorer's current gross monthly forecast excluding credits is `$26.274`;
+the two AWS forecast products differ by about `$0.47`, but both are materially
+above budget. The forecast is not a charge certainty, and the data is estimated.
+The main recurring cost drivers are the existing RDS instance and VPC endpoint,
+not the release workflow. An offline savings scenario to evaluate—not apply—is
+scheduled RDS stop/start during agreed idle hours; at the observed instance
+rate, a 12-hour daily stop could save roughly `$5.54` per 30-day month in
+compute, while leaving storage and backup costs. Confirm application,
+migration, and operator availability before proposing any such change. While
+credits cover eligible charges, that saving preserves credits rather than
+reducing the current cash bill; after credits expire or are exhausted, it could
+reduce cash charges. Keep the required VPC endpoint and do not remove it for
+savings.
 
 Local verification on 2026-11-13:
 

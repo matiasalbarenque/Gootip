@@ -64,6 +64,7 @@ class DeploymentWorkflowContractTests(unittest.TestCase):
         self.assertLess(activation_plan, activate)
         self.assertLess(smoke, promote)
         self.assertIn("Revalidate release state and migration evidence", source[activate:])
+        self.assertNotIn("if: always()", source[activate:])
 
     def test_workflow_has_no_unapproved_trigger_or_unconditional_active_write(self):
         source = WORKFLOW.read_text()
