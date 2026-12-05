@@ -101,7 +101,7 @@ Lambda versions, aliases, or IAM. It completes pagination before deletion and
 lists again afterward. A failed deletion or verification fails the job. Reports
 contain only status, timestamps, ages and counts; raw plans, state, private logs,
 S3 keys and object versions are excluded from the public report. The sanitized
-`plan-cleanup-report-<run-id>` artifact is retained for **30 days**, including a
+`plan-cleanup-report-<run-id>-<scope-hash>` artifact is retained for **30 days**, including a
 failure report when the cleanup script fails.
 
 Successful prepare/activation jobs call the same cleanup workflow for their exact

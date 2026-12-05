@@ -16,6 +16,7 @@ class PlanRetentionWorkflowTests(unittest.TestCase):
         upload = workflow.split("uses: actions/upload-artifact", 1)[1]
         self.assertIn("path: ${{ runner.temp }}/plan-cleanup-report.json", upload)
         self.assertIn("retention-days: 30", upload)
+        self.assertIn("name: plan-cleanup-report-${{ github.run_id }}-${{ steps.cleanup.outputs.report_id }}", upload)
         self.assertNotIn("terraform.tfplan", upload)
         self.assertNotIn("terraform-plan.json", upload)
         self.assertNotIn("terraform apply", workflow)

@@ -54,6 +54,7 @@ jobs:
           role-duration-seconds: 900
           allowed-account-ids: "254234664925"
       - name: Remove expired and explicitly consumed private plan versions
+        id: cleanup
         shell: bash
         env:
           PROBE_KEY: ${{ inputs.probe_key }}
@@ -61,6 +62,8 @@ jobs:
           CONSUMED_PREFIXES: ${{ inputs.consumed_prefixes || '[]' }}
         run: |
           set -euo pipefail
+          report_id="$(printf '%s\n' "$CONSUMED_PREFIXES" "$PROBE_KEY" "$PROBE_VERSION_ID" | sha256sum | cut -c1-16)"
+          echo "report_id=$report_id" >>"$GITHUB_OUTPUT"
           if [[ -n "$PROBE_KEY" || -n "$PROBE_VERSION_ID" ]]; then
             [[ -n "$PROBE_KEY" && -n "$PROBE_VERSION_ID" ]]
             python3 gootip-infra/scripts/cleanup_private_plans.py \
@@ -77,7 +80,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: plan-cleanup-report-${{ github.run_id }}
+          name: plan-cleanup-report-${{ github.run_id }}-${{ steps.cleanup.outputs.report_id }}
           path: ${{ runner.temp }}/plan-cleanup-report.json
           retention-days: 30
           if-no-files-found: warn
