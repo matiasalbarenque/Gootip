@@ -1,6 +1,12 @@
 name: Expire private dev Terraform plans
 
 on:
+  workflow_call:
+    inputs:
+      consumed_prefixes:
+        required: false
+        default: "[]"
+        type: string
   workflow_dispatch:
     inputs:
       probe_key:
@@ -10,6 +16,11 @@ on:
       probe_version_id:
         description: Exact S3 VersionId to remove for the isolated uploader probe
         required: false
+        type: string
+      consumed_prefixes:
+        description: JSON array of exact consumed plans/<id>/<run>/<phase>/ prefixes; never an unconsumed plan
+        required: false
+        default: "[]"
         type: string
   schedule:
     - cron: "17 * * * *"
@@ -24,7 +35,7 @@ concurrency:
 jobs:
   cleanup:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write
@@ -42,18 +53,34 @@ jobs:
           role-session-name: plan-cleanup-${{ github.run_id }}
           role-duration-seconds: 900
           allowed-account-ids: "254234664925"
-      - name: Remove only plan object versions older than 24 hours
+      - name: Remove expired and explicitly consumed private plan versions
+        id: cleanup
         shell: bash
         env:
           PROBE_KEY: ${{ inputs.probe_key }}
           PROBE_VERSION_ID: ${{ inputs.probe_version_id }}
+          CONSUMED_PREFIXES: ${{ inputs.consumed_prefixes || '[]' }}
         run: |
           set -euo pipefail
+          report_id="$(printf '%s\n' "$CONSUMED_PREFIXES" "$PROBE_KEY" "$PROBE_VERSION_ID" | sha256sum | cut -c1-16)"
+          echo "report_id=$report_id" >>"$GITHUB_OUTPUT"
           if [[ -n "$PROBE_KEY" || -n "$PROBE_VERSION_ID" ]]; then
             [[ -n "$PROBE_KEY" && -n "$PROBE_VERSION_ID" ]]
             python3 gootip-infra/scripts/cleanup_private_plans.py \
               --exact-key "$PROBE_KEY" \
-              --exact-version-id "$PROBE_VERSION_ID"
+              --exact-version-id "$PROBE_VERSION_ID" \
+              --consumed-prefixes "$CONSUMED_PREFIXES" \
+              --report "$RUNNER_TEMP/plan-cleanup-report.json"
           else
-            python3 gootip-infra/scripts/cleanup_private_plans.py
+            python3 gootip-infra/scripts/cleanup_private_plans.py \
+              --consumed-prefixes "$CONSUMED_PREFIXES" \
+              --report "$RUNNER_TEMP/plan-cleanup-report.json"
           fi
+      - name: Retain only the sanitized cleanup report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan-cleanup-report-${{ github.run_id }}-${{ steps.cleanup.outputs.report_id }}
+          path: ${{ runner.temp }}/plan-cleanup-report.json
+          retention-days: 30
+          if-no-files-found: warn

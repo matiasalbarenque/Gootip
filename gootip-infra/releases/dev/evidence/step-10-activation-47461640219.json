@@ -1,0 +1,42 @@
+{
+  "active_pointer": {
+    "encryption": "AES256",
+    "independently_verified": true,
+    "key": "releases/dev/active.json",
+    "sha256": "2fe49b0c95b688a6415238b7b2436eeee9ea132f512815b2556996b1cb0dc532",
+    "version_id": "nDrQojtbUmerHuET8JpkSAkJFKRiMkVJ"
+  },
+  "auth_runner_version": "4",
+  "authenticated_smoke_passed": true,
+  "candidate_commit": "a49616a69cde3dbab6c6713330f93cf6bd2ad22e",
+  "core_runner_version": "3",
+  "disposable_product_archived": true,
+  "environment_approval": {
+    "agent_emitted_approval": false,
+    "approved_by": "matiasalbarenque",
+    "environment": "dev"
+  },
+  "migration_history_unchanged": true,
+  "plan_sha256": "6b7b3a86149516f9f2c98ef7f8771271cb567b95617ec083d19d194da767dd50",
+  "public_smoke_passed": true,
+  "run_id": "47461640219",
+  "run_url": "https://github.com/matiasalbarenque/Gootip/actions/runs/47461640219",
+  "session_revoked": true,
+  "sql_applied": false,
+  "stable_versions": {
+    "auth": "1",
+    "core": "1"
+  },
+  "state": {
+    "lineage": "f4031d9b-2183-c01e-38b7-9637ee7e7f07",
+    "s3_version_id": "NVhzjD8dJ66Mm6Vl7gcMqEfzjwspH1DQ",
+    "serial": 110
+  },
+  "terraform_actions": {
+    "create": 0,
+    "delete": 0,
+    "update": 0
+  },
+  "verified_at": "2026-12-05T01:37:24.945000+00:00",
+  "workflow_commit": "305da49df5c245f286762ade7597358611a2e26c"
+}
