@@ -45,10 +45,9 @@
 // SessionStore (persisted): src/stores/session.store.ts
 // { email: string | undefined }
 // Reuses the current persisted shape moved out of auth.store.ts.
-
-// Env
-// NEXT_PUBLIC_BETTER_AUTH_URL=https://auth.midominio.com
 ```
+
+For local development, set `NEXT_PUBLIC_BETTER_AUTH_URL=http://localhost:3000` in `.env.local` and run the frontend on port `3001`. On the production build environment, set `NEXT_PUBLIC_BETTER_AUTH_URL` to the public Gootip Auth origin, such as `https://auth.midominio.com`. Use the origin alone in both environments. The client appends `/api/auth`.
 
 Conventions:
 
