@@ -18,7 +18,7 @@
 - Sign-up form collects `name`, `email`, `password` and calls `signUp.email`.
 - Fetch the JWT from `GET /api/auth/token` after success and store it in `src/stores/auth.store.ts` without `persist` (memory only).
 - Move the current persisted `email` state from `src/stores/auth.store.ts` into a new `src/stores/session.store.ts`.
-- Update `src/typings/stores/app.store.ts` with `AuthStore` (token) and `SessionStore` (persisted email) types.
+- Update the `AuthStore` type in `src/typings/stores/app.store.ts` and define `SessionStore` in `src/typings/stores/session.store.ts`.
 - Show inline English error messages and loading state on `Continue`.
 - Redirect to `/` on success and back to `/login` with `Session expired` when the 15-minute token expires.
 - Keep `src/components/auth/social-buttons.tsx` visual-only.
@@ -61,7 +61,7 @@ Conventions:
 1. Install `better-auth` via `pnpm add better-auth`. Manual: `pnpm build` compiles.
 2. Use Zod in `src/constants/env.ts` to trim `NEXT_PUBLIC_BETTER_AUTH_URL` and require an HTTP(S) URL. Create `src/lib/auth-client.ts` with `createAuthClient({ baseURL: ENV.NEXT_PUBLIC_BETTER_AUTH_URL })`. Manual: `pnpm tsc --noEmit` passes.
 3. Add `NEXT_PUBLIC_BETTER_AUTH_URL` to `.env.local` for dev. Manual: the client uses the Gootip Auth origin and resolves its default `/api/auth` base path.
-4. Split stores: rewrite `src/stores/auth.store.ts` as in-memory token store, create `src/stores/session.store.ts` with the moved persisted email shape, update `src/typings/stores/app.store.ts`. Manual: `pnpm tsc --noEmit` passes, no `persist` import remains in `auth.store.ts`.
+4. Split the stores: keep the token in memory in `src/stores/auth.store.ts` and persist the email in `src/stores/session.store.ts`. Define their types in `src/typings/stores/app.store.ts` and `src/typings/stores/session.store.ts`, respectively. Manual: `pnpm tsc --noEmit` passes and `auth.store.ts` has no `persist` import.
 5. Convert `src/components/auth/sign-in-card.tsx` to `'use client'` with `sign-in` / `sign-up` tabs, controlled inputs, `signIn.email` / `signUp.email`, then `GET /token`, storing the JWT in `useAuthStore`. Manual: `pnpm dev --port 3001` shows both tabs, invalid credentials show an inline error, no console errors.
 6. Wire `src/app/login/page.tsx` to redirect authenticated users to `/` and expired sessions back to `/login`. Manual: login lands on `/`, waiting past expiry (or clearing the token) shows `Session expired`.
 7. Run `pnpm lint`, `pnpm format:check`, `pnpm tsc --noEmit`. Manual: all pass with no new test files.
