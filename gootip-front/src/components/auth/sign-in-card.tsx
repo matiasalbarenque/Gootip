@@ -1,3 +1,5 @@
+'use client';
+
 import { SocialButtons } from '@/components/auth/social-buttons';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,12 +29,14 @@ export const SignInCard = () => {
         <CardDescription>Sign in to your account to continue</CardDescription>
       </CardHeader>
       <CardPanel>
-        <form action="#" className="flex flex-col gap-4">
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => event.preventDefault()}
+        >
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">Email</Label>
             <Input
               id="email"
-              name="email"
               placeholder="you@example.com"
               required
               type="email"
@@ -43,7 +47,6 @@ export const SignInCard = () => {
             <Label htmlFor="password">Password</Label>
             <Input
               id="password"
-              name="password"
               placeholder="Your password"
               required
               type="password"
@@ -52,12 +55,13 @@ export const SignInCard = () => {
           </div>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Checkbox id="remember-me" name="remember-me" />
+              <Checkbox id="remember-me" />
               <Label htmlFor="remember-me">Remember me</Label>
             </div>
             <a
               className="text-sm font-medium underline-offset-4 hover:underline"
               href="#"
+              onClick={(event) => event.preventDefault()}
             >
               Forgot your password?
             </a>
@@ -79,6 +83,7 @@ export const SignInCard = () => {
           <a
             className="font-medium text-foreground underline-offset-4 hover:underline"
             href="#"
+            onClick={(event) => event.preventDefault()}
           >
             Sign up
           </a>
