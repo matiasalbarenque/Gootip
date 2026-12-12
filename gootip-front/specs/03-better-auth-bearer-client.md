@@ -10,6 +10,7 @@
 **In:**
 
 - Install `better-auth` in `gootip-store` with `pnpm add better-auth`.
+- Read and validate environment variables with Zod in `src/constants/env.ts` and export `ENV` for consumers.
 - Create `src/lib/auth-client.ts` exporting a `createAuthClient` instance configured with `NEXT_PUBLIC_BETTER_AUTH_URL`.
 - Add `NEXT_PUBLIC_BETTER_AUTH_URL` to local env and document its prod value as the public application origin (Gateway or `https://auth.midominio.com`, without `/api/auth`).
 - Convert `src/components/auth/sign-in-card.tsx` into a client component with `Sign in` / `Sign up` tabs.
@@ -29,7 +30,7 @@
 - Refresh token or silent session renewal.
 - Dedicated `/signup` or forgot-password routes.
 - Email verification flow (user stays `emailVerified: false`).
-- Zod or schema-based validation beyond native HTML plus server errors.
+- Schema-based form validation beyond native HTML plus server errors.
 - Persisting the access token in `localStorage` or cookies.
 - Server Component session reads.
 - Tests.
@@ -59,7 +60,7 @@ Conventions:
 ## Implementation plan
 
 1. Install `better-auth` via `pnpm add better-auth`. Manual: `pnpm build` compiles.
-2. Create `src/lib/auth-client.ts` with `createAuthClient({ baseURL: process.env.NEXT_PUBLIC_BETTER_AUTH_URL })` and a missing-env guard. Manual: `pnpm tsc --noEmit` passes.
+2. Use Zod in `src/constants/env.ts` to trim `NEXT_PUBLIC_BETTER_AUTH_URL` and require an HTTP(S) URL. Create `src/lib/auth-client.ts` with `createAuthClient({ baseURL: ENV.NEXT_PUBLIC_BETTER_AUTH_URL })`. Manual: `pnpm tsc --noEmit` passes.
 3. Add `NEXT_PUBLIC_BETTER_AUTH_URL` to `.env.local` for dev. Manual: the client uses the Gootip Auth origin and resolves its default `/api/auth` base path.
 4. Split stores: rewrite `src/stores/auth.store.ts` as in-memory token store, create `src/stores/session.store.ts` with the moved persisted email shape, update `src/typings/stores/app.store.ts`. Manual: `pnpm tsc --noEmit` passes, no `persist` import remains in `auth.store.ts`.
 5. Convert `src/components/auth/sign-in-card.tsx` to `'use client'` with `sign-in` / `sign-up` tabs, controlled inputs, `signIn.email` / `signUp.email`, then `GET /token`, storing the JWT in `useAuthStore`. Manual: `pnpm dev --port 3001` shows both tabs, invalid credentials show an inline error, no console errors.

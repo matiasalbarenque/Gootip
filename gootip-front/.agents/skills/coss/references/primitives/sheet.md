@@ -48,8 +48,8 @@ import {
     <SheetHeader>
       <SheetTitle>Are you absolutely sure?</SheetTitle>
       <SheetDescription>
-        This action cannot be undone. This will permanently delete your account
-        and remove your data from our servers.
+        This action cannot be undone. This will permanently delete your account and remove your data
+        from our servers.
       </SheetDescription>
     </SheetHeader>
     <SheetPanel>Content</SheetPanel>
@@ -70,9 +70,7 @@ Sheet from the right side with form:
 
 ```tsx
 <Sheet>
-  <SheetTrigger render={<Button variant="outline" />}>
-    Edit Profile
-  </SheetTrigger>
+  <SheetTrigger render={<Button variant="outline" />}>Edit Profile</SheetTrigger>
   <SheetPopup side="right">
     <SheetHeader>
       <SheetTitle>Edit Profile</SheetTitle>

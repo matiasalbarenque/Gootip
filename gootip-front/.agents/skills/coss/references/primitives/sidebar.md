@@ -82,14 +82,10 @@ Sidebar with grouped navigation and footer:
         <SidebarGroupContent>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton render={<a href="/dashboard" />}>
-                Dashboard
-              </SidebarMenuButton>
+              <SidebarMenuButton render={<a href="/dashboard" />}>Dashboard</SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton render={<a href="/projects" />}>
-                Projects
-              </SidebarMenuButton>
+              <SidebarMenuButton render={<a href="/projects" />}>Projects</SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroupContent>

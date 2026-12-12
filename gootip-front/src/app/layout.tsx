@@ -21,8 +21,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: 'Gootip Store',
-  description:
-    'Gootip Store - A platform for buying and selling digital products.',
+  description: 'Gootip Store - A platform for buying and selling digital products.',
 };
 
 type RootLayoutProps = {

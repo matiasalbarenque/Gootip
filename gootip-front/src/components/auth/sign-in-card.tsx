@@ -29,29 +29,14 @@ export const SignInCard = () => {
         <CardDescription>Sign in to your account to continue</CardDescription>
       </CardHeader>
       <CardPanel>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => event.preventDefault()}
-        >
+        <form className="flex flex-col gap-4" onSubmit={(event) => event.preventDefault()}>
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              placeholder="you@example.com"
-              required
-              type="email"
-              size="lg"
-            />
+            <Input id="email" placeholder="you@example.com" required type="email" size="lg" />
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              placeholder="Your password"
-              required
-              type="password"
-              size="lg"
-            />
+            <Input id="password" placeholder="Your password" required type="password" size="lg" />
           </div>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">

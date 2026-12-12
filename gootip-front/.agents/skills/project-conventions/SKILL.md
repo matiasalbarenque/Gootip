@@ -92,9 +92,7 @@ type Order = {
 export const isOrder = (value: unknown): value is Order => {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Record<string, unknown>;
-  return (
-    typeof candidate.id === 'string' && typeof candidate.total === 'number'
-  );
+  return typeof candidate.id === 'string' && typeof candidate.total === 'number';
 };
 ```
 

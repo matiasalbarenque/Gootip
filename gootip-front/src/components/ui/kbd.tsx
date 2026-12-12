@@ -2,10 +2,7 @@ import type * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
-export function Kbd({
-  className,
-  ...props
-}: React.ComponentProps<'kbd'>): React.ReactElement {
+export function Kbd({ className, ...props }: React.ComponentProps<'kbd'>): React.ReactElement {
   return (
     <kbd
       className={cn(
@@ -18,10 +15,7 @@ export function Kbd({
   );
 }
 
-export function KbdGroup({
-  className,
-  ...props
-}: React.ComponentProps<'kbd'>): React.ReactElement {
+export function KbdGroup({ className, ...props }: React.ComponentProps<'kbd'>): React.ReactElement {
   return (
     <kbd
       className={cn('inline-flex items-center gap-1', className)}

@@ -18,7 +18,7 @@ Next.js 15.5.29 + React 19 + Tailwind CSS v4. Next.js 15 is required because the
 - `pnpm lint` (oxlint) and `pnpm format` (oxfmt). Check with `pnpm format:check`.
 - No `test` or `typecheck` script: typecheck via `pnpm tsc --noEmit`.
 - Verify UI work with `pnpm lint` + `pnpm tsc --noEmit`; run `pnpm build` when types are suspect. No test runner in repo — specs explicitly require no tests.
-- oxfmt enforces `singleQuote`, `printWidth: 80`, sorted imports (see `.oxfmtrc.json`).
+- oxfmt enforces `singleQuote`, sorted imports, and `printWidth: 100` (see `.oxfmtrc.json`).
 
 ## Structure
 

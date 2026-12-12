@@ -18,22 +18,13 @@ export const TopBar = () => {
     <header className="sticky top-0 z-50 border-b px-4 bg-lime-100">
       <div className="flex h-16 items-center gap-4">
         <div className="flex shrink-0 items-center">
-          <Button
-            aria-label="Open menu"
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
+          <Button aria-label="Open menu" size="icon" type="button" variant="ghost">
             <Menu />
           </Button>
         </div>
         <div className="flex flex-1 items-center justify-center">
           <div className="relative w-full max-w-md">
-            <Input
-              aria-label="Search products"
-              placeholder="Search products…"
-              type="search"
-            />
+            <Input aria-label="Search products" placeholder="Search products…" type="search" />
             <Search className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
           </div>
         </div>
@@ -50,12 +41,8 @@ export const TopBar = () => {
               </Avatar>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem render={<Link href="/login" />}>
-                Sign in
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<Link href="/login" />}>
-                Sign up
-              </DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/login" />}>Sign in</DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/login" />}>Sign up</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
