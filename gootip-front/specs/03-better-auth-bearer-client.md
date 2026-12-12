@@ -1,6 +1,6 @@
 # SPEC 03 — Better Auth bearer client for login and signup
 
-> **Status:** Draft
+> **Status:** Approved
 > **Depends on:** SPEC 02
 > **Date:** 2026-10-05
 > **Objective:** Wire the `/login` page to the Gootip Auth backend with a Better Auth bearer client supporting sign-in and sign-up tabs and an in-memory access token.
