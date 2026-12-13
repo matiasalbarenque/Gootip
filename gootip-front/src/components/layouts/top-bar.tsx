@@ -23,7 +23,7 @@ export const TopBar = () => {
           </Button>
         </div>
         <div className="flex flex-1 items-center justify-center">
-          <div className="relative w-full max-w-md">
+          <div className="w-full max-w-md">
             <Input aria-label="Search products" placeholder="Search products…" type="search" />
             <Search className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
           </div>

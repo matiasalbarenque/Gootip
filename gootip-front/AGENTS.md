@@ -34,6 +34,10 @@ Enforced by `.agents/skills/project-conventions/SKILL.md` — follow it on every
 
 - Kebab-case filenames and directories (`sign-in-card.tsx` exporting `SignInCard`); never camelCase/snake_case/PascalCase in paths.
 - Arrow functions for all custom functions/components/hooks (`const X = () => ...`), including async.
+- Accept component props as a typed `props` parameter. Destructure the props used by the component in a separate statement inside its body.
+- Use `import type` for type-only imports. Place internal type imports before internal value imports, after the existing dependency block.
+- Keep workflows with distinct responsibilities in separate components, even when their layouts look similar. Let page modules handle submission, API calls, and state updates. Reuse shared fields and presentation components.
+- The global CSS base layer sets `position: relative`. Declare `static`, `absolute`, `fixed`, or `sticky` with a utility when an element needs a different position.
 - No new `any`/`unknown`; type external payloads as `unknown` and narrow with a guard.
 - English-only specs, comments, and UI strings; translate touched non-English text in the same change.
 

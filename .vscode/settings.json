@@ -14,5 +14,17 @@
     "statusBar.noFolderBackground": "#511C1C",
     "statusBar.noFolderForeground": "#FEFBFB"
   },
-  "windowColors.baseColor": "#5c2020"
+  "windowColors.baseColor": "#5c2020",
+  "oxc.path.oxlint": "gootip-front/node_modules/oxlint/bin/oxlint",
+  "oxc.path.oxfmt": "gootip-front/node_modules/oxfmt/bin/oxfmt",
+  "oxc.useExecPath": true,
+  "[typescript][typescriptreact]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode",
+    "editor.formatOnSave": false,
+    "editor.codeActionsOnSave": {
+      "source.fixAll.oxc": "always",
+      "source.format.oxc": "always",
+      "source.organizeImports": "never"
+    }
+  }
 }

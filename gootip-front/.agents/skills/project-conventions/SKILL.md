@@ -42,6 +42,7 @@ Rules:
 - Prefer `const Name = (...) => ...` over `function Name(...)`
 - Applies to exported and internal functions
 - Applies to async functions: `const fetchOrders = async () => ...`
+- Accept component props as a typed `props` parameter and destructure them in a separate statement inside the component body.
 - Exception only for APIs requiring `function` semantics (never for plain components/helpers). Document exception inline when unavoidable.
 
 Good:
@@ -49,7 +50,8 @@ Good:
 ```tsx
 export const formatPrice = (value: number): string => `$${value.toFixed(2)}`;
 
-export const UserProfileCard = ({ name }: UserProfileCardProps) => {
+export const UserProfileCard = (props: UserProfileCardProps) => {
+  const { name } = props;
   return <p>{name}</p>;
 };
 
@@ -139,6 +141,7 @@ Before finishing task touching components/specs:
 
 - [ ] All new/renamed files kebab-case
 - [ ] All new/edited custom functions arrow functions
+- [ ] Component props are destructured in the body
 - [ ] Zero new `any`/`unknown` without justification + narrowing
 - [ ] All specs/comments/UI strings English
 - [ ] `pnpm lint` and `tsc --noEmit` pass (or `pnpm build` if types suspect)
