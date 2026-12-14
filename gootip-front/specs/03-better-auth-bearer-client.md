@@ -1,23 +1,24 @@
 # SPEC 03 — Better Auth bearer client for login and signup
 
-> **Status:** Draft
+> **Status:** Implemented
 > **Depends on:** SPEC 02
 > **Date:** 2026-10-05
-> **Objective:** Wire the `/login` page to the Gootip Auth backend with a Better Auth bearer client supporting sign-in and sign-up tabs and an in-memory access token.
+> **Objective:** Connect `/login` and `/signup` to Gootip Auth using a Better Auth bearer client and an in-memory access token.
 
 ## Scope
 
 **In:**
 
 - Install `better-auth` in `gootip-store` with `pnpm add better-auth`.
+- Read and validate environment variables with Zod in `src/constants/env.ts` and export `ENV` for consumers.
 - Create `src/lib/auth-client.ts` exporting a `createAuthClient` instance configured with `NEXT_PUBLIC_BETTER_AUTH_URL`.
 - Add `NEXT_PUBLIC_BETTER_AUTH_URL` to local env and document its prod value as the public application origin (Gateway or `https://auth.midominio.com`, without `/api/auth`).
-- Convert `src/components/auth/sign-in-card.tsx` into a client component with `Sign in` / `Sign up` tabs.
-- Sign-in form collects `email`, `password`, `remember-me` and calls `signIn.email`.
+- Give `/login` and `/signup` separate cards that reuse the same page layout, card presentation, and form fields.
+- Manage the controlled inputs, submission state, and server errors with React Hook Form.
+- Sign-in form collects `email` and `password` and calls `signIn.email`.
 - Sign-up form collects `name`, `email`, `password` and calls `signUp.email`.
 - Fetch the JWT from `GET /api/auth/token` after success and store it in `src/stores/auth.store.ts` without `persist` (memory only).
-- Move the current persisted `email` state from `src/stores/auth.store.ts` into a new `src/stores/session.store.ts`.
-- Update `src/typings/stores/app.store.ts` with `AuthStore` (token) and `SessionStore` (persisted email) types.
+- Define the in-memory `AuthStore` type in `src/typings/stores/app.store.ts`.
 - Show inline English error messages and loading state on `Continue`.
 - Redirect to `/` on success and back to `/login` with `Session expired` when the 15-minute token expires.
 - Keep `src/components/auth/social-buttons.tsx` visual-only.
@@ -27,9 +28,9 @@
 
 - Real Google/GitHub OAuth wiring.
 - Refresh token or silent session renewal.
-- Dedicated `/signup` or forgot-password routes.
+- A forgot-password route.
 - Email verification flow (user stays `emailVerified: false`).
-- Zod or schema-based validation beyond native HTML plus server errors.
+- Schema-based form validation beyond native HTML plus server errors.
 - Persisting the access token in `localStorage` or cookies.
 - Server Component session reads.
 - Tests.
@@ -39,46 +40,47 @@
 ```ts
 // AuthStore (memory only, no persist): src/stores/auth.store.ts
 // { accessToken: string | null, userId: string | null,
-//   email: string | null, isAuthenticated: boolean }
-
-// SessionStore (persisted): src/stores/session.store.ts
-// { email: string | undefined }
-// Reuses the current persisted shape moved out of auth.store.ts.
-
-// Env
-// NEXT_PUBLIC_BETTER_AUTH_URL=https://auth.midominio.com
+//   email: string | null, isAuthenticated: boolean, sessionExpired: boolean }
 ```
+
+For local development, set `NEXT_PUBLIC_BETTER_AUTH_URL=http://localhost:3000` in `.env.local` and run the frontend on port `3001`. On the production build environment, set `NEXT_PUBLIC_BETTER_AUTH_URL` to the public Gootip Auth origin, such as `https://auth.midominio.com`. Use the origin alone in both environments. The client appends `/api/auth`.
 
 Conventions:
 
 - Client file: `src/lib/auth-client.ts` exporting `authClient`.
-- Stores: `src/stores/auth.store.ts` exports `useAuthStore` (no `persist`), `src/stores/session.store.ts` exports `useSessionStore` (with `persist`, key `session`).
-- Route stays `src/app/login/page.tsx` (centered card, no `TopBar`).
-- English strings: tabs `Sign in` / `Sign up`, submit `Continue`, expired message `Session expired`, footer `No account?`.
+- Store: `src/stores/auth.store.ts` exports `useAuthStore` for in-memory authentication state.
+- `/login` and `/signup` use the shared centered auth layout without `TopBar`.
+- `Sign in` and `Sign up` links connect the two routes. Use `Continue` for submissions and `Session expired` for token expiry.
 
 ## Implementation plan
 
 1. Install `better-auth` via `pnpm add better-auth`. Manual: `pnpm build` compiles.
-2. Create `src/lib/auth-client.ts` with `createAuthClient({ baseURL: process.env.NEXT_PUBLIC_BETTER_AUTH_URL })` and a missing-env guard. Manual: `pnpm tsc --noEmit` passes.
+2. Use Zod in `src/constants/env.ts` to trim `NEXT_PUBLIC_BETTER_AUTH_URL` and require an HTTP(S) URL. Create `src/lib/auth-client.ts` with `createAuthClient({ baseURL: ENV.NEXT_PUBLIC_BETTER_AUTH_URL })`. Manual: `pnpm tsc --noEmit` passes.
 3. Add `NEXT_PUBLIC_BETTER_AUTH_URL` to `.env.local` for dev. Manual: the client uses the Gootip Auth origin and resolves its default `/api/auth` base path.
-4. Split stores: rewrite `src/stores/auth.store.ts` as in-memory token store, create `src/stores/session.store.ts` with the moved persisted email shape, update `src/typings/stores/app.store.ts`. Manual: `pnpm tsc --noEmit` passes, no `persist` import remains in `auth.store.ts`.
-5. Convert `src/components/auth/sign-in-card.tsx` to `'use client'` with `sign-in` / `sign-up` tabs, controlled inputs, `signIn.email` / `signUp.email`, then `GET /token`, storing the JWT in `useAuthStore`. Manual: `pnpm dev --port 3001` shows both tabs, invalid credentials show an inline error, no console errors.
-6. Wire `src/app/login/page.tsx` to redirect authenticated users to `/` and expired sessions back to `/login`. Manual: login lands on `/`, waiting past expiry (or clearing the token) shows `Session expired`.
+4. Keep the token in memory in `src/stores/auth.store.ts` and define its type in `src/typings/stores/app.store.ts`. Manual: `pnpm tsc --noEmit` passes and `auth.store.ts` has no `persist` import.
+5. Give `/login` and `/signup` separate React Hook Form forms. Submit from the page modules using `signIn.email` for login and `signUp.email` for registration, then call `GET /token` and store the JWT in `useAuthStore`. Manual: the two routes link to each other and invalid submissions show an inline error.
+6. Use client-side navigation to redirect authenticated users from `/login` or `/signup` to `/`, prompt for login when the in-memory token is missing on `/`, and return expired sessions to `/login` with `Session expired`. Verify the expiry redirect using the JWT's `exp` claim.
 7. Run `pnpm lint`, `pnpm format:check`, `pnpm tsc --noEmit`. Manual: all pass with no new test files.
 
 ## Acceptance criteria
 
-- [ ] `pnpm dev --port 3001` with Gootip Auth running shows `/login` with `Sign in` and `Sign up` tabs.
-- [ ] Sign-up with `name`, `email`, `password` creates a user with `emailVerified: false` and redirects to `/`.
-- [ ] Sign-in with valid credentials stores a JWT in memory and redirects to `/`.
-- [ ] Sign-in with wrong credentials shows an inline English error and stays on `/login`.
-- [ ] Reloading the page clears the access token (memory only) and prompts login again.
-- [ ] Expired token surfaces `Session expired` and navigates to `/login`.
-- [ ] `Google` and `GitHub` buttons remain visual-only with no navigation or error.
-- [ ] `src/stores/auth.store.ts` has no `persist` import and `src/stores/session.store.ts` holds the persisted email shape.
-- [ ] All new UI strings are English.
-- [ ] No new test files exist.
-- [ ] `pnpm tsc --noEmit`, `pnpm lint`, `pnpm format:check` pass.
+- [x] The frontend on port `3001` shows separate forms at `/login` and `/signup`, with a link between them in each direction.
+- [x] Sign-up with `name`, `email`, `password` creates a user with `emailVerified: false` and redirects to `/`.
+- [x] Sign-in with valid credentials stores a JWT in memory and redirects to `/`.
+- [x] Sign-in with wrong credentials shows an inline English error and stays on `/login`.
+- [x] Reloading the page clears the access token (memory only) and prompts login again.
+- [x] Expired token surfaces `Session expired` and navigates to `/login`.
+- [x] `Google` and `GitHub` buttons remain visual-only with no navigation or error.
+- [x] Login starts with an empty email and password after reload. The frontend keeps authentication state in memory.
+- [x] All new UI strings are English.
+- [x] No new test files exist.
+- [x] `pnpm tsc --noEmit`, `pnpm lint`, `pnpm format:check` pass.
+
+## Verification
+
+- `pnpm lint`, `pnpm format:check`, `pnpm tsc --noEmit`, and `pnpm build` passed. Lint reported an existing empty-file warning in `src/typings/components/ui/text-field.ts`.
+- The integrated browser verified both forms and their navigation on port `3001` in webpack development mode and against the production build. The production build used a local Gootip Auth instance backed by disposable PostgreSQL. Auth issued 15-minute JWTs after signup and login.
+- A separate browser check used a simulated 10-second JWT to verify the `Session expired` message, the redirect to `/login`, and the ability to sign in again.
 
 ## Decisions
 
@@ -86,8 +88,7 @@ Conventions:
 - **No:** cookie session via `useSession`. Avoids third-party cookie failure between store and Gateway domains.
 - **Yes:** access token in memory via `useAuthStore` without `persist`. Avoids XSS persistence in `localStorage`.
 - **No:** persisting the token. Rejected for the XSS reason above despite surviving reloads.
-- **Yes:** move current persisted email config to `session.store.ts`. Keeps existing behavior without mixing it with the token.
-- **Yes:** tabs in `/login` instead of a separate `/signup` route. Keeps scope minimal per SPEC 02 follow-up.
+- **Yes:** separate login and signup routes with reusable presentation and independent form logic.
 - **No:** OAuth in this spec. Requires provider credentials and server changes; deferred.
 - **Yes:** client-only session (`'use client'` + store). Avoids fragile cookie/header forwarding in Server Components behind Gateway.
 - **Yes:** native JWKS endpoint documented as `/api/auth/jwks`. No `/.well-known/jwks.json` proxy in this spec.
@@ -104,7 +105,7 @@ Conventions:
 
 - Google/GitHub OAuth.
 - Refresh token or silent renewal.
-- `/signup` or forgot-password pages.
+- A forgot-password page.
 - Email verification.
 - Token persistence.
 - Server Component session.

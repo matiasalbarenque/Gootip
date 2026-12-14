@@ -78,9 +78,7 @@ Drawer with handle:
 
 ```tsx
 <Drawer>
-  <DrawerTrigger render={<Button variant="outline" />}>
-    Open Drawer
-  </DrawerTrigger>
+  <DrawerTrigger render={<Button variant="outline" />}>Open Drawer</DrawerTrigger>
   <DrawerPopup>
     <DrawerCreateHandle />
     <DrawerHeader>

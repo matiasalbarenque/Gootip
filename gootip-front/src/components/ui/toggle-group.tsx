@@ -5,19 +5,16 @@ import { ToggleGroup as ToggleGroupPrimitive } from '@base-ui/react/toggle-group
 import type { VariantProps } from 'class-variance-authority';
 import * as React from 'react';
 
+import type { toggleVariants } from '@/components/ui/toggle';
 import { Separator } from '@/components/ui/separator';
-import {
-  Toggle as ToggleComponent,
-  type toggleVariants,
-} from '@/components/ui/toggle';
+import { Toggle as ToggleComponent } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 
-export const ToggleGroupContext: React.Context<
-  VariantProps<typeof toggleVariants>
-> = React.createContext<VariantProps<typeof toggleVariants>>({
-  size: 'default',
-  variant: 'default',
-});
+export const ToggleGroupContext: React.Context<VariantProps<typeof toggleVariants>> =
+  React.createContext<VariantProps<typeof toggleVariants>>({
+    size: 'default',
+    variant: 'default',
+  });
 
 export function ToggleGroup({
   className,
@@ -26,8 +23,7 @@ export function ToggleGroup({
   orientation = 'horizontal',
   children,
   ...props
-}: ToggleGroupPrimitive.Props &
-  VariantProps<typeof toggleVariants>): React.ReactElement {
+}: ToggleGroupPrimitive.Props & VariantProps<typeof toggleVariants>): React.ReactElement {
   return (
     <ToggleGroupPrimitive
       className={cn(
@@ -61,8 +57,7 @@ export function ToggleGroupItem({
   variant,
   size,
   ...props
-}: TogglePrimitive.Props &
-  VariantProps<typeof toggleVariants>): React.ReactElement {
+}: TogglePrimitive.Props & VariantProps<typeof toggleVariants>): React.ReactElement {
   const context = React.useContext(ToggleGroupContext);
 
   const resolvedVariant = context.variant || variant;
@@ -92,7 +87,7 @@ export function ToggleGroupSeparator({
   return (
     <Separator
       className={cn(
-        'pointer-events-none relative bg-input before:absolute before:inset-0 dark:before:bg-input/32',
+        'pointer-events-none bg-input before:absolute before:inset-0 dark:before:bg-input/32',
         className,
       )}
       orientation={orientation}

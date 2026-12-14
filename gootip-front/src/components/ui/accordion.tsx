@@ -6,9 +6,7 @@ import type React from 'react';
 
 import { cn } from '@/lib/utils';
 
-export function Accordion(
-  props: AccordionPrimitive.Root.Props,
-): React.ReactElement {
+export function Accordion(props: AccordionPrimitive.Root.Props): React.ReactElement {
   return <AccordionPrimitive.Root data-slot="accordion" {...props} />;
 }
 

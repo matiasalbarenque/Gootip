@@ -34,9 +34,7 @@ import {
 <Accordion defaultValue={['item-1']}>
   <AccordionItem value="item-1">
     <AccordionTrigger>What is Base UI?</AccordionTrigger>
-    <AccordionPanel>
-      Base UI is a library of high-quality unstyled React components.
-    </AccordionPanel>
+    <AccordionPanel>Base UI is a library of high-quality unstyled React components.</AccordionPanel>
   </AccordionItem>
 </Accordion>
 ```

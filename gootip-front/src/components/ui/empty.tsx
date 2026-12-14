@@ -12,16 +12,13 @@ const emptyMediaVariants = cva(
     variants: {
       variant: {
         default: 'bg-transparent',
-        icon: "relative flex size-9 shrink-0 items-center justify-center rounded-md border bg-card not-dark:bg-clip-padding text-foreground shadow-sm/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-md)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)] [&_svg:not([class*='size-'])]:size-4.5",
+        icon: "flex size-9 shrink-0 items-center justify-center rounded-md border bg-card not-dark:bg-clip-padding text-foreground shadow-sm/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-md)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)] [&_svg:not([class*='size-'])]:size-4.5",
       },
     },
   },
 );
 
-export function Empty({
-  className,
-  ...props
-}: React.ComponentProps<'div'>): React.ReactElement {
+export function Empty({ className, ...props }: React.ComponentProps<'div'>): React.ReactElement {
   return (
     <div
       className={cn(
@@ -40,10 +37,7 @@ export function EmptyHeader({
 }: React.ComponentProps<'div'>): React.ReactElement {
   return (
     <div
-      className={cn(
-        'flex max-w-sm flex-col items-center text-center',
-        className,
-      )}
+      className={cn('flex max-w-sm flex-col items-center text-center', className)}
       data-slot="empty-header"
       {...props}
     />
@@ -54,11 +48,10 @@ export function EmptyMedia({
   className,
   variant = 'default',
   ...props
-}: React.ComponentProps<'div'> &
-  VariantProps<typeof emptyMediaVariants>): React.ReactElement {
+}: React.ComponentProps<'div'> & VariantProps<typeof emptyMediaVariants>): React.ReactElement {
   return (
     <div
-      className={cn('relative mb-6', className)}
+      className={cn('mb-6', className)}
       data-slot="empty-media"
       data-variant={variant}
       {...props}
@@ -81,10 +74,7 @@ export function EmptyMedia({
           />
         </>
       )}
-      <div
-        className={cn(emptyMediaVariants({ className, variant }))}
-        {...props}
-      />
+      <div className={cn(emptyMediaVariants({ className, variant }))} {...props} />
     </div>
   );
 }

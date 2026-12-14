@@ -6,6 +6,8 @@ project in `us-east-2`.
 See the [Postman collection guide](docs/postman-collection.md) for generating
 and importing the dev API collection after loading the infra MFA session.
 
+For local database setup, start with [shared local PostgreSQL](#shared-local-postgresql-spec-13). For Terraform work, see the [verification cycles](#verification-cycles-spec-032) and the [dev release procedure](#manual-dev-release-candidate-publication-spec-11). The [CI workflow](../.github/workflows/ci.yml) pins Terraform, TFLint, and Trivy for infrastructure checks.
+
 ## Local Terraform plan artifacts
 
 Saved plans and related JSON/output files belong in `artifacts/plans/` inside
@@ -58,6 +60,22 @@ For example, set `TF_VAR_db_tunnel_ami_id` to the approved dev tunnel AMI ID.
 Run `direnv allow` from `gootip-infra/` to load the file before planning with
 `-var-file=environments/dev.tfvars`. Without direnv, export the same variables
 in the shell before running Terraform. Keep secret values in Secrets Manager.
+
+## OpenCode Headroom pilot
+
+The optional launcher applies only to sessions started through [`scripts/opencode-headroom`](scripts/opencode-headroom). The pilot was prepared for OpenCode 2.0.32 and requires `uv`, Python 3.13, and an authenticated OpenCode provider. Install Headroom as a user tool, then run the launcher from the repository root:
+
+```bash
+uv tool install --python 3.13 'headroom-ai[proxy]==0.41.0'
+gootip-infra/scripts/opencode-headroom mini --model provider/model
+gootip-infra/scripts/opencode-headroom run --model 'provider/model#variant' 'Your prompt'
+```
+
+In `mini`, select the variant explicitly in OpenCode. In `run`, use `#variant` when the model supports it. The launcher uses a loopback proxy and temporary configuration with in-memory caching. Telemetry, update checks, learning, and Serena are disabled. The cache expires when the proxy exits. The proxy can see prompts, responses, and credentials sent through it. Use compatible providers and data appropriate for that access.
+
+To evaluate the pilot, compare five paired sessions with the same model and variant across code exploration, Auth tests, migration logs, Terraform guardrails, and JSON. Record input and output tokens, cache reads and writes, response quality, and errors. The launcher prints the proxy port so you can check `http://127.0.0.1:PORT/stats` for requests. The unverified target is at least 15% fewer aggregate input tokens while maintaining response quality and prompt-cache behavior, with no authentication, proxy, or recovery errors.
+
+To stop using the pilot, launch OpenCode directly. To remove Headroom, run `uv tool uninstall headroom-ai`.
 
 ## GitHub Actions workflows
 
@@ -506,6 +524,23 @@ fresh assumption rather than a cached one.
   role chaining` — a role profile is requesting more than one hour. Set
   `duration_seconds = 3600` for that profile; the source session stays three hours.
 
+When a command returns `InvalidClientTokenId`, verify the identity with the profile for that operation. Non-interactive shells can inherit stale credentials and skip the MFA and direnv hooks.
+
+```bash
+aws sts get-caller-identity --profile gootip-terraform-deploy
+aws sts get-caller-identity --profile gootip-bootstrap-admin
+```
+
+If needed, isolate the credential variables for the check while keeping the shell environment intact:
+
+```bash
+env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
+  -u AWS_SESSION_TOKEN -u AWS_SECURITY_TOKEN \
+  aws sts get-caller-identity --profile gootip-terraform-deploy
+```
+
+Use the verified profile and the same credential source for Terraform. For an operation-specific `AccessDenied`, check the operation's permissions. Request `gootip-mfa-refresh` in the operator's interactive terminal when the source session is confirmed missing or expired. Report the command, profile, and error with credentials omitted.
+
 **Manual live validation.** With an MFA-authenticated `gootip-mfa` session, force
 a fresh role assumption without touching caches or the parent shell:
 
@@ -743,6 +778,8 @@ docker compose --env-file local/postgres.env -f compose.local.yaml ps
 
 The local PostgreSQL volume remains available for correction after a failed
 migration.
+
+Local database setup and integration checks use Docker Compose and do not require an AWS session.
 
 The S3 backend follows SPEC 02.1: the bootstrap root creates and protects
 `gootip-terraform-state-<ACCOUNT_ID>`, while this application root uses only

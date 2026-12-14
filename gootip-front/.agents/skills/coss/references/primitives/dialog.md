@@ -43,9 +43,7 @@ import {
 
 ```tsx
 <Dialog>
-  <DialogTrigger render={<Button variant="outline" />}>
-    Open Dialog
-  </DialogTrigger>
+  <DialogTrigger render={<Button variant="outline" />}>Open Dialog</DialogTrigger>
   <DialogPopup>
     <DialogHeader>
       <DialogTitle>Dialog Title</DialogTitle>

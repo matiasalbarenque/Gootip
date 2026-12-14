@@ -1,10 +1,12 @@
 {
-  "printWidth": 80,
+  "printWidth": 100,
   "singleQuote": true,
   "sortImports": {
     "groups": [
       "builtin",
       "external",
+      ["type-internal", "type-subpath", "type-parent", "type-sibling", "type-index"],
+      { "newlinesBetween": false },
       ["internal", "subpath"],
       ["parent", "sibling", "index"],
       "style",

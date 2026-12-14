@@ -5,14 +5,11 @@ import type React from 'react';
 
 import { cn } from '@/lib/utils';
 
-export function Avatar({
-  className,
-  ...props
-}: AvatarPrimitive.Root.Props): React.ReactElement {
+export function Avatar({ className, ...props }: AvatarPrimitive.Root.Props): React.ReactElement {
   return (
     <AvatarPrimitive.Root
       className={cn(
-        'relative isolate inline-flex size-8 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-background align-middle font-medium text-xs',
+        'isolate inline-flex size-8 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-background align-middle font-medium text-xs',
         className,
       )}
       data-slot="avatar"

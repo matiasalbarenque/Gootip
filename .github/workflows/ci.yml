@@ -59,6 +59,8 @@ jobs:
       - name: Frontend checks
         if: matrix.checks == 'frontend'
         working-directory: gootip-front
+        env:
+          NEXT_PUBLIC_BETTER_AUTH_URL: http://localhost:3000
         run: pnpm exec tsc --noEmit && pnpm build
 
   db-config:

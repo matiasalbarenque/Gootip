@@ -14,21 +14,21 @@ the `/api/auth/*` contract without NestJS, Express, or TypeORM.
 ```bash
 pnpm install
 cp .env.template .env
+```
+
+Prepare `gootip-infra/local/postgres.env` using the [shared local PostgreSQL guide](../gootip-infra/README.md#shared-local-postgresql-spec-13). Set `POSTGRES_DB_PASSWORD` in the Auth `.env` to the local `AUTH_RUNTIME_PASSWORD` from that file. The API connects as `auth_runtime` and the shared migration command uses `auth_migrator`.
+
+```bash
 ../gootip-infra/scripts/local_postgres.sh bootstrap
 ../gootip-infra/scripts/local_postgres.sh migrate
 pnpm auth:check
 pnpm dev
 ```
 
-Set `POSTGRES_DB_PASSWORD` in `.env` to the local `AUTH_RUNTIME_PASSWORD` from
-`gootip-infra/local/postgres.env`. The API connects only as `auth_runtime`;
-migrations run separately as `auth_migrator` through the infra script.
-
 The server starts at `http://localhost:3000`. Better Auth is mounted at
 `http://localhost:3000/api/auth`, and `GET /health` returns the service health.
 
-`BETTER_AUTH_URL` must be the public application origin, such as
-`http://localhost:3000`, without appending `/api/auth`.
+`BETTER_AUTH_URL` is the public application origin, such as `http://localhost:3000`, and serves as the JWT issuer. Set it to the origin alone. `JWT_AUDIENCE` sets the JWT audience. `FRONTEND_URL` sets both the CORS origin and the trusted origin for Better Auth. For the [local storefront](../gootip-front/README.md#local-development) on port `3001`, set `FRONTEND_URL=http://localhost:3001`.
 
 ## Authentication
 
@@ -44,19 +44,34 @@ Enabled features:
 
 Important endpoints:
 
-| Method | Path                      | Purpose                          |
-| ------ | ------------------------- | -------------------------------- |
-| `POST` | `/api/auth/sign-up/email` | Register and create a session.   |
-| `POST` | `/api/auth/sign-in/email` | Sign in and create a session.    |
-| `POST` | `/api/auth/sign-out`      | Revoke the current session.      |
-| `GET`  | `/api/auth/get-session`   | Read the current session.        |
-| `GET`  | `/api/auth/token`         | Issue a short-lived service JWT. |
-| `GET`  | `/api/auth/jwks`          | Return public signing keys.      |
-| `GET`  | `/api/auth/ok`            | Better Auth health response.     |
+| Method | Path                        | Purpose                                                         |
+| ------ | --------------------------- | --------------------------------------------------------------- |
+| `POST` | `/api/auth/sign-up/email`   | Register and create a session.                                  |
+| `POST` | `/api/auth/sign-in/email`   | Sign in and create a session.                                   |
+| `POST` | `/api/auth/sign-out`        | Revoke the current session.                                     |
+| `GET`  | `/api/auth/get-session`     | Read the current session.                                       |
+| `GET`  | `/api/auth/token`           | Issue a short-lived service JWT.                                |
+| `GET`  | `/api/auth/jwks`            | Return public signing keys.                                     |
+| `GET`  | `/api/auth/ok`              | Better Auth health response.                                    |
+| `POST` | `/api/auth/change-password` | Change the current user's password with an active session.      |
+| `POST` | `/api/auth/update-user`     | Update the current user's name or image with an active session. |
 
 The Bearer plugin expects the session token returned in `set-auth-token`. The
 JWT returned by `/token` is intended for external services and is verified with
 the keys from `/jwks`; it does not replace Better Auth's session.
+
+Registration accepts `name`, `email`, and `password` (8–128 characters). Login accepts `email`, `password`, and optional `rememberMe`. Email verification, password-reset delivery, and social sign-in require additional configuration.
+
+Browser clients using cross-origin cookie sessions send `credentials: 'include'`. Bearer clients take the `set-auth-token` header from the successful registration or login response and send it as `Authorization: Bearer <session-token>` to session endpoints. The storefront uses this Bearer flow and fetches the service JWT from `/api/auth/token`.
+
+```bash
+curl -i http://localhost:3000/api/auth/sign-in/email \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"ada@example.com","password":"example-password"}'
+
+curl http://localhost:3000/api/auth/token \
+  -H 'Authorization: Bearer <session-token>'
+```
 
 ### Catalog roles and local users
 

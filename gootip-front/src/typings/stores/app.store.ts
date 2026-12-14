@@ -1,11 +1,14 @@
 export type AuthStoreStates = {
-  email: string | undefined;
+  accessToken: string | null;
+  userId: string | null;
+  email: string | null;
+  isAuthenticated: boolean;
+  sessionExpired: boolean;
 };
 
 type AuthStoreActions = {
-  logout: () => void;
-  resetStore: () => void;
-  setTokens: (states: Pick<AuthStoreStates, 'email'>) => void;
+  setSession: (session: { accessToken: string; userId: string; email: string }) => void;
+  clearSession: (reason?: 'expired') => void;
 };
 
 export type AuthStore = AuthStoreStates & AuthStoreActions;

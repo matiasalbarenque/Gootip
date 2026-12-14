@@ -1,0 +1,14 @@
+{
+  "plugins": ["import", "typescript", "unicorn", "oxc"],
+  "rules": {
+    "typescript/consistent-type-imports": [
+      "warn",
+      {
+        "prefer": "type-imports",
+        "fixStyle": "separate-type-imports",
+        "disallowTypeAnnotations": false
+      }
+    ],
+    "import/consistent-type-specifier-style": ["warn", "prefer-top-level-if-only-type-imports"]
+  }
+}

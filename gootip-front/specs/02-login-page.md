@@ -1,6 +1,6 @@
 # SPEC 02 — Login page
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 01
 > **Date:** 2026-10-04
 > **Objective:** Add a visual-only login page at `/login` recreating the Astro sign-in template with shadcn/ui components, and make TopBar Sign in and Sign up items navigate to it.
@@ -49,17 +49,19 @@ Conventions:
 
 ## Acceptance criteria
 
-- [ ] `pnpm dev` and opening `/login` shows a centered card with title `Welcome back` and fields `Email` and `Password`. (Not manually verified.)
+- [x] Opening `/login` on the local development server shows a centered card with title `Welcome back` and fields `Email` and `Password`.
 - [x] `/login` shows `Remember me` checkbox, `Continue` submit button, `Or` divider, `Google` and `GitHub` buttons, and `No account?` footer with `Sign up` link.
 - [x] Clicking avatar `Sign in` dropdown item navigates to `/login`.
 - [x] Clicking avatar `Sign up` dropdown item navigates to `/login`.
-- [x] `/login` renders no `TopBar`; no browser console errors were observed because browser behavior was not tested.
-- [ ] Submitting the form, clicking social buttons, `Forgot your password?`, or footer `Sign up` triggers no authentication and no console error. (Not manually verified.)
+- [x] `/login` renders without the top bar and the browser console shows no errors.
+- [x] Native validation blocks empty input. Submitting valid sample input and clicking either social button, `Forgot your password?`, or the footer `Sign up` link keeps the browser on `/login` without sending form values or logging a console error.
 - [x] Code lives in `src/app/login/page.tsx`, `src/components/auth/sign-in-card.tsx`, and `src/components/auth/social-buttons.tsx` with kebab-case names and arrow functions.
 - [x] Card and buttons reuse installed `src/components/ui/*` components; no `auth.css` import exists under `src/`.
 - [x] All new UI strings are English.
-- [x] No new test files and no new routes besides `/login` exist.
+- [x] This spec adds only the `/login` route and introduces no test files.
 - [x] `pnpm tsc --noEmit` passes without errors.
+
+Browser verification used the local Next.js development server with Webpack. Turbopack inferred a workspace root outside the project and hit a directory permission error in this environment. Lint, formatting, and type checks passed.
 
 ## Decisions
 
