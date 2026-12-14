@@ -1,6 +1,6 @@
 # SPEC 03 — Better Auth bearer client for login and signup
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 02
 > **Date:** 2026-10-05
 > **Objective:** Connect `/login` and `/signup` to Gootip Auth using a Better Auth bearer client and an in-memory access token.
@@ -64,17 +64,23 @@ Conventions:
 
 ## Acceptance criteria
 
-- [ ] `pnpm dev --port 3001` shows separate forms at `/login` and `/signup`, with a link between them in each direction.
-- [ ] Sign-up with `name`, `email`, `password` creates a user with `emailVerified: false` and redirects to `/`.
-- [ ] Sign-in with valid credentials stores a JWT in memory and redirects to `/`.
-- [ ] Sign-in with wrong credentials shows an inline English error and stays on `/login`.
-- [ ] Reloading the page clears the access token (memory only) and prompts login again.
-- [ ] Expired token surfaces `Session expired` and navigates to `/login`.
-- [ ] `Google` and `GitHub` buttons remain visual-only with no navigation or error.
-- [ ] Login starts with an empty email and password after reload. The frontend keeps authentication state in memory.
-- [ ] All new UI strings are English.
-- [ ] No new test files exist.
-- [ ] `pnpm tsc --noEmit`, `pnpm lint`, `pnpm format:check` pass.
+- [x] The frontend on port `3001` shows separate forms at `/login` and `/signup`, with a link between them in each direction.
+- [x] Sign-up with `name`, `email`, `password` creates a user with `emailVerified: false` and redirects to `/`.
+- [x] Sign-in with valid credentials stores a JWT in memory and redirects to `/`.
+- [x] Sign-in with wrong credentials shows an inline English error and stays on `/login`.
+- [x] Reloading the page clears the access token (memory only) and prompts login again.
+- [x] Expired token surfaces `Session expired` and navigates to `/login`.
+- [x] `Google` and `GitHub` buttons remain visual-only with no navigation or error.
+- [x] Login starts with an empty email and password after reload. The frontend keeps authentication state in memory.
+- [x] All new UI strings are English.
+- [x] No new test files exist.
+- [x] `pnpm tsc --noEmit`, `pnpm lint`, `pnpm format:check` pass.
+
+## Verification
+
+- `pnpm lint`, `pnpm format:check`, `pnpm tsc --noEmit`, and `pnpm build` passed. Lint reported an existing empty-file warning in `src/typings/components/ui/text-field.ts`.
+- The integrated browser verified both forms and their navigation on port `3001` in webpack development mode and against the production build. The production build used a local Gootip Auth instance backed by disposable PostgreSQL. Auth issued 15-minute JWTs after signup and login.
+- A separate browser check used a simulated 10-second JWT to verify the `Session expired` message, the redirect to `/login`, and the ability to sign in again.
 
 ## Decisions
 
