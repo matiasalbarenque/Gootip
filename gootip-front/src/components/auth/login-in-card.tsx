@@ -3,21 +3,14 @@
 import Link from 'next/link';
 
 import type { LoginCardProps } from '@/typings/components/auth/login-card';
-import type { CheckboxOptionProps } from '@/typings/components/rhf/rhf-checkbox';
 import { AuthCard } from '@/components/auth/auth-card';
 import { AuthForm } from '@/components/auth/auth-form';
-import { RhfCheckbox } from '@/components/rhf/rhf-checkbox';
 import { RhfTextField } from '@/components/rhf/rhf-text-field';
-
-const options: CheckboxOptionProps[] = [
-  {
-    label: 'Remember me',
-    value: 'remember_me',
-  },
-];
+import { useAuthStore } from '@/stores/auth.store';
 
 export const LogInCard = (props: LoginCardProps) => {
   const { form, onSubmit } = props;
+  const authStore = useAuthStore();
   return (
     <AuthCard
       title="Welcome back"
@@ -36,10 +29,14 @@ export const LogInCard = (props: LoginCardProps) => {
     >
       <AuthForm
         error={form.formState.errors.root?.server?.message}
-        isLoading={form.formState.isLoading}
         isSubmitting={form.formState.isSubmitting}
         onSubmit={onSubmit}
       >
+        {authStore.sessionExpired && (
+          <p className="text-sm text-destructive" role="status">
+            Session expired
+          </p>
+        )}
         <RhfTextField
           autoComplete="email"
           control={form.control}
@@ -60,7 +57,6 @@ export const LogInCard = (props: LoginCardProps) => {
           size="lg"
           type="password"
         />
-        <RhfCheckbox control={form.control} name="remember_me" options={options} />
       </AuthForm>
     </AuthCard>
   );

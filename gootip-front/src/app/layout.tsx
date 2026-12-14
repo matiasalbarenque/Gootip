@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 
 import './globals.css';
 import { cn } from '@/lib/utils';
+import { AuthSessionNavigation } from '@/modules/app/auth-session';
 
 const interHeading = Inter({ subsets: ['latin'], variable: '--font-heading' });
 
@@ -28,7 +29,8 @@ type RootLayoutProps = {
   children: ReactNode;
 };
 
-const RootLayout = ({ children }: RootLayoutProps) => {
+const RootLayout = (props: RootLayoutProps) => {
+  const { children } = props;
   return (
     <html
       lang="en"
@@ -40,7 +42,10 @@ const RootLayout = ({ children }: RootLayoutProps) => {
         interHeading.variable,
       )}
     >
-      <body>{children}</body>
+      <body>
+        <AuthSessionNavigation />
+        {children}
+      </body>
     </html>
   );
 };

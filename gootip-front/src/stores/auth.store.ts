@@ -7,10 +7,11 @@ const initialState: AuthStoreStates = {
   userId: null,
   email: null,
   isAuthenticated: false,
+  sessionExpired: false,
 };
 
 export const useAuthStore = create<AuthStore>((set) => ({
   ...initialState,
-  setSession: (session) => set({ ...session, isAuthenticated: true }),
-  clearSession: () => set(initialState),
+  setSession: (session) => set({ ...session, isAuthenticated: true, sessionExpired: false }),
+  clearSession: (reason) => set({ ...initialState, sessionExpired: reason === 'expired' }),
 }));

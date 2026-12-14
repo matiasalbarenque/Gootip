@@ -6,37 +6,25 @@ import type { LoginFormValues } from '@/typings/modules/log-in';
 import { LogInCard } from '@/components/auth/login-in-card';
 import { authenticateWithEmail } from '@/lib/auth-client';
 import { useAuthStore } from '@/stores/auth.store';
-import { useSessionStore } from '@/stores/session.store';
 
 export const LoginPageModule = () => {
-  const sessionStore = useSessionStore();
   const authStore = useAuthStore();
 
   const form = useForm<LoginFormValues>({
-    defaultValues: async () => {
-      const email = useSessionStore.getState().email ?? '';
-      return { email, password: '', remember_me: [] };
-    },
+    defaultValues: { email: '', password: '' },
   });
 
   const submitHandler = form.handleSubmit(async (props) => {
-    const { email, password, remember_me } = props;
-    const rememberMe = remember_me.length > 0;
+    const { email, password } = props;
 
     try {
-      const result = await authenticateWithEmail({
-        mode: 'sign-in',
-        email,
-        password,
-        remember_me: rememberMe,
-      });
+      const result = await authenticateWithEmail({ mode: 'sign-in', email, password });
 
       if (!result.session) {
         form.setError('root.server', { message: result.error });
         return;
       }
 
-      sessionStore.setEmail(rememberMe ? result.session.email : undefined);
       form.resetField('password');
       authStore.setSession(result.session);
     } catch {

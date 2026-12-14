@@ -8,7 +8,7 @@ export const authClient = createAuthClient({
 });
 
 type EmailCredentials = { email: string; password: string } & (
-  | { mode: 'sign-in'; remember_me: boolean }
+  | { mode: 'sign-in' }
   | { mode: 'sign-up'; name: string }
 );
 
@@ -24,10 +24,7 @@ export const authenticateWithEmail = async (credentials: EmailCredentials) => {
   const result =
     credentials.mode === 'sign-up'
       ? await authClient.signUp.email({ email, password, name: credentials.name }, fetchOptions)
-      : await authClient.signIn.email(
-          { email, password, rememberMe: credentials.remember_me },
-          fetchOptions,
-        );
+      : await authClient.signIn.email({ email, password }, fetchOptions);
 
   if (result.error) {
     return { error: result.error.message || 'Authentication failed. Please try again.' };
