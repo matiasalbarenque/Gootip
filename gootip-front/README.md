@@ -38,8 +38,25 @@ provider's trusted frontend origin to `https://local.gootip:3001` and use
 `https://local.gootip:3001/api/auth/callback` as the exact OAuth redirect URI
 when configuring the storefront client.
 
+Enable OAuth in `.env.local` after registering the confidential client in Auth:
+
+```dotenv
+STOREFRONT_ORIGIN=https://local.gootip:3001
+STOREFRONT_OAUTH_RESOURCE=urn:gootip:core:local
+STOREFRONT_OAUTH_CLIENT_ID=<registered-client-id>
+STOREFRONT_OAUTH_CLIENT_SECRET=<registered-client-secret>
+STOREFRONT_SESSION_KEY=<64-hex-characters>
+```
+
+Use `openssl rand -hex 32` to generate the session key. Keep the client secret
+and session key in server environment variables. Use the same Auth issuer in
+`NEXT_PUBLIC_BETTER_AUTH_URL` and the provider configuration, and the same
+resource URI in `STOREFRONT_OAUTH_RESOURCE` and Auth's `AUTH_OAUTH_RESOURCE`.
+The storefront cookie expires after seven days at most and is issued as a
+browser-session cookie.
+
 For local HTTP development with the legacy bearer flow, run `pnpm dev:http`
-and use `FRONTEND_URL=http://localhost:3001` in Auth.
+with the OAuth client ID unset and use `FRONTEND_URL=http://localhost:3001` in Auth.
 
 ## Checks
 

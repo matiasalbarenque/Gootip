@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  // reactCompiler: true,
+  logging: { incomingRequests: { ignore: [/^\/api\/auth\/callback(?:\?|$)/] } },
 };
 
 export default nextConfig;

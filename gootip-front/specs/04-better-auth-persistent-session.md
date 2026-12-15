@@ -59,6 +59,11 @@ Auth and storefront pin Better Auth 1.7.20 and 1.7.30 respectively. The matching
 - The installed provider returns `invalid_redirect_uri` when registering `https://localhost:3001/api/auth/callback` for a confidential web client. Better Auth 1.7.20 adds an opt-in policy for HTTP callbacks. The local storefront uses `https://local.gootip:3001/api/auth/callback` as its exact redirect URI.
 - The provider requires an absolute URI for `resource` and uses it as the access JWT audience. The isolated proof used `urn:gootip:core:local`. Resolve the dev audience contract with Core and API Gateway before activation. The existing dev audience is `gootip-auth-dev`.
 
+## Step 3 local storefront findings
+
+- The existing forms complete signup and login against local Auth at `https://local.gootip:3001`. Both flows land on `/`, and reloading `/` succeeds with the encrypted browser-session cookie. The storefront enforces a seven-day upper bound on that cookie.
+- The local HTTPS checks rejected a mismatched callback `state`, a cross-origin credentials request, and a tampered session cookie. Invalid credentials returned an inline error payload without setting a cookie.
+
 ## Implementation plan
 
 1. **Verify the dev contract.** Inspect the Auth API Gateway routes, current issuer and audience, Better Auth versions, and the protected Core route. Define the exact local and dev callback allowlists and use a fixed first-party client. Record the cookie format, server-only key configuration, and how the OAuth issuer, audience, and role reach Core. Define how refresh requests are serialized across tabs and how waiting requests use the updated cookie across Next.js instances. Verify the design with the installed provider version before the dev rollout.

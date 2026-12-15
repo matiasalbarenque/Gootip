@@ -3,8 +3,12 @@ import { Geist, Geist_Mono, Inter } from 'next/font/google';
 import type { ReactNode } from 'react';
 
 import './globals.css';
+import { storefrontOAuthEnabled } from '@/lib/storefront-oauth';
 import { cn } from '@/lib/utils';
 import { AuthSessionNavigation } from '@/modules/app/auth-session';
+
+// OAuth client configuration is supplied when the storefront starts.
+export const dynamic = 'force-dynamic';
 
 const interHeading = Inter({ subsets: ['latin'], variable: '--font-heading' });
 
@@ -43,7 +47,7 @@ const RootLayout = (props: RootLayoutProps) => {
       )}
     >
       <body>
-        <AuthSessionNavigation />
+        {!storefrontOAuthEnabled() && <AuthSessionNavigation />}
         {children}
       </body>
     </html>
