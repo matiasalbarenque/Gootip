@@ -412,7 +412,9 @@ describe.skipIf(adminUrl === '')(
       expect(revoked.status).toBe(200);
       const revokedRefresh = await refresh(latestTokens.refresh_token);
       expect(revokedRefresh.status).toBe(400);
-      expect(await revokedRefresh.json()).toMatchObject({ error: 'invalid_grant' });
+      expect(await revokedRefresh.json()).toMatchObject({
+        error: 'invalid_grant',
+      });
     });
 
     it('issues trusted catalog roles and restricts role assignment to admins', async () => {
