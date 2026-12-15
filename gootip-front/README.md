@@ -4,7 +4,7 @@ The `gootip-store` package uses Next.js 15, React 19, and Tailwind CSS v4. The c
 
 ## Local development
 
-Use the Node.js version in the root [`.nvmrc`](../.nvmrc) and pnpm 12.14.0. Follow the [Auth setup](../gootip-auth/README.md#local-setup) and set `FRONTEND_URL=http://localhost:3001` in the Auth service's `.env` if you use the frontend port below.
+Use the Node.js version in the root [`.nvmrc`](../.nvmrc) and pnpm 12.14.0. Follow the [Auth setup](../gootip-auth/README.md#local-setup) and set `FRONTEND_URL=https://local.gootip:3001` in the Auth service's `.env` when running Auth locally.
 
 In this directory, install dependencies and add the Auth origin to `.env.local`:
 
@@ -16,9 +16,62 @@ pnpm install --frozen-lockfile
 NEXT_PUBLIC_BETTER_AUTH_URL=http://localhost:3000
 ```
 
-Run `pnpm dev --port 3001` and open `/login` to sign in or `/signup` to create an account at `http://localhost:3001`. If you run Core alongside the storefront, start Core on another port, for example `PORT=3005 pnpm dev` from `gootip-core`.
+If you run Core alongside the storefront, start Core on another port, for example `PORT=3005 pnpm dev` from `gootip-core`.
 
 Set `NEXT_PUBLIC_BETTER_AUTH_URL` to the public Auth origin in the production build environment. Use the origin alone. The client appends `/api/auth`.
+
+### HTTPS storefront for OAuth development
+
+Map `local.gootip` to `127.0.0.1` in your machine's hosts file. Then run
+these commands from `gootip-front` with [mkcert](https://github.com/FiloSottile/mkcert)
+installed:
+
+```bash
+mkcert -install
+mkdir -p certificates
+mkcert -cert-file certificates/local.gootip.pem -key-file certificates/local.gootip-key.pem local.gootip
+pnpm dev
+```
+
+Open [https://local.gootip:3001](https://local.gootip:3001). Set the Auth
+provider's trusted frontend origin to `https://local.gootip:3001` and use
+`https://local.gootip:3001/api/auth/callback` as the exact OAuth redirect URI
+when configuring the storefront client.
+
+Enable OAuth in `.env.local` after registering the confidential client in Auth:
+
+```dotenv
+STOREFRONT_ORIGIN=https://local.gootip:3001
+STOREFRONT_OAUTH_RESOURCE=urn:gootip:core:local
+STOREFRONT_OAUTH_CLIENT_ID=<registered-client-id>
+STOREFRONT_OAUTH_CLIENT_SECRET=<registered-client-secret>
+STOREFRONT_SESSION_KEY=<64-hex-characters>
+STOREFRONT_CORE_URL=http://localhost:3005
+```
+
+Use `openssl rand -hex 32` to generate the session key. Keep the client secret
+and session key in server environment variables. Use the same Auth issuer in
+`NEXT_PUBLIC_BETTER_AUTH_URL` and the provider configuration, and the same
+resource URI in `STOREFRONT_OAUTH_RESOURCE` and Auth's `AUTH_OAUTH_RESOURCE`.
+The storefront cookie expires after seven days at most and is issued as a
+browser-session cookie.
+
+OAuth session checks use `POST /api/auth/session`. The browser holds the
+`gootip-storefront-session` Web Lock until the response applies any replacement
+cookie. The account menu sends `POST /api/auth/sign-out` under the same lock;
+the server revokes the refresh token through Auth before clearing the cookie.
+If Auth cannot confirm revocation, the browser cookie is still cleared and the
+login page reports that remote revocation could not be confirmed. To check the
+catalog authorization contract, complete the same locked session check and
+then call `GET /api/auth/core-probe`. The probe calls
+`GET /api/admin/products?page=1&limit=1` with the server-held JWT and reports
+the authorization result without including catalog data in its response. Set
+`STOREFRONT_CORE_URL` to the Core origin that verifies the OAuth issuer and
+resource audience. Local Core's standard HTTP entry point expects API Gateway
+claims for protected requests.
+
+For local HTTP development with the legacy bearer flow, run `pnpm dev:http`
+with the OAuth client ID unset and use `FRONTEND_URL=http://localhost:3001` in Auth.
 
 ## Checks
 

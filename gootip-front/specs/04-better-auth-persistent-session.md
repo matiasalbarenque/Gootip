@@ -1,18 +1,18 @@
 # SPEC 04 — Persistent storefront sessions with Better Auth
 
-> **Status:** Draft
+> **Status:** Approved
 > **Depends on:** [Front SPEC 03](03-better-auth-bearer-client.md) for the existing forms and Auth integration.
 > **Date:** 2026-12-14
-> **Objective:** Keep Gootip users signed in across reloads using a secure storefront session and Better Auth refresh tokens while retaining the existing login and signup screens.
+> **Objective:** Keep Gootip users signed in across reloads using an encrypted browser-session cookie and Better Auth refresh tokens while retaining the existing login and signup screens.
 
 ## Scope
 
 **In:**
 
 - Reuse `/login`, `/signup`, `LogInCard`, and `SignUpCard` for email and password. Keep the current form validation, loading states, and inline errors.
-- Run the local storefront at `https://localhost:3001` and connect it to Gootip Auth in AWS `dev` over HTTPS. Use the API Gateway HTTPS endpoint for the Auth Lambda and register the local storefront callback explicitly. Verify the existing endpoint and routes before planning any required dev changes. [AWS Lambda proxy integration](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html)
+- Run the local storefront at `https://local.gootip:3001` and connect it to Gootip Auth in AWS `dev` over HTTPS. Use the API Gateway HTTPS endpoint for the Auth Lambda and register the local storefront callback explicitly. Verify the existing endpoint and routes before planning any required dev changes. [AWS Lambda proxy integration](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html)
 - Configure Better Auth as the OAuth provider for the first-party storefront. Use Authorization Code with PKCE, validate `state` and the callback, and continue authorization from the storefront's own forms. [Better Auth sign-in flow](https://better-auth.com/docs/plugins/oauth-provider/sign-in-flow)
-- Have the Next.js server exchange the authorization code, manage access and refresh tokens, and issue a storefront session cookie. Restore the storefront session on reload and refresh the access token on demand through Better Auth's `refresh_token` grant. [Better Auth OAuth tokens](https://better-auth.com/docs/plugins/oauth-provider/tokens)
+- Have the Next.js server exchange the authorization code and seal the access and refresh tokens in a storefront cookie. Read the cookie on reload and refresh the access token on demand through Better Auth's `refresh_token` grant. [Better Auth OAuth tokens](https://better-auth.com/docs/plugins/oauth-provider/tokens)
 - Add `Sign out` to the account menu for signed-in users. Keep `Sign in` and `Sign up` for signed-out users. Revoke the refresh grant, end the current storefront session, and clear its cookie on sign-out.
 - Verify OAuth JWT compatibility against the existing read-only protected Core operation `GET /api/admin/products?page=1&limit=1`.
 
@@ -22,34 +22,81 @@
 - A remembered-email setting or an opt-in control for session persistence.
 - Staging, production, new custom domains, or unrelated AWS changes.
 - Broad Core authorization changes, catalog writes, and an admin screen in the storefront.
+- Storefront session records in AWS, shared session storage, and a custom Auth session-storage API.
 
 ## Data model
 
-| Item                                       | Owner and lifetime                                                                                                                                                                                                                                                                   |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Better Auth user, session, and OAuth grant | Gootip Auth. Use the OAuth Provider schema and the reviewed Auth migration workflow.                                                                                                                                                                                                 |
-| Storefront session cookie                  | `gootip_session` on the storefront origin. Store an opaque session identifier and set `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`. Issue a browser-session cookie that survives reloads.                                                                                      |
-| Storefront server session                  | Associate the session identifier with the user, `accessToken`, `accessTokenExpiresAt`, and `refreshToken`. Keep credentials in server-only storage that works across Next.js instances. Expire the record with the applicable session or grant policy and invalidate it on sign-out. |
-| Core access JWT                            | Issue for the Core resource with a 15-minute lifetime, `sub`, and the existing catalog `role` contract. Verify issuer, audience, signature, and expiry against the contract used by Core and API Gateway.                                                                            |
+| Item                                       | Owner and lifetime                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Better Auth user, session, and OAuth grant | Gootip Auth. Use the OAuth Provider schema and the reviewed Auth migration workflow for provider state.                                                                                                                                                                                                                                          |
+| Storefront session cookie                  | Next.js issues a host-only `gootip_session` cookie with `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`. It survives reloads as a browser-session cookie. Its authenticated-encrypted payload contains `accessToken`, `accessTokenExpiresAt`, `refreshToken`, and a server-enforced expiry bounded by the applicable session or grant policy. |
+| Core access JWT                            | Issue for the Core resource with a 15-minute lifetime, `sub`, and the existing catalog `role` contract. Verify issuer, audience, signature, and expiry against the contract used by Core and API Gateway.                                                                                                                                        |
 
-The cookie and server session replace the browser JWT as the storefront's authentication source. The browser receives only the session identifier and the user data needed by the UI. The first implementation step records the storage and refresh coordination design for the deployed Next.js runtime. The session backend must support an atomic refresh-token replacement or equivalent per-session coordination across instances. A new storage service or broader IAM needs a separate review before implementation.
+Next.js derives storefront authentication from the cookie on each request. Instances of the same deployment use the same server-only cookie encryption key. Local and deployed dev storefronts use separate keys and cookies. Browser JavaScript receives only the user data needed by the UI. Better Auth manages OAuth grants and revocation in its existing provider backend.
+
+## Step 1 contract findings
+
+Verified on 2026-12-15 against the live dev HTTP API and its API Gateway configuration:
+
+| Contract                         | Verified value                                                                                                                                                  |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth API origin and OAuth issuer | `https://nzdgsp46z3.execute-api.us-east-2.amazonaws.com`                                                                                                        |
+| Existing Core JWT audience       | `gootip-auth-dev`; the OAuth resource selected for the coordinated cutover is `urn:gootip:core:dev`                                                             |
+| Auth route coverage              | `ANY /api/auth`, `ANY /api/auth/{proxy+}`, and unauthenticated `GET /.well-known/openid-configuration` route to Auth                                            |
+| Protected Core probe             | `GET /api/admin/products` uses the HTTP API JWT authorizer; unauthenticated request returned `401`                                                              |
+| JWT identity contract            | API Gateway validates issuer, audience, signature, and expiry. Core reads `sub` and `role`; catalog access requires `editor` or `admin`, while `user` is denied |
+| Auth signing contract            | Better Auth's JWT plugin uses the API origin as issuer, `gootip-auth-dev` as audience, RS256, a 15-minute expiry, and the user's `role` claim                   |
+
+Register one fixed confidential first-party OAuth client in the dev Auth provider. Its exact redirect URI is `https://local.gootip:3001/api/auth/callback`; the Next.js server holds its client secret, and PKCE S256 remains required. The dev provider is the remote authorization server for this local storefront, so there is no separate hosted-dev storefront callback in this spec. The storefront origin/trusted-origin and CORS value for this flow is `https://local.gootip:3001`; live dev still uses `http://localhost:3000`. This branch proposes the new origin and it must be activated only through the reviewed dev release procedure.
+
+The cookie is a versioned AES-256-GCM envelope containing the access token, access-token expiry, refresh token, and server-enforced expiry. Configure a distinct 32-byte random `STOREFRONT_SESSION_KEY` per runtime environment; supply it through the local ignored `.env.local` and the deployed runtime's secret configuration, never through a `NEXT_PUBLIC_` variable or source control. All instances of one deployment must receive the same key. A key change intentionally invalidates existing cookies; local and dev keys must never be shared.
+
+Auth and storefront pin Better Auth 1.7.20 and 1.7.30 respectively. The matching `@better-auth/oauth-provider@1.7.20` supports `refreshTokenReuseInterval` (default `0`) by storing the rotation replay response with the refresh-token row in Auth's existing database. Once that response is stored, a repeated request with the same client, scopes, and resource gets the same replacement token response, including across Next.js instances. This requires retrying the old refresh token within the reuse interval. Before the replay response is stored, a concurrent request can still receive `invalid_grant`. Keep the interval at its default `0` to preserve strict single-use rotation. Browser-initiated protected requests must acquire the same-origin Web Locks API exclusive lock before checking or refreshing the session and hold it until the response completes. A waiting tab starts its check after the earlier response sets the replacement cookie. The next request may reach any Next.js instance because the browser sends the updated cookie and all instances share the environment key. Refreshes are limited to requests coordinated by this lock. Verify cross-tab serialization, cookie replacement, and instance independence after storefront integration and before dev activation.
+
+## Step 2 local provider findings
+
+- Migration `000004-auth-oauth-provider.sql` applied through the reviewed Auth runner to disposable PostgreSQL after migrations `000001` through `000003`. The runtime proof registered a confidential client with PKCE and exact callback matching, verified discovery and an RS256 access JWT with `sub` and `role`, and confirmed refresh-token rotation and `invalid_grant` on replay. After the 1.7.20 upgrade, the provider schema required no additional SQL changes and the runtime and migration suites passed again.
+- The installed provider returns `invalid_redirect_uri` when registering `https://localhost:3001/api/auth/callback` for a confidential web client. Better Auth 1.7.20 adds an opt-in policy for HTTP callbacks. The local storefront uses `https://local.gootip:3001/api/auth/callback` as its exact redirect URI.
+- The provider requires an absolute URI for `resource` and uses it as the access JWT audience. The isolated proof used `urn:gootip:core:local`. For dev, use `urn:gootip:core:dev` as the OAuth resource and JWT audience, and update API Gateway's expected audience to the same value in the reviewed release. This intentionally rejects legacy tokens carrying the old `gootip-auth-dev` audience after cutover.
+
+## Step 3 local storefront findings
+
+- The existing forms complete signup and login against local Auth at `https://local.gootip:3001`. Both flows land on `/`, and reloading `/` succeeds with the encrypted browser-session cookie. The storefront enforces a seven-day upper bound on that cookie.
+- The local HTTPS checks rejected a mismatched callback `state`, a cross-origin credentials request, and a tampered session cookie. Invalid credentials returned an inline error payload without setting a cookie.
+
+## Step 4 local session findings
+
+- Two browser tabs checked an expired JWT against separate Next.js instances. Better Auth received one refresh request. Both tabs remained signed in using the updated cookie.
+- An isolated provider issued eight-second access JWTs. Two successive renewals succeeded using the replacement refresh token, and replaying the original token returned `invalid_grant`. A cross-origin session refresh request returned `403`.
+- The read-only Core probe returned `200` for an editor, `403` for a user, and `401` for an expired access token. The local test used compiled Core and a fixture that verified the JWT signature, issuer, audience, and expiry before passing claims through Core's existing API Gateway contract.
+
+## Step 5 sign-out implementation notes
+
+- The account menu now reflects the server-verified storefront cookie. Sign-out uses a same-origin POST under the same browser Web Lock as session refresh, revokes the OAuth refresh token using the confidential client's HTTP Basic authentication, and clears the browser cookie.
+- The handler validates the exact configured `Origin`; a cross-origin request is rejected without clearing the cookie. If Auth does not confirm revocation, the local cookie is still cleared and the login page reports the remote revocation failure.
+- The installed Better Auth 1.7.20 handler was inspected to confirm `POST /api/auth/oauth2/revoke` accepts confidential-client authentication and `token_type_hint=refresh_token`. A local HTTPS check confirmed that the sign-out handler rejects a different `Origin` with `403` and clears `gootip_session` on a same-origin request with no valid session. End-to-end refresh-token revocation remains unverified because no disposable PostgreSQL server is available in this environment.
+
+## Step 6 deployment preparation
+
+- The proposed dev OAuth resource is `urn:gootip:core:dev`. Terraform now carries it into `AUTH_OAUTH_RESOURCE`, uses the same value for `JWT_AUDIENCE` and API Gateway's JWT audience, and sets the Auth trusted origin/API CORS value to `https://local.gootip:3001`. These changes are prepared locally and have not been applied to AWS.
+- With OAuth enabled, Auth disables the legacy `/api/auth/token` route and `set-auth-jwt` response header. Changing API Gateway's audience also rejects already-issued tokens with the old `gootip-auth-dev` audience; this is the intended dev cutover and requires verification through the protected Core route.
 
 ## Implementation plan
 
-1. **Verify the dev contract.** Inspect the Auth API Gateway routes, current issuer and audience, Better Auth versions, and the protected Core route. Define the exact local and dev callback allowlists and use a fixed first-party client. Record the server-side session storage, how concurrent refreshes coordinate across Next.js instances, and how the OAuth issuer, audience, and role reach Core. Use existing dev services where they satisfy this contract.
+1. **Verify the dev contract.** Inspect the Auth API Gateway routes, current issuer and audience, Better Auth versions, and the protected Core route. Define the exact local and dev callback allowlists and use a fixed first-party client. Record the cookie format, server-only key configuration, and how the OAuth issuer, audience, and role reach Core. Define how refresh requests are serialized across tabs and how waiting requests use the updated cookie across Next.js instances. Verify the design with the installed provider version before the dev rollout.
 2. **Enable Better Auth's OAuth provider locally.** Update `gootip-auth/src/auth/auth.ts` and the Auth configuration and route contracts for the provider, its reviewed additive schema migration, metadata, and client registration. Confirm the OAuth authorization code and refresh grants work against the local Auth database before changing dev. Configure trusted origins and explicit callback URIs with PKCE. [Better Auth OAuth Provider](https://better-auth.com/docs/plugins/oauth-provider)
 3. **Route the existing forms through the server.** Add the Next.js auth Route Handlers under `gootip-front/src/app/api/auth/` and keep provider calls in a server-only module. Wire `src/modules/app/login.tsx` and `src/modules/app/signup.tsx` to continue the signed authorization request from the existing screens and exchange the callback code on the server. Set the storefront cookie after a successful exchange.
-4. **Restore sessions and refresh JWTs.** Replace the in-memory-token navigation in `src/modules/app/auth-session.tsx` with server-session checks. Route the protected Core probe through Next.js. When the JWT expires, call Better Auth and atomically save the rotated refresh token. When the session or grant is invalid, return to `/login` and show `Session expired`.
-5. **Wire account navigation and sign-out.** Update `src/components/layouts/top-bar.tsx` to show the appropriate account actions. Implement sign-out with a protected server-side POST that invalidates the storefront session, revokes the OAuth refresh grant, and clears the cookie. Review CSRF protection on cookie-authenticated mutations.
-6. **Activate and verify in AWS dev.** Use the reviewed dev release procedure for any Auth configuration, migration, or API Gateway route changes identified in step 1. Review the legacy token endpoints and their retirement before the cutover. Verify the real provider from the local storefront and run the protected Core operation with the new OAuth JWT. [Dev release procedure](../../gootip-infra/README.md#manual-dev-release-candidate-publication-spec-11)
+4. **Restore sessions and refresh JWTs.** Replace the in-memory-token navigation in `src/modules/app/auth-session.tsx` with server-side cookie checks. Route the protected Core probe through Next.js. When the JWT expires, refresh through Better Auth and replace both tokens in one `Set-Cookie` response. Waiting requests use the updated cookie. When the cookie or grant is invalid, return to `/login` and show `Session expired`.
+5. **Wire account navigation and sign-out.** Update `src/components/layouts/top-bar.tsx` to show the appropriate account actions. Implement sign-out with a protected server-side POST that revokes the OAuth refresh grant and clears the cookie. Review CSRF protection on cookie-authenticated mutations, including refresh.
+6. **Activate and verify in AWS dev.** Set Auth's OAuth resource and JWT audience, API Gateway's expected audience, and the trusted storefront origin together in the reviewed dev release. Review the legacy token endpoints and their retirement before the cutover. Verify the real provider from the local storefront and run the protected Core operation with the new OAuth JWT. [Dev release procedure](../../gootip-infra/README.md#manual-dev-release-candidate-publication-spec-11)
 
 ## Acceptance criteria
 
 - [ ] The local storefront signs in and registers test users through the existing screens against Gootip Auth in AWS `dev` over HTTPS.
 - [ ] Login and signup redirect to `/`. Invalid credentials show an inline error and do not create a storefront session.
-- [ ] A successful callback issues `gootip_session` with `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`. Refresh and access tokens are absent from browser Web Storage and browser-facing response bodies.
-- [ ] Reloading `/` keeps the user signed in while the storefront session is valid. An invalid or missing session redirects to `/login`.
-- [ ] With a short-lived JWT in an isolated test, an authenticated call after expiry succeeds through Better Auth's `refresh_token` grant. The next refresh uses the replacement refresh token. Two concurrent requests at expiry complete without causing a replay failure or requiring another login.
+- [ ] A successful callback issues an authenticated-encrypted, host-only `gootip_session` with `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`. Plaintext tokens are absent from browser Web Storage, browser-facing response bodies, and logs.
+- [ ] Reloading `/` keeps the user signed in across Next.js restarts or instance changes using the cookie and configured key alone. A missing, expired, or tampered cookie redirects to `/login`.
+- [ ] With a short-lived JWT in an isolated test, an authenticated call after expiry succeeds through Better Auth's `refresh_token` grant. The next refresh uses the replacement refresh token from the updated cookie. Two concurrent protected requests from the same browser at expiry complete without reusing the old refresh token or requiring another login. Verify this across tabs and Next.js instances.
 - [ ] `Sign out` revokes the refresh grant and clears the cookie. Reloading the storefront requires login, and the revoked grant cannot refresh.
 - [ ] An unregistered callback URI and a mismatched callback `state` are rejected. Cross-site requests cannot execute the cookie-authenticated sign-out mutation.
 - [ ] `GET /api/admin/products?page=1&limit=1` returns `200` in dev with an OAuth JWT for an `editor` or `admin` fixture. A valid `user` JWT returns `403`. An expired JWT or one for the wrong audience is rejected. The probe creates or modifies no catalog data.
@@ -59,15 +106,16 @@ The cookie and server session replace the browser JWT as the storefront's authen
 
 - AWS `dev` is the highest target environment for this portfolio project. The local storefront and deployed dev checks use the dev provider over HTTPS.
 - The storefront owns the login and signup screens. Better Auth owns the identity, OAuth grant, and token issuance.
+- Storefront token handling is stateless on Next.js. The encrypted cookie carries both tokens and Next.js performs all token operations on the server.
 - Use the OAuth Provider's rotating refresh tokens. The server performs the refresh and keeps both tokens away from browser JavaScript.
 - Reuse one existing, read-only Core endpoint for the compatibility gate. This verifies the real authorization contract without adding catalog functionality.
 
 ## Risks
 
-| Risk                                                                             | Mitigation                                                                                                                                                                                                            |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The local app and dev storefront use different callback URLs.                    | Register exact callbacks and verify the signed authorization request and callback `state`. Keep storefront cookies scoped to their own origins.                                                                       |
-| Concurrent requests race during refresh-token rotation.                          | Coordinate refresh by session and write the replacement token atomically before serving later refresh calls.                                                                                                          |
-| Existing Core authorizers accept a different issuer, audience, or role shape.    | Verify the contract before the dev rollout. Test allowed and denied requests through the real protected route.                                                                                                        |
-| Existing session JWTs could be confused with OAuth access tokens during cutover. | Review the legacy `/api/auth/token` and `set-auth-jwt` paths and the resource-server checks together before activation. [Better Auth JWT provider mode](https://better-auth.com/docs/plugins/jwt#oauth-provider-mode) |
-| Cookie-authenticated actions receive requests from another site.                 | Validate the request origin and apply CSRF protection to state-changing storefront handlers.                                                                                                                          |
+| Risk                                                                             | Mitigation                                                                                                                                                                                                                            |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The local app and dev storefront use different callback URLs.                    | Register exact callbacks and verify the signed authorization request and callback `state`. Keep storefront cookies scoped to their own origins.                                                                                       |
+| Concurrent requests present the same refresh token before the cookie is updated. | Serialize browser-initiated session checks with the same-origin Web Locks API; waiting tabs use the cookie set by the preceding response. Keep provider replay reuse disabled and verify across Next.js instances before dev rollout. |
+| Existing Core authorizers accept a different issuer, audience, or role shape.    | Verify the contract before the dev rollout. Test allowed and denied requests through the real protected route.                                                                                                                        |
+| Existing session JWTs could be confused with OAuth access tokens during cutover. | Review the legacy `/api/auth/token` and `set-auth-jwt` paths and the resource-server checks together before activation. [Better Auth JWT provider mode](https://better-auth.com/docs/plugins/jwt#oauth-provider-mode)                 |
+| Cookie-authenticated actions receive requests from another site.                 | Validate the request origin and apply CSRF protection to state-changing storefront handlers.                                                                                                                                          |

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 
+import { oauthProvider } from '@better-auth/oauth-provider';
 import { betterAuth } from 'better-auth';
 import { admin, bearer, jwt } from 'better-auth/plugins';
 import { adminAc, userAc } from 'better-auth/plugins/admin/access';
@@ -64,6 +65,7 @@ export interface AuthSigningSecret {
 export const createAuthOptions = (env: AppEnv) => ({
   baseURL: env.BETTER_AUTH_URL,
   trustedOrigins: [env.FRONTEND_URL],
+  ...(env.AUTH_OAUTH_RESOURCE ? { disabledPaths: ['/token'] } : {}),
   rateLimit: {
     enabled: env.AUTH_RATE_LIMIT_ENABLED === 'true',
     storage: 'database' as const,
@@ -81,6 +83,7 @@ export const createAuthOptions = (env: AppEnv) => ({
       roles: { user: userAc, editor: userAc, admin: adminAc },
     }),
     jwt({
+      ...(env.AUTH_OAUTH_RESOURCE ? { disableSettingJwtHeader: true } : {}),
       jwt: {
         issuer: env.BETTER_AUTH_URL,
         audience: env.JWT_AUDIENCE,
@@ -96,6 +99,24 @@ export const createAuthOptions = (env: AppEnv) => ({
         gracePeriod: THIRTY_DAYS_IN_SECONDS,
       },
     }),
+    ...(env.AUTH_OAUTH_RESOURCE
+      ? [
+          oauthProvider({
+            loginPage: new URL('/login', env.FRONTEND_URL).href,
+            signup: { page: new URL('/signup', env.FRONTEND_URL).href },
+            consentPage: new URL('/consent', env.FRONTEND_URL).href,
+            grantTypes: ['authorization_code', 'refresh_token'],
+            accessTokenExpiresIn: 15 * 60,
+            refreshTokenReuseInterval: 0,
+            resources: [env.AUTH_OAUTH_RESOURCE],
+            clientRegistrationDefaultResources: [env.AUTH_OAUTH_RESOURCE],
+            clientPrivileges: ({ user }) => user?.role === 'admin',
+            customAccessTokenClaims: ({ user }) => ({
+              role: user?.role ?? 'user',
+            }),
+          }),
+        ]
+      : []),
   ],
 });
 

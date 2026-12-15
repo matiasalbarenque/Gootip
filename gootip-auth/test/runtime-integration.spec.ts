@@ -12,6 +12,7 @@
  * no database. It only drops and recreates its own `test_auth_runtime_*` roles
  * and the `auth` schema inside its exact isolated database.
  */
+import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 import type { GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
@@ -20,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createApp } from '../src/app.js';
 import { createAuth, createPostgresPool } from '../src/auth/auth.js';
+import { registerStorefrontOAuthClient } from '../src/auth/storefront-oauth-client.js';
 import { readEnv } from '../src/config/env.js';
 import { loadSecretsToEnv, RUNTIME_DB_USERNAME } from '../src/lambda.js';
 import {
@@ -166,6 +168,15 @@ describe.skipIf(adminUrl === '')(
             'utf8',
           ),
         );
+        await migrator.query(
+          await readFile(
+            new URL(
+              '../migrations/000004-auth-oauth-provider.sql',
+              import.meta.url,
+            ),
+            'utf8',
+          ),
+        );
         await createHistoryTable(
           queryableFrom(migrator),
           SCHEMA,
@@ -204,6 +215,205 @@ describe.skipIf(adminUrl === '')(
       } finally {
         await admin.end();
       }
+    });
+
+    it('issues signed Core JWTs with PKCE and enforces refresh-token rotation', async () => {
+      await loadSecretsToEnv({ send });
+      const env = {
+        ...readTestEnv(),
+        AUTH_OAUTH_RESOURCE: 'urn:gootip:core:local',
+        FRONTEND_URL: 'https://local.gootip:3001',
+      };
+      const pool = createPostgresPool(env);
+      pools.push(pool);
+      const auth = createAuth(env, pool);
+      const app = createApp({
+        auth,
+        frontendURL: env.FRONTEND_URL,
+        issuer: env.BETTER_AUTH_URL,
+        oauthEnabled: true,
+      });
+      const request = (path: string, init?: RequestInit) =>
+        app.request(new URL(path, env.BETTER_AUTH_URL).href, init);
+      const discovery = await request('/.well-known/openid-configuration');
+      expect(discovery.status).toBe(200);
+      expect(await discovery.json()).toMatchObject({
+        issuer: env.BETTER_AUTH_URL,
+        authorization_endpoint: `${env.BETTER_AUTH_URL}/api/auth/oauth2/authorize`,
+        token_endpoint: `${env.BETTER_AUTH_URL}/api/auth/oauth2/token`,
+        jwks_uri: `${env.BETTER_AUTH_URL}/api/auth/jwks`,
+        code_challenge_methods_supported: ['S256'],
+      });
+      expect(
+        (await request('/.well-known/oauth-authorization-server')).status,
+      ).toBe(200);
+      expect((await request('/api/auth/token')).status).toBe(404);
+
+      const administrator = 'oauth-admin-proof@example.com';
+      const adminPassword = randomBytes(24).toString('base64url');
+      await auth.api.createUser({
+        body: {
+          email: administrator,
+          password: adminPassword,
+          name: 'OAuth admin',
+          role: 'admin',
+        },
+      });
+      const adminSession = await auth.api.signInEmail({
+        body: { email: administrator, password: adminPassword },
+      });
+      const adminHeaders = new Headers({
+        authorization: `Bearer ${adminSession.token}`,
+      });
+      // Version 1.7.7 rejects localhost for confidential web redirects at registration.
+      await expect(
+        registerStorefrontOAuthClient(
+          auth,
+          { ...env, FRONTEND_URL: 'https://localhost:3001' },
+          adminHeaders,
+        ),
+      ).rejects.toMatchObject({ body: { error: 'invalid_redirect_uri' } });
+      const client = await registerStorefrontOAuthClient(
+        auth,
+        env,
+        adminHeaders,
+      );
+      const email = 'oauth-editor-proof@example.com';
+      const password = randomBytes(24).toString('base64url');
+      const { user } = await auth.api.createUser({
+        body: { email, password, name: 'OAuth editor', role: 'editor' },
+      });
+      const editor = await auth.api.signInEmail({ body: { email, password } });
+      await expect(
+        registerStorefrontOAuthClient(
+          auth,
+          env,
+          new Headers({
+            authorization: `Bearer ${editor.token}`,
+          }),
+        ),
+      ).rejects.toMatchObject({ statusCode: 401 });
+      const verifier = randomBytes(32).toString('base64url');
+      const state = randomBytes(32).toString('base64url');
+      const callback = `${env.FRONTEND_URL}/api/auth/callback`;
+      const query = new URLSearchParams({
+        client_id: client.client_id,
+        redirect_uri: callback,
+        resource: env.AUTH_OAUTH_RESOURCE,
+        response_type: 'code',
+        scope: 'openid offline_access',
+        nonce: randomBytes(32).toString('base64url'),
+        state,
+        code_challenge: createHash('sha256')
+          .update(verifier)
+          .digest('base64url'),
+        code_challenge_method: 'S256',
+      });
+      const authorize = (params: URLSearchParams) =>
+        request(`/api/auth/oauth2/authorize?${params}`);
+      const unregistered = new URLSearchParams(query);
+      unregistered.set('redirect_uri', `${callback}/unregistered`);
+      const invalid = await authorize(unregistered);
+      expect(
+        new URL(
+          invalid.headers.get('location') ?? env.BETTER_AUTH_URL,
+          env.BETTER_AUTH_URL,
+        ).origin,
+      ).toBe(env.BETTER_AUTH_URL);
+
+      const start = await authorize(query);
+      const login = new URL(start.headers.get('location')!);
+      expect(`${login.origin}${login.pathname}`).toBe(
+        `${env.FRONTEND_URL}/login`,
+      );
+      const signIn = await request('/api/auth/sign-in/email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: env.FRONTEND_URL,
+        },
+        body: JSON.stringify({
+          email,
+          password,
+          oauth_query: login.search.slice(1),
+        }),
+      });
+      expect(signIn.status).toBe(200);
+      expect(signIn.headers.has('set-auth-jwt')).toBe(false);
+      const redirect = new URL((await signIn.json()).url);
+      expect(`${redirect.origin}${redirect.pathname}`).toBe(callback);
+      expect(redirect.searchParams.get('state') === state).toBe(true);
+      const code = redirect.searchParams.get('code')!;
+      expect(Boolean(code)).toBe(true);
+
+      const basic = Buffer.from(
+        `${encodeURIComponent(client.client_id)}:${encodeURIComponent(client.client_secret!)}`,
+      ).toString('base64');
+      const token = (fields: Record<string, string>) =>
+        request('/api/auth/oauth2/token', {
+          method: 'POST',
+          headers: { authorization: `Basic ${basic}` },
+          body: new URLSearchParams(fields),
+        });
+      const exchange = await token({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: callback,
+        code_verifier: verifier,
+      });
+      expect(exchange.status).toBe(200);
+      const issued = await exchange.json();
+      const [header, payload, signature] = issued.access_token.split('.');
+      const claims = JSON.parse(Buffer.from(payload, 'base64url').toString());
+      expect(claims).toMatchObject({
+        aud: expect.arrayContaining([env.AUTH_OAUTH_RESOURCE]),
+        iss: env.BETTER_AUTH_URL,
+        role: 'editor',
+        sub: user.id,
+      });
+      expect(claims.exp - claims.iat).toBe(900);
+      const keyHeader = JSON.parse(Buffer.from(header, 'base64url').toString());
+      expect(keyHeader.alg).toBe('RS256');
+      const jwks = await (await request('/api/auth/jwks')).json();
+      const jwk = jwks.keys.find(
+        (key: { kid: string }) => key.kid === keyHeader.kid,
+      );
+      expect(
+        verify(
+          'RSA-SHA256',
+          Buffer.from(`${header}.${payload}`),
+          createPublicKey({ key: jwk, format: 'jwk' }),
+          Buffer.from(signature, 'base64url'),
+        ),
+      ).toBe(true);
+
+      const refresh = (refreshToken: string) =>
+        token({ grant_type: 'refresh_token', refresh_token: refreshToken });
+      const updated = await refresh(issued.refresh_token);
+      expect(updated.status).toBe(200);
+      const replacement = await updated.json();
+      expect(typeof replacement.refresh_token).toBe('string');
+      expect(replacement.refresh_token === issued.refresh_token).toBe(false);
+      const second = await refresh(replacement.refresh_token);
+      expect(second.status).toBe(200);
+      const latestTokens = await second.json();
+      const revoked = await request('/api/auth/oauth2/revoke', {
+        method: 'POST',
+        headers: { authorization: `Basic ${basic}` },
+        body: new URLSearchParams({
+          token: latestTokens.refresh_token,
+          token_type_hint: 'refresh_token',
+        }),
+      });
+      expect(revoked.status, await revoked.clone().text()).toBe(200);
+      const revokedRefresh = await refresh(latestTokens.refresh_token);
+      expect(revokedRefresh.status).toBe(400);
+      expect(await revokedRefresh.json()).toMatchObject({
+        error: 'invalid_grant',
+      });
+      const replay = await refresh(issued.refresh_token);
+      expect(replay.status).toBe(400);
+      expect(await replay.json()).toMatchObject({ error: 'invalid_grant' });
     });
 
     it('issues trusted catalog roles and restricts role assignment to admins', async () => {

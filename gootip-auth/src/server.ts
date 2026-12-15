@@ -11,6 +11,7 @@ const app = createApp({
   auth,
   frontendURL: env.FRONTEND_URL,
   issuer: env.BETTER_AUTH_URL,
+  oauthEnabled: Boolean(env.AUTH_OAUTH_RESOURCE),
 });
 
 serve({

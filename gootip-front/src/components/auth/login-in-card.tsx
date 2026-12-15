@@ -9,7 +9,7 @@ import { RhfTextField } from '@/components/rhf/rhf-text-field';
 import { useAuthStore } from '@/stores/auth.store';
 
 export const LogInCard = (props: LoginCardProps) => {
-  const { form, onSubmit } = props;
+  const { form, onSubmit, sessionExpired, signOutFailed } = props;
   const authStore = useAuthStore();
   return (
     <AuthCard
@@ -32,9 +32,15 @@ export const LogInCard = (props: LoginCardProps) => {
         isSubmitting={form.formState.isSubmitting}
         onSubmit={onSubmit}
       >
-        {authStore.sessionExpired && (
+        {(sessionExpired || authStore.sessionExpired) && (
           <p className="text-sm text-destructive" role="status">
             Session expired
+          </p>
+        )}
+        {signOutFailed && (
+          <p className="text-sm text-amber-800" role="status">
+            Your storefront session ended, but Gootip Auth could not confirm refresh-token
+            revocation.
           </p>
         )}
         <RhfTextField

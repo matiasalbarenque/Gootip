@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbopack",
+    "dev": "next dev --hostname local.gootip --port 3001 --experimental-https --experimental-https-key certificates/local.gootip-key.pem --experimental-https-cert certificates/local.gootip.pem",
+    "dev:https": "pnpm dev",
+    "dev:http": "next dev --turbopack --port 3001",
     "build": "next build",
     "start": "next start",
     "format": "oxfmt .",

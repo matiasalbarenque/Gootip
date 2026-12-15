@@ -30,6 +30,30 @@ The server starts at `http://localhost:3000`. Better Auth is mounted at
 
 `BETTER_AUTH_URL` is the public application origin, such as `http://localhost:3000`, and serves as the JWT issuer. Set it to the origin alone. `JWT_AUDIENCE` sets the JWT audience. `FRONTEND_URL` sets both the CORS origin and the trusted origin for Better Auth. For the [local storefront](../gootip-front/README.md#local-development) on port `3001`, set `FRONTEND_URL=http://localhost:3001`.
 
+### Local OAuth provider
+
+Apply the reviewed Auth migrations through the shared local PostgreSQL
+command before enabling the provider. Set `AUTH_OAUTH_RESOURCE` to the absolute
+resource URI the OAuth client will request, such as `urn:gootip:core:local` for
+isolated tests. The provider uses that URI as the OAuth access JWT audience.
+With `AUTH_OAUTH_RESOURCE` unset, Auth retains the existing bearer flow.
+
+OAuth mode exposes discovery at `/.well-known/openid-configuration` and
+`/.well-known/oauth-authorization-server`. It issues tokens through
+`/api/auth/oauth2/token` and disables the legacy `/api/auth/token` route and
+`set-auth-jwt` header. To provision the confidential storefront client once,
+call `registerStorefrontOAuthClient` from a trusted Auth process with an
+authenticated Auth admin. The helper uses the exact callback built from
+`FRONTEND_URL`, requires PKCE, and returns a generated client ID and secret.
+Keep the secret in server-only configuration. Dynamic client registration is
+disabled.
+
+The [runtime integration suite](test/runtime-integration.spec.ts) exercises
+registration and token exchange through the Auth app against disposable
+PostgreSQL. Set `FRONTEND_URL=https://local.gootip:3001` for the OAuth storefront.
+For the dev storefront, use `AUTH_OAUTH_RESOURCE=urn:gootip:core:dev` and the same
+value for `JWT_AUDIENCE` and API Gateway's JWT audience. See [Front SPEC 04](../gootip-front/specs/04-better-auth-persistent-session.md).
+
 ## Authentication
 
 Enabled features:
@@ -147,7 +171,7 @@ report `no_changes` and never resets its password.
 
 ### Signing-secret rotation
 
-The installed Better Auth `1.7.7` supports versioned `secrets` for encrypted
+The installed Better Auth `1.7.20` supports versioned `secrets` for encrypted
 values and JWT verification. The Auth Lambda reads `AWSCURRENT` and
 `AWSPREVIOUS` from the existing app-secret container and passes the current key
 first, followed by retained previous keys. Signing-secret JSON uses this shape:
@@ -219,14 +243,14 @@ previous committed schema state, reviewed, and committed as ordered SQL. The
 reviewed SQL ledger — not the CLI — is the source of truth for what runs in
 AWS.
 
-### Installed tooling (SPEC 04 Stage A evidence)
+### Installed tooling
 
-| Component             | Version | Notes                                                  |
-| --------------------- | ------- | ------------------------------------------------------ |
-| `better-auth` runtime | `1.7.7` | Exposes `better-auth/db/migration`.                    |
-| `auth` CLI            | `1.7.7` | Exact match to the runtime; never `auth@latest`.       |
-| Adapter               | Kysely  | `PostgresDialect` + `pg.Pool`, `schemaName: 'auth'`.   |
-| PostgreSQL (local)    | `18`    | Shared `postgres:18-alpine` service in `gootip-infra`. |
+| Component             | Version  | Notes                                                  |
+| --------------------- | -------- | ------------------------------------------------------ |
+| `better-auth` runtime | `1.7.20` | Exposes `better-auth/db/migration`.                    |
+| `auth` CLI            | `1.7.20` | Exact match to the runtime; never `auth@latest`.       |
+| Adapter               | Kysely   | `PostgresDialect` + `pg.Pool`, `schemaName: 'auth'`.   |
+| PostgreSQL (local)    | `18`     | Shared `postgres:18-alpine` service in `gootip-infra`. |
 
 For the Kysely adapter `auth generate` runs
 `getMigrations(options, { throwOnUnsafe: false })` and then

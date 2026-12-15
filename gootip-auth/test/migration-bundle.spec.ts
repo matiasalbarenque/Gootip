@@ -48,7 +48,12 @@ describe('loadMigrationBundle', () => {
       return;
     }
 
-    expect(result.bundle.manifest.migrations).toHaveLength(3);
+    expect(result.bundle.manifest.migrations.map(({ id }) => id)).toEqual([
+      '000001',
+      '000002',
+      '000003',
+      '000004',
+    ]);
     expect(result.bundle.manifestSha256).toBe(
       sha256Hex(readFileSync(join(committedDirectory, 'manifest.json'))),
     );
@@ -56,6 +61,7 @@ describe('loadMigrationBundle', () => {
       '000001-initial-auth.sql',
       '000002-auth-rate-limit.sql',
       '000003-auth-admin-roles.sql',
+      '000004-auth-oauth-provider.sql',
     ]);
     expect(result.bundle.sql.get('000001-initial-auth.sql')).toContain(
       'create table "auth"."user"',

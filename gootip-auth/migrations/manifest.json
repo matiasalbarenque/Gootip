@@ -2,10 +2,10 @@
   "manifest_version": 1,
   "service": "auth",
   "schema": "auth",
-  "commit_sha": "91bb71fbb5312f8d4c3ea85d3bd460fdb601bbb5",
-  "better_auth_version": "1.7.7",
-  "generator_version": "1.7.7",
-  "configuration_sha256": "b385326710a59e38e21bf1e5a2dd6d167b48b53c39e11586fb93a3e407952c65",
+  "commit_sha": "4af1e63b4b9f4798eb48927c1167e5ca115dc26f",
+  "better_auth_version": "1.7.20",
+  "generator_version": "1.7.20",
+  "configuration_sha256": "4596079a18837ba61aeec962f89c0525e37bf34c164db51d17cda007681e211a",
   "migrations": [
     {
       "id": "000001",
@@ -21,6 +21,11 @@
       "id": "000003",
       "file": "000003-auth-admin-roles.sql",
       "sha256": "5467ed8d7bec98bd15b81f8519ac94851964cb263e1fcfc152fa8c1646750843"
+    },
+    {
+      "id": "000004",
+      "file": "000004-auth-oauth-provider.sql",
+      "sha256": "a39ad90ac974ebede0277a049e0d1d329e64eab8858b56151e9cfc422a99c495"
     }
   ],
   "initial_schema_fingerprint": "861646d4abe55c89afa062fa7ffa688a6499608c462cf8c13e39f4b7591be599",
