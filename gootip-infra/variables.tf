@@ -288,6 +288,28 @@ variable "jwt_audience" {
   default     = "gootip-auth-dev"
 }
 
+variable "auth_oauth_resource" {
+  description = "OAuth resource URI and matching Core JWT audience for the Auth provider."
+  type        = string
+  default     = ""
+
+  validation {
+    condition = (
+      var.auth_oauth_resource == "" ||
+      can(regex("^[A-Za-z][A-Za-z0-9+.-]*:.+$", var.auth_oauth_resource))
+    )
+    error_message = "auth_oauth_resource must be empty or an absolute URI."
+  }
+
+  validation {
+    condition = (
+      var.auth_oauth_resource == "" ||
+      var.auth_oauth_resource == var.jwt_audience
+    )
+    error_message = "auth_oauth_resource must match jwt_audience so API Gateway accepts OAuth access tokens."
+  }
+}
+
 variable "better_auth_url" {
   description = "Public application origin for Better Auth, without the /api/auth path."
   type        = string

@@ -27,9 +27,10 @@ rds_parameter_group_family             = "postgres18"
 rds_final_snapshot_identifier          = "gootip-dev-final"
 rds_db_name                            = "gootip"
 rds_db_user                            = "gootip_auth"
-jwt_audience                           = "gootip-auth-dev"
+auth_oauth_resource                    = "urn:gootip:core:dev"
+jwt_audience                           = "urn:gootip:core:dev"
 better_auth_url                        = "https://nzdgsp46z3.execute-api.us-east-2.amazonaws.com"
-frontend_url                           = "http://localhost:3000"
+frontend_url                           = "https://local.gootip:3001"
 application_runtime_deployment_enabled = true
 # SPEC 12: keep the existing administrative Lambda and its IAM/SG during the
 # PostgreSQL 18 upgrade and the 24-48h observation period. Its two-phase

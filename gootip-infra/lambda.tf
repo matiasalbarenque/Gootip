@@ -31,6 +31,7 @@ resource "aws_lambda_function" "gootip_auth" {
       POSTGRES_CA_PATH        = "/opt/certs/rds-ca-bundle.pem"
       BETTER_AUTH_URL         = var.better_auth_url
       JWT_AUDIENCE            = var.jwt_audience
+      AUTH_OAUTH_RESOURCE     = var.auth_oauth_resource
       FRONTEND_URL            = var.frontend_url
       SECRET_ARN              = var.app_secret_arn
       DB_RUNTIME_SECRET_ARN   = var.auth_runtime_secret_arn

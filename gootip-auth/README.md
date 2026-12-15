@@ -51,7 +51,8 @@ disabled.
 The [runtime integration suite](test/runtime-integration.spec.ts) exercises
 registration and token exchange through the Auth app against disposable
 PostgreSQL. Set `FRONTEND_URL=https://local.gootip:3001` for the OAuth storefront.
-Dev activation requires agreement on the OAuth audience with Core and API Gateway. See [Front SPEC 04](../gootip-front/specs/04-better-auth-persistent-session.md).
+For the dev storefront, use `AUTH_OAUTH_RESOURCE=urn:gootip:core:dev` and the same
+value for `JWT_AUDIENCE` and API Gateway's JWT audience. See [Front SPEC 04](../gootip-front/specs/04-better-auth-persistent-session.md).
 
 ## Authentication
 
