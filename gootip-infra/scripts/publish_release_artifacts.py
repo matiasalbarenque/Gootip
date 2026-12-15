@@ -141,15 +141,16 @@ def validate_candidate(
             artifact = details["artifacts"][artifact_name]
             if not isinstance(artifact, dict):
                 raise ValueError(f"candidate has invalid artifact metadata: {service}/{filename}")
-            expected_key = (
-                f"releases/dev/{expected_commit}/{service}/"
-                f"{artifact.get('sha256')}/{filename}"
-            )
             path = artifact_root / config["directory"] / filename
             if (
                 artifact.get("filename") != filename
                 or not SHA256_PATTERN.fullmatch(str(artifact.get("sha256", "")))
-                or artifact.get("s3_key") != expected_key
+                or not verifier.content_addressed_s3_key_matches(
+                    artifact.get("s3_key", ""),
+                    service,
+                    artifact.get("sha256", ""),
+                    filename,
+                )
                 or not path.is_file()
                 or sha256_file(path) != artifact["sha256"]
             ):
@@ -162,14 +163,15 @@ def validate_candidate(
     layer_path = artifact_root / "gootip-infra/rds-ca-layer.zip"
     if not isinstance(layer, dict):
         raise ValueError("candidate has invalid RDS CA layer metadata")
-    expected_layer_key = (
-        f"releases/dev/{expected_commit}/rds-ca-layer/"
-        f"{layer.get('sha256')}/rds-ca-layer.zip"
-    )
     if (
         layer.get("filename") != "gootip-infra/rds-ca-layer.zip"
         or not SHA256_PATTERN.fullmatch(str(layer.get("sha256", "")))
-        or layer.get("s3_key") != expected_layer_key
+        or not verifier.content_addressed_s3_key_matches(
+            layer.get("s3_key", ""),
+            "rds-ca-layer",
+            layer.get("sha256", ""),
+            "rds-ca-layer.zip",
+        )
         or not layer_path.is_file()
         or sha256_file(layer_path) != layer["sha256"]
     ):

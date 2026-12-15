@@ -66,9 +66,7 @@ def fetch_candidate(
         or not SHA256_RE.fullmatch(candidate_sha256)
         or not candidate_version_id
         or candidate_version_id == "null"
-        or not candidate_key.startswith(
-            f"releases/dev/candidates/{expected_commit}/"
-        )
+        or not candidate_key.startswith(f"releases/dev/candidates/{expected_commit}/")
         or not candidate_key.endswith(f"/{candidate_sha256}.json")
     ):
         raise ValueError("invalid candidate identity")
@@ -109,15 +107,21 @@ def fetch_candidate(
 
     for service, config in verifier.SERVICES.items():
         details = candidate.get("services", {}).get(service)
-        if not isinstance(details, dict) or not isinstance(details.get("artifacts"), dict):
+        if not isinstance(details, dict) or not isinstance(
+            details.get("artifacts"), dict
+        ):
             raise ValueError(f"candidate is missing service artifacts: {service}")
         if set(details["artifacts"]) != set(config["artifacts"]):
             raise ValueError(f"candidate artifact set is invalid: {service}")
         for name, (filename, _, _) in config["artifacts"].items():
             artifact = details["artifacts"][name]
             digest = artifact.get("sha256")
-            key = f"releases/dev/{expected_commit}/{service}/{digest}/{filename}"
-            if artifact.get("filename") != filename or artifact.get("s3_key") != key:
+            key = artifact.get("s3_key", "")
+            if artifact.get(
+                "filename"
+            ) != filename or not verifier.content_addressed_s3_key_matches(
+                key, service, digest, filename
+            ):
                 raise ValueError(f"candidate artifact key is invalid: {service}/{name}")
             destination = artifact_root / config["directory"] / filename
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -132,13 +136,12 @@ def fetch_candidate(
     layer = candidate.get("layer")
     if not isinstance(layer, dict):
         raise ValueError("candidate is missing its RDS CA layer")
-    layer_key = (
-        f"releases/dev/{expected_commit}/rds-ca-layer/"
-        f"{layer.get('sha256')}/rds-ca-layer.zip"
-    )
+    layer_key = layer.get("s3_key", "")
     if (
         layer.get("filename") != "gootip-infra/rds-ca-layer.zip"
-        or layer.get("s3_key") != layer_key
+        or not verifier.content_addressed_s3_key_matches(
+            layer_key, "rds-ca-layer", layer.get("sha256"), "rds-ca-layer.zip"
+        )
     ):
         raise ValueError("candidate RDS CA layer key is invalid")
     layer_path = artifact_root / layer["filename"]
