@@ -56,6 +56,19 @@ SERVICES = {
 NATIVE_SUFFIXES = (".node", ".so", ".dylib", ".dll", ".a")
 
 
+def content_addressed_s3_key_matches(
+    key: str, namespace: str, digest: str, filename: str
+) -> bool:
+    """Match an immutable release object key, including reused prior commits."""
+    if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return False
+    pattern = (
+        rf"releases/dev/[0-9a-f]{{40}}/{re.escape(namespace)}/"
+        rf"{re.escape(digest)}/{re.escape(filename)}"
+    )
+    return re.fullmatch(pattern, key) is not None
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:

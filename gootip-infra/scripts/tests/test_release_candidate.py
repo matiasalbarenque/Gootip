@@ -5,7 +5,6 @@ import json
 import sys
 import tempfile
 import unittest
-import zipfile
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -48,9 +47,17 @@ class ReleaseCandidateTests(unittest.TestCase):
         for service, service_data in self.candidate["services"].items():
             for artifact in service_data["artifacts"].values():
                 artifact["s3_version_id"] = f"{service}-{artifact['filename']}-v1"
-                source_path = source / release_candidate.verifier.SERVICES[service]["directory"] / artifact["filename"]
+                source_path = (
+                    source
+                    / release_candidate.verifier.SERVICES[service]["directory"]
+                    / artifact["filename"]
+                )
                 self.s3.objects[
-                    (release_candidate.BUCKET, artifact["s3_key"], artifact["s3_version_id"])
+                    (
+                        release_candidate.BUCKET,
+                        artifact["s3_key"],
+                        artifact["s3_version_id"],
+                    )
                 ] = source_path.read_bytes()
         layer = self.candidate["layer"]
         layer["s3_version_id"] = "layer-v1"
@@ -63,9 +70,9 @@ class ReleaseCandidateTests(unittest.TestCase):
         self.record_key = (
             f"releases/dev/candidates/{self.commit}/101/{self.record_sha}.json"
         )
-        self.s3.objects[
-            (release_candidate.BUCKET, self.record_key, "candidate-v1")
-        ] = record_bytes
+        self.s3.objects[(release_candidate.BUCKET, self.record_key, "candidate-v1")] = (
+            record_bytes
+        )
 
     def fetch(self, **overrides):
         args = {
@@ -102,9 +109,9 @@ class ReleaseCandidateTests(unittest.TestCase):
     def test_rejects_record_version_or_digest_mismatch(self):
         with self.assertRaisesRegex(ValueError, "VersionId mismatch"):
             self.fetch(candidate_version_id="other-version")
-        self.s3.objects[
-            (release_candidate.BUCKET, self.record_key, "candidate-v1")
-        ] = b"tampered"
+        self.s3.objects[(release_candidate.BUCKET, self.record_key, "candidate-v1")] = (
+            b"tampered"
+        )
         with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
             self.fetch()
 
@@ -127,6 +134,47 @@ class ReleaseCandidateTests(unittest.TestCase):
     def test_rejects_noncanonical_candidate_key(self):
         with self.assertRaisesRegex(ValueError, "candidate identity"):
             self.fetch(candidate_key="releases/dev/candidates/other.json")
+
+    def test_fetches_reused_content_addressed_layer_from_prior_commit(self):
+        layer = self.candidate["layer"]
+        old_key = layer["s3_key"]
+        key = f"releases/dev/{'b' * 40}/rds-ca-layer/{layer['sha256']}/rds-ca-layer.zip"
+        layer["s3_key"] = key
+        body = self.s3.objects.pop((release_candidate.BUCKET, old_key, "layer-v1"))
+        self.s3.objects[(release_candidate.BUCKET, key, "layer-v1")] = body
+
+        record_bytes = json.dumps(self.candidate, sort_keys=True).encode()
+        record_sha = sha256(record_bytes)
+        record_key = f"releases/dev/candidates/{self.commit}/101/{record_sha}.json"
+        self.s3.objects[(release_candidate.BUCKET, record_key, "candidate-v2")] = (
+            record_bytes
+        )
+
+        candidate = self.fetch(
+            candidate_key=record_key,
+            candidate_version_id="candidate-v2",
+            candidate_sha256=record_sha,
+        )
+        self.assertEqual(candidate["layer"]["s3_key"], key)
+
+    def test_rejects_noncanonical_or_mismatched_content_addressed_key(self):
+        digest = self.candidate["layer"]["sha256"]
+        self.assertFalse(
+            release_candidate.verifier.content_addressed_s3_key_matches(
+                f"releases/dev/not-a-commit/rds-ca-layer/{digest}/rds-ca-layer.zip",
+                "rds-ca-layer",
+                digest,
+                "rds-ca-layer.zip",
+            )
+        )
+        self.assertFalse(
+            release_candidate.verifier.content_addressed_s3_key_matches(
+                f"releases/dev/{'b' * 40}/rds-ca-layer/{'0' * 64}/rds-ca-layer.zip",
+                "rds-ca-layer",
+                digest,
+                "rds-ca-layer.zip",
+            )
+        )
 
 
 if __name__ == "__main__":
