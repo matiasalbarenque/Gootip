@@ -27,6 +27,122 @@ class ReleasePlanScopeTests(unittest.TestCase):
             },
             "prepare",
         )
+
+    def test_accepts_only_the_specified_oauth_origin_and_audience_cutover(self):
+        cors = {
+            "allow_credentials": True,
+            "allow_headers": ["authorization", "content-type"],
+            "allow_methods": [
+                "DELETE",
+                "GET",
+                "HEAD",
+                "OPTIONS",
+                "PATCH",
+                "POST",
+                "PUT",
+            ],
+            "expose_headers": [],
+            "max_age": 0,
+        }
+        before_cors = {**cors, "allow_origins": ["http://localhost:3000"]}
+        after_cors = {**cors, "allow_origins": ["https://local.gootip:3001"]}
+        scope.check_plan(
+            {
+                "resource_changes": [
+                    {
+                        "address": "aws_apigatewayv2_api.main[0]",
+                        "change": {
+                            "actions": ["update"],
+                            "before": {
+                                "name": "gootip-auth-dev",
+                                "cors_configuration": [before_cors],
+                            },
+                            "after": {
+                                "name": "gootip-auth-dev",
+                                "cors_configuration": [after_cors],
+                            },
+                        },
+                    },
+                    {
+                        "address": "aws_apigatewayv2_authorizer.jwt[0]",
+                        "change": {
+                            "actions": ["update"],
+                            "before": {
+                                "name": "gootip-jwt-dev",
+                                "jwt_configuration": [
+                                    {
+                                        "issuer": "https://auth.example",
+                                        "audience": ["gootip-auth-dev"],
+                                    }
+                                ],
+                            },
+                            "after": {
+                                "name": "gootip-jwt-dev",
+                                "jwt_configuration": [
+                                    {
+                                        "issuer": "https://auth.example",
+                                        "audience": ["urn:gootip:core:dev"],
+                                    }
+                                ],
+                            },
+                        },
+                    },
+                ]
+            },
+            "prepare",
+        )
+
+    def test_rejects_unrelated_api_or_authorizer_configuration_changes(self):
+        api_change = {
+            "address": "aws_apigatewayv2_api.main[0]",
+            "change": {
+                "actions": ["update"],
+                "before": {
+                    "cors_configuration": [
+                        {
+                            "allow_origins": ["http://localhost:3000"],
+                            "allow_methods": ["GET"],
+                        }
+                    ]
+                },
+                "after": {
+                    "cors_configuration": [
+                        {
+                            "allow_origins": ["https://local.gootip:3001"],
+                            "allow_methods": ["POST"],
+                        }
+                    ]
+                },
+            },
+        }
+        authorizer_change = {
+            "address": "aws_apigatewayv2_authorizer.jwt[0]",
+            "change": {
+                "actions": ["update"],
+                "before": {
+                    "jwt_configuration": [
+                        {
+                            "issuer": "https://old.example",
+                            "audience": ["gootip-auth-dev"],
+                        }
+                    ]
+                },
+                "after": {
+                    "jwt_configuration": [
+                        {
+                            "issuer": "https://new.example",
+                            "audience": ["urn:gootip:core:dev"],
+                        }
+                    ]
+                },
+            },
+        }
+        for change in (api_change, authorizer_change):
+            with (
+                self.subTest(address=change["address"]),
+                self.assertRaisesRegex(ValueError, "approved phase scope"),
+            ):
+                scope.check_plan({"resource_changes": [change]}, "prepare")
         scope.check_plan(
             {
                 "resource_changes": [
@@ -43,13 +159,33 @@ class ReleasePlanScopeTests(unittest.TestCase):
         cases = [
             (
                 "activate",
-                {"resource_changes": [{"address": "aws_rds_cluster.main", "change": {"actions": ["update"]}}]},
+                {
+                    "resource_changes": [
+                        {
+                            "address": "aws_rds_cluster.main",
+                            "change": {"actions": ["update"]},
+                        }
+                    ]
+                },
             ),
             (
                 "prepare",
-                {"resource_changes": [{"address": "aws_lambda_function.gootip_auth[0]", "change": {"actions": ["delete", "create"]}}]},
+                {
+                    "resource_changes": [
+                        {
+                            "address": "aws_lambda_function.gootip_auth[0]",
+                            "change": {"actions": ["delete", "create"]},
+                        }
+                    ]
+                },
             ),
-            ("activate", {"resource_changes": [], "output_changes": {"api_url": {"actions": ["update"]}}}),
+            (
+                "activate",
+                {
+                    "resource_changes": [],
+                    "output_changes": {"api_url": {"actions": ["update"]}},
+                },
+            ),
             (
                 "prepare",
                 {
@@ -82,8 +218,9 @@ class ReleasePlanScopeTests(unittest.TestCase):
             ),
         ]
         for phase, plan in cases:
-            with self.subTest(phase=phase), self.assertRaisesRegex(
-                ValueError, "approved phase scope"
+            with (
+                self.subTest(phase=phase),
+                self.assertRaisesRegex(ValueError, "approved phase scope"),
             ):
                 scope.check_plan(plan, phase)
 
