@@ -397,10 +397,6 @@ describe.skipIf(adminUrl === '')(
       const second = await refresh(replacement.refresh_token);
       expect(second.status).toBe(200);
       const latestTokens = await second.json();
-      const replay = await refresh(issued.refresh_token);
-      expect(replay.status).toBe(400);
-      expect(await replay.json()).toMatchObject({ error: 'invalid_grant' });
-
       const revoked = await request('/api/auth/oauth2/revoke', {
         method: 'POST',
         headers: { authorization: `Basic ${basic}` },
@@ -417,6 +413,9 @@ describe.skipIf(adminUrl === '')(
       expect(await revokedRefresh.json()).toMatchObject({
         error: 'invalid_grant',
       });
+      const replay = await refresh(issued.refresh_token);
+      expect(replay.status).toBe(400);
+      expect(await replay.json()).toMatchObject({ error: 'invalid_grant' });
     });
 
     it('issues trusted catalog roles and restricts role assignment to admins', async () => {
