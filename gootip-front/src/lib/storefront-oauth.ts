@@ -168,3 +168,20 @@ export const refreshTokens = (config: Config, refreshToken: string) =>
     grant_type: 'refresh_token',
     refresh_token: refreshToken,
   });
+
+export const revokeRefreshToken = async (config: Config, refreshToken: string) => {
+  const escape = (value: string) =>
+    new URLSearchParams({ value }).toString().slice('value='.length);
+  const secret = Buffer.from(`${escape(config.clientId)}:${escape(config.clientSecret)}`).toString(
+    'base64',
+  );
+  const response = await fetch(new URL('/api/auth/oauth2/revoke', config.issuer), {
+    method: 'POST',
+    redirect: 'error',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+    headers: { Authorization: `Basic ${secret}` },
+    body: new URLSearchParams({ token: refreshToken, token_type_hint: 'refresh_token' }),
+  });
+  if (!response.ok) throw new Error('OAuth refresh-token revocation failed.');
+};

@@ -70,6 +70,12 @@ Auth and storefront pin Better Auth 1.7.20 and 1.7.30 respectively. The matching
 - An isolated provider issued eight-second access JWTs. Two successive renewals succeeded using the replacement refresh token, and replaying the original token returned `invalid_grant`. A cross-origin session refresh request returned `403`.
 - The read-only Core probe returned `200` for an editor, `403` for a user, and `401` for an expired access token. The local test used compiled Core and a fixture that verified the JWT signature, issuer, audience, and expiry before passing claims through Core's existing API Gateway contract.
 
+## Step 5 sign-out implementation notes
+
+- The account menu now reflects the server-verified storefront cookie. Sign-out uses a same-origin POST under the same browser Web Lock as session refresh, revokes the OAuth refresh token using the confidential client's HTTP Basic authentication, and clears the browser cookie.
+- The handler validates the exact configured `Origin`; a cross-origin request is rejected without clearing the cookie. If Auth does not confirm revocation, the local cookie is still cleared and the login page reports the remote revocation failure.
+- The installed Better Auth 1.7.20 handler was inspected to confirm `POST /api/auth/oauth2/revoke` accepts confidential-client authentication and `token_type_hint=refresh_token`. A local HTTPS check confirmed that the sign-out handler rejects a different `Origin` with `403` and clears `gootip_session` on a same-origin request with no valid session. End-to-end refresh-token revocation remains unverified because no disposable PostgreSQL server is available in this environment.
+
 ## Implementation plan
 
 1. **Verify the dev contract.** Inspect the Auth API Gateway routes, current issuer and audience, Better Auth versions, and the protected Core route. Define the exact local and dev callback allowlists and use a fixed first-party client. Record the cookie format, server-only key configuration, and how the OAuth issuer, audience, and role reach Core. Define how refresh requests are serialized across tabs and how waiting requests use the updated cookie across Next.js instances. Verify the design with the installed provider version before the dev rollout.

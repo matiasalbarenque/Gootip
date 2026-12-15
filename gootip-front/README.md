@@ -58,8 +58,12 @@ browser-session cookie.
 
 OAuth session checks use `POST /api/auth/session`. The browser holds the
 `gootip-storefront-session` Web Lock until the response applies any replacement
-cookie. To check the catalog authorization contract, complete the same locked
-session check and then call `GET /api/auth/core-probe`. The probe calls
+cookie. The account menu sends `POST /api/auth/sign-out` under the same lock;
+the server revokes the refresh token through Auth before clearing the cookie.
+If Auth cannot confirm revocation, the browser cookie is still cleared and the
+login page reports that remote revocation could not be confirmed. To check the
+catalog authorization contract, complete the same locked session check and
+then call `GET /api/auth/core-probe`. The probe calls
 `GET /api/admin/products?page=1&limit=1` with the server-held JWT and reports
 the authorization result without including catalog data in its response. Set
 `STOREFRONT_CORE_URL` to the Core origin that verifies the OAuth issuer and

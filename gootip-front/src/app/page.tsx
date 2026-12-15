@@ -8,17 +8,18 @@ import { StorefrontSessionNavigation } from '@/modules/app/auth-session';
 
 const Home = async () => {
   const oauthEnabled = storefrontOAuthEnabled();
+  let signedIn = false;
   if (oauthEnabled) {
     const cookieStore = await cookies();
     const cookie = cookieStore.get(SESSION_COOKIE)?.value;
-    if (!readStorefrontSession(cookie))
-      redirect(cookie ? '/login?reason=session-expired' : '/login');
+    signedIn = Boolean(readStorefrontSession(cookie));
+    if (!signedIn) redirect(cookie ? '/login?reason=session-expired' : '/login');
   }
 
   return (
     <div>
       {oauthEnabled && <StorefrontSessionNavigation />}
-      <TopBar />
+      <TopBar oauthEnabled={oauthEnabled} signedIn={signedIn} />
       <main />
     </div>
   );

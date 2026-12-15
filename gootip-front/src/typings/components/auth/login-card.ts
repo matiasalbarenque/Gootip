@@ -5,6 +5,7 @@ import type { LoginFormValues } from '@/typings/modules/log-in';
 
 export type LoginCardProps = {
   sessionExpired?: boolean;
+  signOutFailed?: boolean;
   form: UseFormReturn<LoginFormValues>;
   onSubmit: SubmitEventHandler<HTMLFormElement>;
 };

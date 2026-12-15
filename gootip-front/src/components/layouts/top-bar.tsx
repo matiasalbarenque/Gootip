@@ -2,6 +2,8 @@
 
 import { Menu, Search, User } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -13,7 +15,45 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/menu';
 
-export const TopBar = () => {
+type TopBarProps = {
+  oauthEnabled: boolean;
+  signedIn: boolean;
+};
+
+export const TopBar = (props: TopBarProps) => {
+  const { oauthEnabled, signedIn } = props;
+  const router = useRouter();
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  const signOut = async () => {
+    setIsSigningOut(true);
+    let status = 0;
+    const sendSignOut = async () => {
+      const response = await fetch('/api/auth/sign-out', {
+        method: 'POST',
+        cache: 'no-store',
+      });
+      status = response.status;
+    };
+
+    try {
+      if (navigator.locks) {
+        await navigator.locks.request('gootip-storefront-session', sendSignOut);
+      } else {
+        await sendSignOut();
+      }
+      if (status === 204) router.replace('/login');
+      else if (status === 502) router.replace('/login?reason=sign-out-failed');
+      else {
+        setIsSigningOut(false);
+        router.refresh();
+      }
+    } catch {
+      setIsSigningOut(false);
+      router.refresh();
+    }
+  };
+
   return (
     <header className="sticky top-0 z-50 border-b px-4 bg-lime-100">
       <div className="flex h-16 items-center gap-4">
@@ -41,8 +81,20 @@ export const TopBar = () => {
               </Avatar>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem render={<Link href="/login" />}>Sign in</DropdownMenuItem>
-              <DropdownMenuItem render={<Link href="/login" />}>Sign up</DropdownMenuItem>
+              {oauthEnabled && signedIn ? (
+                <DropdownMenuItem
+                  closeOnClick
+                  disabled={isSigningOut}
+                  onClick={() => void signOut()}
+                >
+                  {isSigningOut ? 'Signing out…' : 'Sign out'}
+                </DropdownMenuItem>
+              ) : (
+                <>
+                  <DropdownMenuItem render={<Link href="/login" />}>Sign in</DropdownMenuItem>
+                  <DropdownMenuItem render={<Link href="/signup" />}>Sign up</DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

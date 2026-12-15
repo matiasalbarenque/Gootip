@@ -8,8 +8,12 @@ import { authenticateWithEmail } from '@/lib/auth-client';
 import { submitOAuthCredentials } from '@/lib/storefront-auth-client';
 import { useAuthStore } from '@/stores/auth.store';
 
-export const LoginPageModule = (props: { oauthEnabled: boolean; sessionExpired: boolean }) => {
-  const { oauthEnabled, sessionExpired } = props;
+export const LoginPageModule = (props: {
+  oauthEnabled: boolean;
+  sessionExpired: boolean;
+  signOutFailed: boolean;
+}) => {
+  const { oauthEnabled, sessionExpired, signOutFailed } = props;
   const authStore = useAuthStore();
 
   const form = useForm<LoginFormValues>({
@@ -40,5 +44,12 @@ export const LoginPageModule = (props: { oauthEnabled: boolean; sessionExpired: 
     }
   });
 
-  return <LogInCard form={form} onSubmit={submitHandler} sessionExpired={sessionExpired} />;
+  return (
+    <LogInCard
+      form={form}
+      onSubmit={submitHandler}
+      sessionExpired={sessionExpired}
+      signOutFailed={signOutFailed}
+    />
+  );
 };
