@@ -86,13 +86,13 @@ class ReleaseArtifactTests(unittest.TestCase):
 
     def test_compares_inputs_and_shared_layer_to_active_release(self):
         services = {
-            "auth": {"input_fingerprint_sha256": "auth-current"},
-            "core": {"input_fingerprint_sha256": "core-current"},
+            "auth": {"input_fingerprint_sha256": "auth-current", "artifacts": {}},
+            "core": {"input_fingerprint_sha256": "core-current", "artifacts": {}},
         }
         previous = {
             "services": {
-                "auth": {"input_fingerprint_sha256": "auth-current"},
-                "core": {"input_fingerprint_sha256": "core-old"},
+                "auth": {"input_fingerprint_sha256": "auth-current", "artifacts": {}},
+                "core": {"input_fingerprint_sha256": "core-old", "artifacts": {}},
             }
         }
         self.assertEqual(verifier.compare_services(services, previous, False), ["core"])

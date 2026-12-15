@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import hashlib
 import fnmatch
+import hashlib
 import json
 import subprocess
 import sys
@@ -377,6 +377,60 @@ class PublishReleaseArtifactTests(unittest.TestCase):
                 next_published["layer"]["s3_version_id"],
                 published["layer"]["s3_version_id"],
             )
+
+    def test_changed_migration_artifact_marks_service_changed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = make_candidate(root, "a" * 40, "101")
+            s3 = FakeS3()
+            published, _, _, _ = publisher.publish_candidate(
+                first, root, s3, "bucket", "123456789012", "example/Gootip"
+            )
+            active = active_from_candidate(published)
+            s3.add_object(
+                "bucket",
+                publisher.ACTIVE_RELEASE_KEY,
+                "active-version",
+                json.dumps(active).encode(),
+            )
+
+            next_candidate = make_candidate(root, "c" * 40, "102")
+            migration_path = root / "gootip-core/migration-lambda.zip"
+            with zipfile.ZipFile(migration_path) as archive:
+                entries = {
+                    item.filename: archive.read(item.filename)
+                    for item in archive.infolist()
+                }
+            entries["dist/migrations/manifest.json"] = b'{"commit_sha":"new"}'
+            with zipfile.ZipFile(migration_path, "w") as archive:
+                for name, body in entries.items():
+                    archive.writestr(name, body)
+            migration = next_candidate["services"]["core"]["artifacts"][
+                "migration"
+            ]
+            migration["sha256"] = publisher.sha256_file(migration_path)
+            migration["s3_key"] = (
+                f"releases/dev/{next_candidate['commit_sha']}/core/"
+                f"{migration['sha256']}/migration-lambda.zip"
+            )
+
+            next_published, _, _, _ = publisher.publish_candidate(
+                next_candidate, root, s3, "bucket", "123456789012", "example/Gootip"
+            )
+
+        self.assertEqual(next_published["changed_services"], ["core"])
+        self.assertEqual(
+            next_published["services"]["auth"]["function_version"], "5"
+        )
+        self.assertIsNone(
+            next_published["services"]["core"]["function_version"]
+        )
+        self.assertEqual(
+            next_published["services"]["core"]["artifacts"]["migration"][
+                "sha256"
+            ],
+            migration["sha256"],
+        )
 
 
 if __name__ == "__main__":
