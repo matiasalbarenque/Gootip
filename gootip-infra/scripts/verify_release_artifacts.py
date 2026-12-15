@@ -193,8 +193,21 @@ def compare_services(
         service
         for service, details in current.items()
         if layer_changed
-        or previous.get("services", {}).get(service, {}).get("input_fingerprint_sha256")
-        != details["input_fingerprint_sha256"]
+        or previous_service_changed(
+            details, previous.get("services", {}).get(service, {})
+        )
+    )
+
+
+def previous_service_changed(current: dict, previous: dict) -> bool:
+    if previous.get("input_fingerprint_sha256") != current["input_fingerprint_sha256"]:
+        return True
+
+    current_artifacts = current["artifacts"]
+    previous_artifacts = previous.get("artifacts", {})
+    return set(current_artifacts) != set(previous_artifacts) or any(
+        artifact["sha256"] != previous_artifacts[name]["sha256"]
+        for name, artifact in current_artifacts.items()
     )
 
 
