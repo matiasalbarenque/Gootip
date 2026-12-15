@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { getSchema } from 'better-auth/db';
 import { Client } from 'pg';
 
-import { createAuth } from '../src/auth/auth.js';
+import { createAuthOptions } from '../src/auth/auth.js';
 import { readEnv, type AppEnv } from '../src/config/env.js';
 import { canonicalJson, sha256Hex } from '../src/migration-runner/digest.js';
 import {
@@ -68,7 +68,10 @@ const sslFor = (env: AppEnv) => {
 
 const configurationDigest = (env: AppEnv): string => {
   const schema = getSchema(
-    createAuth(env).options as Parameters<typeof getSchema>[0],
+    createAuthOptions({
+      ...env,
+      AUTH_OAUTH_RESOURCE: env.AUTH_OAUTH_RESOURCE ?? 'urn:gootip:core',
+    }) as Parameters<typeof getSchema>[0],
   );
   const serialized = JSON.parse(
     JSON.stringify(schema, (key, value) =>

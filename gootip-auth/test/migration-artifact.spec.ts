@@ -55,6 +55,7 @@ describe('migration Lambda artifact', () => {
       'migrations/000001-initial-auth.sql',
       'migrations/000002-auth-rate-limit.sql',
       'migrations/000003-auth-admin-roles.sql',
+      'migrations/000004-auth-oauth-provider.sql',
       'migrations/manifest.json',
     ]);
   });

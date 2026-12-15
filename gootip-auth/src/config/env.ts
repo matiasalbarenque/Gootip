@@ -20,6 +20,13 @@ const envSchema = z
     BETTER_AUTH_SECRET: z.string().min(32),
     BETTER_AUTH_URL: z.url(),
     JWT_AUDIENCE: z.string().min(1),
+    AUTH_OAUTH_RESOURCE: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .url()
+        .refine((value) => !value.includes('#'))
+        .optional(),
+    ),
     FRONTEND_URL: z.url(),
     SECRET_ARN: optionalNonEmptyString,
     DB_RUNTIME_SECRET_ARN: optionalNonEmptyString,
