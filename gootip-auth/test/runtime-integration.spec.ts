@@ -405,9 +405,7 @@ describe.skipIf(adminUrl === '')(
           token_type_hint: 'refresh_token',
         }),
       });
-      expect(revoked.status, JSON.stringify(await revoked.clone().json())).toBe(
-        200,
-      );
+      expect(revoked.status, await revoked.clone().text()).toBe(200);
       const revokedRefresh = await refresh(latestTokens.refresh_token);
       expect(revokedRefresh.status).toBe(400);
       expect(await revokedRefresh.json()).toMatchObject({
