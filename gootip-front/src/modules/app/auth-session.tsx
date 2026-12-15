@@ -63,3 +63,37 @@ export const AuthSessionNavigation = () => {
 
   return null;
 };
+
+// Hold the same-origin lock until the browser has applied any replacement cookie.
+export const StorefrontSessionNavigation = () => {
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!navigator.locks) return;
+    let active = true;
+
+    const check = () => {
+      void navigator.locks.request('gootip-storefront-session', async () => {
+        if (!active) return;
+        try {
+          const response = await fetch('/api/auth/session', { method: 'POST', cache: 'no-store' });
+          if (active && response.status === 401) router.replace('/login?reason=session-expired');
+        } catch {
+          if (active) router.replace('/login?reason=session-expired');
+        }
+      });
+    };
+
+    check();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [router]);
+
+  return null;
+};

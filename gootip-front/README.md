@@ -46,6 +46,7 @@ STOREFRONT_OAUTH_RESOURCE=urn:gootip:core:local
 STOREFRONT_OAUTH_CLIENT_ID=<registered-client-id>
 STOREFRONT_OAUTH_CLIENT_SECRET=<registered-client-secret>
 STOREFRONT_SESSION_KEY=<64-hex-characters>
+STOREFRONT_CORE_URL=http://localhost:3005
 ```
 
 Use `openssl rand -hex 32` to generate the session key. Keep the client secret
@@ -54,6 +55,16 @@ and session key in server environment variables. Use the same Auth issuer in
 resource URI in `STOREFRONT_OAUTH_RESOURCE` and Auth's `AUTH_OAUTH_RESOURCE`.
 The storefront cookie expires after seven days at most and is issued as a
 browser-session cookie.
+
+OAuth session checks use `POST /api/auth/session`. The browser holds the
+`gootip-storefront-session` Web Lock until the response applies any replacement
+cookie. To check the catalog authorization contract, complete the same locked
+session check and then call `GET /api/auth/core-probe`. The probe calls
+`GET /api/admin/products?page=1&limit=1` with the server-held JWT and reports
+the authorization result without including catalog data in its response. Set
+`STOREFRONT_CORE_URL` to the Core origin that verifies the OAuth issuer and
+resource audience. Local Core's standard HTTP entry point expects API Gateway
+claims for protected requests.
 
 For local HTTP development with the legacy bearer flow, run `pnpm dev:http`
 with the OAuth client ID unset and use `FRONTEND_URL=http://localhost:3001` in Auth.

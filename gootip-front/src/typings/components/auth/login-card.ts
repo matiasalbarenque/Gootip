@@ -4,6 +4,7 @@ import type { UseFormReturn } from 'react-hook-form';
 import type { LoginFormValues } from '@/typings/modules/log-in';
 
 export type LoginCardProps = {
+  sessionExpired?: boolean;
   form: UseFormReturn<LoginFormValues>;
   onSubmit: SubmitEventHandler<HTMLFormElement>;
 };

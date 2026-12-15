@@ -64,6 +64,12 @@ Auth and storefront pin Better Auth 1.7.20 and 1.7.30 respectively. The matching
 - The existing forms complete signup and login against local Auth at `https://local.gootip:3001`. Both flows land on `/`, and reloading `/` succeeds with the encrypted browser-session cookie. The storefront enforces a seven-day upper bound on that cookie.
 - The local HTTPS checks rejected a mismatched callback `state`, a cross-origin credentials request, and a tampered session cookie. Invalid credentials returned an inline error payload without setting a cookie.
 
+## Step 4 local session findings
+
+- Two browser tabs checked an expired JWT against separate Next.js instances. Better Auth received one refresh request. Both tabs remained signed in using the updated cookie.
+- An isolated provider issued eight-second access JWTs. Two successive renewals succeeded using the replacement refresh token, and replaying the original token returned `invalid_grant`. A cross-origin session refresh request returned `403`.
+- The read-only Core probe returned `200` for an editor, `403` for a user, and `401` for an expired access token. The local test used compiled Core and a fixture that verified the JWT signature, issuer, audience, and expiry before passing claims through Core's existing API Gateway contract.
+
 ## Implementation plan
 
 1. **Verify the dev contract.** Inspect the Auth API Gateway routes, current issuer and audience, Better Auth versions, and the protected Core route. Define the exact local and dev callback allowlists and use a fixed first-party client. Record the cookie format, server-only key configuration, and how the OAuth issuer, audience, and role reach Core. Define how refresh requests are serialized across tabs and how waiting requests use the updated cookie across Next.js instances. Verify the design with the installed provider version before the dev rollout.

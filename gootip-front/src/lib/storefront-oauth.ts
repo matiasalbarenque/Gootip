@@ -122,7 +122,7 @@ const tokensSchema = z.object({
   refresh_token: z.string().min(1),
 });
 
-export const exchangeCode = async (config: Config, code: string, verifier: string) => {
+const requestTokens = async (config: Config, fields: Record<string, string>) => {
   const escape = (value: string) =>
     new URLSearchParams({ value }).toString().slice('value='.length);
   const secret = Buffer.from(`${escape(config.clientId)}:${escape(config.clientSecret)}`).toString(
@@ -132,21 +132,39 @@ export const exchangeCode = async (config: Config, code: string, verifier: strin
     method: 'POST',
     redirect: 'error',
     cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
     headers: { Authorization: `Basic ${secret}` },
-    body: new URLSearchParams({
-      grant_type: 'authorization_code',
-      code,
-      code_verifier: verifier,
-      redirect_uri: config.callback.href,
-    }),
+    body: new URLSearchParams(fields),
   });
-  if (!response.ok) throw new Error('OAuth code exchange failed.');
+  if (!response.ok) {
+    const error = z
+      .object({ error: z.string() })
+      .safeParse(await response.json().catch(() => null));
+    if (response.status === 400 && error.data?.error === 'invalid_grant') return null;
+    throw new Error('OAuth token request failed.');
+  }
+
   const tokens = tokensSchema.parse(await response.json());
-  const now = Date.now();
   return {
     accessToken: tokens.access_token,
-    accessTokenExpiresAt: now + tokens.expires_in * 1000,
+    accessTokenExpiresAt: Date.now() + tokens.expires_in * 1000,
     refreshToken: tokens.refresh_token,
-    expiresAt: now + 7 * 24 * 60 * 60 * 1000,
   };
 };
+
+export const exchangeCode = async (config: Config, code: string, verifier: string) => {
+  const tokens = await requestTokens(config, {
+    grant_type: 'authorization_code',
+    code,
+    code_verifier: verifier,
+    redirect_uri: config.callback.href,
+  });
+  if (!tokens) throw new Error('OAuth code exchange failed.');
+  return { ...tokens, expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000 };
+};
+
+export const refreshTokens = (config: Config, refreshToken: string) =>
+  requestTokens(config, {
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+  });
