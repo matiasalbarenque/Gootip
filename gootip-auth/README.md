@@ -202,6 +202,14 @@ client credentials are written to the ignored
 callback is already registered, the command stops without creating another
 client; reconcile the existing client before retrying.
 
+The storefront client requests `openid`, `profile`, and `offline_access` so the
+server can read the account's display name from the OAuth UserInfo endpoint.
+For an already registered client, first start the private tunnel as described
+above, then run `pnpm oauth:enable-storefront-profile` in this package with the
+`gootip-bootstrap-admin` profile. It changes only that client's allowed scope;
+the client ID, secret, callback, and resource remain unchanged. The admin
+password is entered in a hidden terminal prompt.
+
 ### Signing-secret rotation
 
 The installed Better Auth `1.7.20` supports versioned `secrets` for encrypted

@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import {
   callbackPath,
   exchangeCode,
+  fetchUserName,
   flowCookie,
   flowSchema,
   matchesCallback,
@@ -39,7 +40,12 @@ export const GET = async (request: NextRequest) => {
       headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' },
     });
     const session = await exchangeCode(config, callback.searchParams.get('code')!, flow.verifier);
-    redirect.cookies.set(SESSION_COOKIE, sealCookie(SESSION_COOKIE, session), cookieOptions);
+    const name = await fetchUserName(config, session.accessToken);
+    redirect.cookies.set(
+      SESSION_COOKIE,
+      sealCookie(SESSION_COOKIE, { ...session, name }),
+      cookieOptions,
+    );
     redirect.cookies.set(flowCookie, '', { ...cookieOptions, path: callbackPath, maxAge: 0 });
     return redirect;
   } catch {

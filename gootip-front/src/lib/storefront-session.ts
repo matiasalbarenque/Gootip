@@ -11,6 +11,7 @@ const sessionSchema = z.object({
   accessTokenExpiresAt: z.number().int(),
   refreshToken: z.string().min(1),
   expiresAt: z.number().int(),
+  name: z.string().trim().min(1).optional(),
 });
 
 const key = () => {

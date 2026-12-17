@@ -75,7 +75,7 @@ export const authorizeWithEmail = async (
     redirect_uri: config.callback.href,
     resource: config.resource,
     response_type: 'code',
-    scope: 'openid offline_access',
+    scope: 'openid profile offline_access',
     state,
     nonce: randomBytes(32).toString('base64url'),
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
@@ -161,6 +161,22 @@ export const exchangeCode = async (config: Config, code: string, verifier: strin
   });
   if (!tokens) throw new Error('OAuth code exchange failed.');
   return { ...tokens, expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000 };
+};
+
+const userInfoSchema = z.object({
+  sub: z.string().min(1),
+  name: z.string().trim().min(1).optional(),
+});
+
+export const fetchUserName = async (config: Config, accessToken: string) => {
+  const response = await fetch(new URL('/api/auth/oauth2/userinfo', config.issuer), {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!response.ok) throw new Error('OAuth userinfo request failed.');
+  const userInfo = userInfoSchema.parse(await response.json());
+  return userInfo.name;
 };
 
 export const refreshTokens = (config: Config, refreshToken: string) =>

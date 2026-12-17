@@ -31,7 +31,11 @@ export const POST = async (request: NextRequest) => {
       const tokens = await refreshTokens(config, session.refreshToken);
       if (!tokens || session.expiresAt <= Date.now()) return expiredSession();
 
-      const updated = sealCookie(SESSION_COOKIE, { ...tokens, expiresAt: session.expiresAt });
+      const updated = sealCookie(SESSION_COOKIE, {
+        ...tokens,
+        expiresAt: session.expiresAt,
+        name: session.name,
+      });
       const response = emptyResponse(204);
       response.cookies.set(SESSION_COOKIE, updated, cookieOptions);
       return response;

@@ -11,17 +11,21 @@ import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/menu';
 
 type TopBarProps = {
   oauthEnabled: boolean;
   signedIn: boolean;
+  name?: string;
 };
 
 export const TopBar = (props: TopBarProps) => {
-  const { oauthEnabled, signedIn } = props;
+  const { oauthEnabled, signedIn, name } = props;
   const router = useRouter();
   const [isSigningOut, setIsSigningOut] = useState(false);
 
@@ -82,13 +86,17 @@ export const TopBar = (props: TopBarProps) => {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {oauthEnabled && signedIn ? (
-                <DropdownMenuItem
-                  closeOnClick
-                  disabled={isSigningOut}
-                  onClick={() => void signOut()}
-                >
-                  {isSigningOut ? 'Signing out…' : 'Sign out'}
-                </DropdownMenuItem>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>{name || 'Account'}</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    closeOnClick
+                    disabled={isSigningOut}
+                    onClick={() => void signOut()}
+                  >
+                    {isSigningOut ? 'Signing out…' : 'Sign out'}
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
               ) : (
                 <>
                   <DropdownMenuItem render={<Link href="/login" />}>Sign in</DropdownMenuItem>
