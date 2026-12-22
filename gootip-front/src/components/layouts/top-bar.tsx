@@ -37,6 +37,7 @@ export const TopBar = (props: TopBarProps) => {
   useEffect(() => {
     const readName = () => setName(readStorefrontProfileName());
     readName();
+    // The custom event updates this tab; `storage` updates tabs where another tab changed localStorage.
     window.addEventListener(STOREFRONT_PROFILE_NAME_EVENT, readName);
     window.addEventListener('storage', readName);
     return () => {
