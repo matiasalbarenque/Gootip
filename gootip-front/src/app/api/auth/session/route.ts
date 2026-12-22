@@ -6,6 +6,7 @@ import {
   readStorefrontSession,
   sealCookie,
   SESSION_COOKIE,
+  storefrontSessionCookieOptions,
 } from '@/lib/storefront-session';
 
 const emptyResponse = (status: number) =>
@@ -34,10 +35,13 @@ export const POST = async (request: NextRequest) => {
       const updated = sealCookie(SESSION_COOKIE, {
         ...tokens,
         expiresAt: session.expiresAt,
-        name: session.name,
       });
       const response = emptyResponse(204);
-      response.cookies.set(SESSION_COOKIE, updated, cookieOptions);
+      response.cookies.set(
+        SESSION_COOKIE,
+        updated,
+        storefrontSessionCookieOptions(session.expiresAt),
+      );
       return response;
     } catch {
       return expiredSession();

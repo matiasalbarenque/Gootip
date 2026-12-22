@@ -5,13 +5,17 @@ import { z } from 'zod';
 
 export const SESSION_COOKIE = 'gootip_session';
 export const cookieOptions = { httpOnly: true, secure: true, sameSite: 'lax', path: '/' } as const;
+export const storefrontSessionCookieOptions = (expiresAt: number) => ({
+  ...cookieOptions,
+  expires: new Date(expiresAt),
+  maxAge: Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)),
+});
 
 const sessionSchema = z.object({
   accessToken: z.string().min(1),
   accessTokenExpiresAt: z.number().int(),
   refreshToken: z.string().min(1),
   expiresAt: z.number().int(),
-  name: z.string().trim().min(1).optional(),
 });
 
 const key = () => {
