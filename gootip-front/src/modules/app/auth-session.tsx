@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
+import { clearStorefrontProfileName, writeStorefrontProfileName } from '@/lib/storefront-profile';
 import { useAuthStore } from '@/stores/auth.store';
 
 // Read the expiry for navigation. The API verifies the token signature.
@@ -77,7 +78,25 @@ export const StorefrontSessionNavigation = () => {
         if (!active) return;
         try {
           const response = await fetch('/api/auth/session', { method: 'POST', cache: 'no-store' });
-          if (active && response.status === 401) router.replace('/login?reason=session-expired');
+          if (!active) return;
+          if (response.status === 401) {
+            clearStorefrontProfileName();
+            router.replace('/login?reason=session-expired');
+            return;
+          }
+          if (!response.ok) return;
+
+          const profileResponse = await fetch('/api/auth/profile', { cache: 'no-store' });
+          if (!active) return;
+          if (profileResponse.status === 401) {
+            clearStorefrontProfileName();
+            router.replace('/login?reason=session-expired');
+            return;
+          }
+          if (!profileResponse.ok) return;
+
+          const profile = (await profileResponse.json()) as { name: string | null };
+          writeStorefrontProfileName(profile.name);
         } catch {
           if (active) router.replace('/login?reason=session-expired');
         }

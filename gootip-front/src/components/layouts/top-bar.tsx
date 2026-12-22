@@ -3,7 +3,7 @@
 import { Menu, Search, User } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -11,9 +11,17 @@ import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/menu';
+import {
+  STOREFRONT_PROFILE_NAME_EVENT,
+  clearStorefrontProfileName,
+  readStorefrontProfileName,
+} from '@/lib/storefront-profile';
 
 type TopBarProps = {
   oauthEnabled: boolean;
@@ -24,6 +32,19 @@ export const TopBar = (props: TopBarProps) => {
   const { oauthEnabled, signedIn } = props;
   const router = useRouter();
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [name, setName] = useState('');
+
+  useEffect(() => {
+    const readName = () => setName(readStorefrontProfileName());
+    readName();
+    // The custom event updates this tab; `storage` updates tabs where another tab changed localStorage.
+    window.addEventListener(STOREFRONT_PROFILE_NAME_EVENT, readName);
+    window.addEventListener('storage', readName);
+    return () => {
+      window.removeEventListener(STOREFRONT_PROFILE_NAME_EVENT, readName);
+      window.removeEventListener('storage', readName);
+    };
+  }, []);
 
   const signOut = async () => {
     setIsSigningOut(true);
@@ -41,6 +62,10 @@ export const TopBar = (props: TopBarProps) => {
         await navigator.locks.request('gootip-storefront-session', sendSignOut);
       } else {
         await sendSignOut();
+      }
+      if (status === 204 || status === 502) {
+        clearStorefrontProfileName();
+        setName('');
       }
       if (status === 204) router.replace('/login');
       else if (status === 502) router.replace('/login?reason=sign-out-failed');
@@ -82,13 +107,17 @@ export const TopBar = (props: TopBarProps) => {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {oauthEnabled && signedIn ? (
-                <DropdownMenuItem
-                  closeOnClick
-                  disabled={isSigningOut}
-                  onClick={() => void signOut()}
-                >
-                  {isSigningOut ? 'Signing out…' : 'Sign out'}
-                </DropdownMenuItem>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>{name || 'Account'}</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    closeOnClick
+                    disabled={isSigningOut}
+                    onClick={() => void signOut()}
+                  >
+                    {isSigningOut ? 'Signing out…' : 'Sign out'}
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
               ) : (
                 <>
                   <DropdownMenuItem render={<Link href="/login" />}>Sign in</DropdownMenuItem>

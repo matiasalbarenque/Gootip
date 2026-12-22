@@ -8,7 +8,13 @@ import {
   matchesCallback,
   oauthConfig,
 } from '@/lib/storefront-oauth';
-import { cookieOptions, openCookie, sealCookie, SESSION_COOKIE } from '@/lib/storefront-session';
+import {
+  cookieOptions,
+  openCookie,
+  sealCookie,
+  SESSION_COOKIE,
+  storefrontSessionCookieOptions,
+} from '@/lib/storefront-session';
 
 export const GET = async (request: NextRequest) => {
   const response = (body: string, status: number) =>
@@ -39,7 +45,11 @@ export const GET = async (request: NextRequest) => {
       headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' },
     });
     const session = await exchangeCode(config, callback.searchParams.get('code')!, flow.verifier);
-    redirect.cookies.set(SESSION_COOKIE, sealCookie(SESSION_COOKIE, session), cookieOptions);
+    redirect.cookies.set(
+      SESSION_COOKIE,
+      sealCookie(SESSION_COOKIE, session),
+      storefrontSessionCookieOptions(session.expiresAt),
+    );
     redirect.cookies.set(flowCookie, '', { ...cookieOptions, path: callbackPath, maxAge: 0 });
     return redirect;
   } catch {

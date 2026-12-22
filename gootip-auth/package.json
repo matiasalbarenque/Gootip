@@ -13,6 +13,8 @@
     "migration-lambda:zip": "tsx scripts/package-migration-lambda.ts",
     "migration:manifest": "tsx scripts/generate-migration-manifest.ts",
     "bootstrap:admin": "tsx scripts/bootstrap-admin.ts",
+    "oauth:register-storefront": "tsx scripts/register-storefront-oauth-client.ts",
+    "oauth:enable-storefront-profile": "tsx scripts/enable-storefront-profile-scope.ts",
     "local:seed-users": "tsx scripts/seed-local-users.ts",
     "local:migrate": "tsx scripts/local-migrate.ts",
     "auth:migrate": "auth migrate --config ./src/auth/auth.cli.ts --yes",

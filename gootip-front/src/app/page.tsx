@@ -12,7 +12,8 @@ const Home = async () => {
   if (oauthEnabled) {
     const cookieStore = await cookies();
     const cookie = cookieStore.get(SESSION_COOKIE)?.value;
-    signedIn = Boolean(readStorefrontSession(cookie));
+    const session = readStorefrontSession(cookie);
+    signedIn = Boolean(session);
     if (!signedIn) redirect(cookie ? '/login?reason=session-expired' : '/login');
   }
 

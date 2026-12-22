@@ -19,7 +19,7 @@ export const registerStorefrontOAuthClient = (
       application_type: 'web',
       client_name: 'Gootip Storefront',
       redirect_uris: [new URL('/api/auth/callback', env.FRONTEND_URL).href],
-      scope: 'openid offline_access',
+      scope: 'openid profile offline_access',
       token_endpoint_auth_method: 'client_secret_basic',
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],

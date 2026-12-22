@@ -169,6 +169,47 @@ operator entered the email, name, and password privately; no identity or secret
 value is recorded here. A rerun for that same sole administrator is expected to
 report `no_changes` and never resets its password.
 
+### Private AWS storefront OAuth client
+
+`adminCreateOAuthClient` is server-only and returns the client secret once, so
+do not call its Better Auth path over HTTP. After OAuth migration `000004` is
+applied and validated, use the trusted provisioning command below. Keep
+`../gootip-infra/scripts/db_access.sh tunnel` running in a separate terminal
+under `gootip-db-operator`; run the command from this package in a second
+terminal under the MFA-protected `gootip-bootstrap-admin` profile. Supply the
+exact non-secret dev connection settings and existing secret ARNs:
+
+```bash
+export AWS_PROFILE=gootip-bootstrap-admin
+export GOOTIP_AUTH_ADMIN_RDS_HOST='<endpoint from db_access.sh info>'
+export GOOTIP_AUTH_ADMIN_RDS_CA_PATH='<verified CA path from db_access.sh info>'
+export GOOTIP_AUTH_ADMIN_TUNNEL_PORT=15432
+export GOOTIP_AUTH_ADMIN_APP_SECRET_ARN='<existing gootip-auth-dev secret ARN>'
+export GOOTIP_AUTH_ADMIN_DB_SECRET_ARN='<existing gootip-dev-auth-runtime secret ARN>'
+export GOOTIP_DEV_API_URL='<exact HTTPS Auth API origin>'
+pnpm oauth:register-storefront
+```
+
+The command loads the existing Auth and `auth_runtime` secrets directly from
+Secrets Manager into process memory, verifies the private RDS certificate and
+hostname, and signs in the administrator through the in-process Auth runtime.
+It creates one confidential client with the callback
+`https://local.gootip:3001/api/auth/callback`, PKCE S256, and the
+`urn:gootip:core:dev` resource. The administrator password is entered in a
+hidden terminal prompt; the temporary Auth session is revoked before exit. The
+client credentials are written to the ignored
+`../gootip-front/.env.local` with mode `0600` and are never printed. If that
+callback is already registered, the command stops without creating another
+client; reconcile the existing client before retrying.
+
+The storefront client requests `openid`, `profile`, and `offline_access` so the
+server can read the account's display name from the OAuth UserInfo endpoint.
+For an already registered client, first start the private tunnel as described
+above, then run `pnpm oauth:enable-storefront-profile` in this package with the
+`gootip-bootstrap-admin` profile. It changes only that client's allowed scope;
+the client ID, secret, callback, and resource remain unchanged. The admin
+password is entered in a hidden terminal prompt.
+
 ### Signing-secret rotation
 
 The installed Better Auth `1.7.20` supports versioned `secrets` for encrypted
