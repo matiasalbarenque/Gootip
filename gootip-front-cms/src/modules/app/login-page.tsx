@@ -3,7 +3,12 @@ import type { FormEvent } from 'react';
 
 import { beginCmsOAuthSignIn } from '@/lib/cms-oauth';
 
-export const LoginPage = () => {
+type LoginPageProps = {
+  notice: string | null;
+};
+
+export const LoginPage = (props: LoginPageProps) => {
+  const { notice } = props;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,6 +49,11 @@ export const LoginPage = () => {
           <p>Sign in to your account to continue</p>
         </header>
         <form aria-busy={isSubmitting} className="login-form" onSubmit={handleSubmit}>
+          {notice && (
+            <p className="login-notice" role="status">
+              {notice}
+            </p>
+          )}
           <label className="field-label" htmlFor="email">
             Email
           </label>

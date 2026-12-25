@@ -164,6 +164,12 @@ input {
   color: #b91c1c;
   font-size: 0.875rem;
 }
+.login-notice {
+  margin: 0.25rem 0;
+  color: #9a3412;
+  font-size: 0.875rem;
+  text-align: center;
+}
 .login-footer {
   margin: 1.5rem 0 0;
   color: #78716c;
@@ -182,6 +188,23 @@ input {
 .signed-in-placeholder {
   min-height: 100vh;
   padding: 3rem;
+}
+.signed-in-controls {
+  display: flex;
+  max-width: 48rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.logout-button {
+  border: 1px solid rgb(0 0 0 / 12%);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.8rem;
+  background: white;
+  cursor: pointer;
+}
+.logout-button:disabled {
+  cursor: wait;
+  opacity: 0.64;
 }
 @keyframes drift {
   to {
