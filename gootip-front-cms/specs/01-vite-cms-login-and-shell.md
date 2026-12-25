@@ -39,7 +39,7 @@ The browser keeps only this session state in memory:
 ```ts
 {
   accessToken: string | null;
-  role: "editor" | "admin" | null;
+  role: 'editor' | 'admin' | null;
   expiresAt: number | null;
 }
 ```

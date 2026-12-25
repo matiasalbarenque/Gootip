@@ -1,12 +1,28 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { beginCmsOAuthSignIn } from '@/lib/cms-oauth';
+
 export const LoginPage = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const email = String(formData.get('email') ?? '');
+    const password = String(formData.get('password') ?? '');
+    setError(null);
     setIsSubmitting(true);
+    try {
+      const callback = await beginCmsOAuthSignIn({ email, password });
+      window.location.assign(callback);
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error ? caughtError.message : 'Could not sign in. Please try again.',
+      );
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -21,12 +37,16 @@ export const LoginPage = () => {
       </div>
       <section aria-labelledby="login-title" className="login-card">
         <header className="login-header">
-          <div aria-hidden="true" className="brand-mark">G</div>
+          <div aria-hidden="true" className="brand-mark">
+            G
+          </div>
           <h1 id="login-title">Welcome back</h1>
           <p>Sign in to your account to continue</p>
         </header>
         <form aria-busy={isSubmitting} className="login-form" onSubmit={handleSubmit}>
-          <label className="field-label" htmlFor="email">Email</label>
+          <label className="field-label" htmlFor="email">
+            Email
+          </label>
           <input
             autoComplete="email"
             className="login-input"
@@ -36,7 +56,9 @@ export const LoginPage = () => {
             required
             type="email"
           />
-          <label className="field-label" htmlFor="password">Password</label>
+          <label className="field-label" htmlFor="password">
+            Password
+          </label>
           <input
             autoComplete="current-password"
             className="login-input"
@@ -46,6 +68,11 @@ export const LoginPage = () => {
             required
             type="password"
           />
+          {error && (
+            <p className="login-error" role="alert">
+              {error}
+            </p>
+          )}
           <button className="login-button" disabled={isSubmitting} type="submit">
             {isSubmitting ? 'Continuing…' : 'Continue'}
           </button>
