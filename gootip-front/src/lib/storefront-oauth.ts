@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
 import { z } from 'zod';
 
 import { ENV } from '@/constants/env';
@@ -53,7 +53,7 @@ export const credentialsSchema = z.discriminatedUnion('mode', [
 
 type Config = ReturnType<typeof oauthConfig>;
 
-export const hasStorefrontUserRole = async (config: Config, accessToken: string) => {
+export const checkStorefrontAccessToken = async (config: Config, accessToken: string) => {
   try {
     const { payload } = await jwtVerify(accessToken, signingKeys, {
       algorithms: ['RS256'],
@@ -61,9 +61,9 @@ export const hasStorefrontUserRole = async (config: Config, accessToken: string)
       audience: config.resource,
       requiredClaims: ['exp'],
     });
-    return payload.role === 'user';
-  } catch {
-    return false;
+    return payload.role === 'user' ? 'allowed' : 'denied';
+  } catch (error) {
+    return error instanceof errors.JWTExpired ? 'expired' : 'denied';
   }
 };
 

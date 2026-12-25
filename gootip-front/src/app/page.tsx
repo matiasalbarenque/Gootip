@@ -2,7 +2,11 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import { TopBar } from '@/components/layouts/top-bar';
-import { storefrontOAuthEnabled } from '@/lib/storefront-oauth';
+import {
+  checkStorefrontAccessToken,
+  oauthConfig,
+  storefrontOAuthEnabled,
+} from '@/lib/storefront-oauth';
 import { readStorefrontSession, SESSION_COOKIE } from '@/lib/storefront-session';
 import { StorefrontSessionNavigation } from '@/modules/app/auth-session';
 
@@ -13,8 +17,11 @@ const Home = async () => {
     const cookieStore = await cookies();
     const cookie = cookieStore.get(SESSION_COOKIE)?.value;
     const session = readStorefrontSession(cookie);
-    signedIn = Boolean(session);
-    if (!signedIn) redirect(cookie ? '/login?reason=session-expired' : '/login');
+    if (!session) redirect(cookie ? '/login?reason=session-expired' : '/login');
+    const access = await checkStorefrontAccessToken(oauthConfig(), session.accessToken);
+    if (access === 'denied') redirect('/api/auth/session');
+    if (access === 'expired') return <StorefrontSessionNavigation restoreSession />;
+    signedIn = true;
   }
 
   return (

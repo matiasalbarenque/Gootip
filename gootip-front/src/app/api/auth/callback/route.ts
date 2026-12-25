@@ -2,10 +2,10 @@ import { type NextRequest, NextResponse } from 'next/server';
 
 import {
   callbackPath,
+  checkStorefrontAccessToken,
   exchangeCode,
   flowCookie,
   flowSchema,
-  hasStorefrontUserRole,
   matchesCallback,
   oauthConfig,
   revokeRefreshToken,
@@ -43,7 +43,8 @@ export const GET = async (request: NextRequest) => {
       );
     }
     const session = await exchangeCode(config, callback.searchParams.get('code')!, flow.verifier);
-    const allowed = await hasStorefrontUserRole(config, session.accessToken);
+    const access = await checkStorefrontAccessToken(config, session.accessToken);
+    const allowed = access === 'allowed';
     const redirect = NextResponse.redirect(
       new URL(allowed ? '/' : '/login?reason=access-denied', config.origin),
       {
