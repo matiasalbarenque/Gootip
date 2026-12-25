@@ -66,6 +66,12 @@ public client with callback `http://localhost:5173/auth/callback`, PKCE, and
 prints only the public client ID. Enter the administrator password in the
 private terminal prompt.
 
+Before running the command, follow [Local setup](#local-setup), copy
+`.env.template` to `.env`, set `POSTGRES_DB_PASSWORD` to the local
+`AUTH_RUNTIME_PASSWORD`, and make sure the local PostgreSQL service is running
+with the Auth migrations applied. Keep `.env` private; the command reads it
+from this package even when pnpm is invoked from another working directory.
+
 ## Authentication
 
 Enabled features:

@@ -1,7 +1,10 @@
-import 'dotenv/config';
 import { execFileSync } from 'node:child_process';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
+
+import { config as loadDotEnv } from 'dotenv';
+import { ZodError } from 'zod';
 
 import { createAuth, createPostgresPool } from '../src/auth/auth.js';
 import {
@@ -11,6 +14,60 @@ import {
 import { readEnv } from '../src/config/env.js';
 
 const requiredLocalHosts = new Set(['127.0.0.1', 'localhost', '[::1]']);
+let stage = 'local environment validation';
+
+const safeErrorCode = (error: unknown) => {
+  if (error instanceof ZodError) {
+    const fields = [
+      ...new Set(
+        error.issues
+          .map((issue) => issue.path[0])
+          .filter(
+            (field): field is string | number =>
+              typeof field === 'string' || typeof field === 'number',
+          )
+          .map(String),
+      ),
+    ];
+    return fields.length
+      ? `INVALID_CONFIG_${fields.join('_')}`
+      : 'INVALID_CONFIG';
+  }
+  if (typeof error !== 'object' || error === null) return 'UNCLASSIFIED';
+  const code = 'code' in error ? error.code : undefined;
+  const allowed = [
+    'ECONNREFUSED',
+    'ECONNRESET',
+    'ETIMEDOUT',
+    '28P01',
+    '42501',
+    '42P01',
+    '42703',
+    '23505',
+  ];
+  if (typeof code === 'string' && allowed.includes(code)) return code;
+  if (
+    'statusCode' in error &&
+    typeof error.statusCode === 'number' &&
+    error.statusCode >= 400 &&
+    error.statusCode < 600
+  ) {
+    return `HTTP_${error.statusCode}`;
+  }
+  const safeMessages = new Set([
+    'This command only supports a local Auth service and local PostgreSQL.',
+    'The CMS callback is already registered; no client was created.',
+    'The authenticated account is not an Auth administrator.',
+    'AUTH_OAUTH_RESOURCE must be set before registering the CMS client.',
+    'The CMS origin must be present in ADDITIONAL_FRONTEND_URLS.',
+    'The registered CMS client did not match the public PKCE configuration.',
+    'The administrator password must be entered in a private terminal.',
+  ]);
+  if (error instanceof Error && safeMessages.has(error.message)) {
+    return error.message;
+  }
+  return 'UNCLASSIFIED';
+};
 
 const hiddenPassword = async (prompt: string) => {
   if (!stdin.isTTY || !stdout.isTTY) {
@@ -46,7 +103,10 @@ const hiddenPassword = async (prompt: string) => {
 };
 
 const run = async () => {
+  loadDotEnv({ path: fileURLToPath(new URL('../.env', import.meta.url)) });
+  stage = 'local environment validation';
   const env = readEnv();
+  stage = 'local-only configuration check';
   const authHost = new URL(env.BETTER_AUTH_URL).hostname;
   if (
     !requiredLocalHosts.has(authHost) ||
@@ -56,7 +116,18 @@ const run = async () => {
       'This command only supports a local Auth service and local PostgreSQL.',
     );
   }
+  if (!env.AUTH_OAUTH_RESOURCE) {
+    throw new Error(
+      'AUTH_OAUTH_RESOURCE must be set before registering the CMS client.',
+    );
+  }
+  if (!env.ADDITIONAL_FRONTEND_URLS.includes('http://localhost:5173')) {
+    throw new Error(
+      'The CMS origin must be present in ADDITIONAL_FRONTEND_URLS.',
+    );
+  }
 
+  stage = 'local PostgreSQL and duplicate-callback check';
   const pool = createPostgresPool(env);
   const auth = createAuth(env, pool);
   const readline = createInterface({ input: stdin, output: stdout });
@@ -78,6 +149,7 @@ const run = async () => {
       );
     }
 
+    stage = 'administrator sign-in';
     const email = (await readline.question('Auth admin email: ')).trim();
     adminPassword = await hiddenPassword('Auth admin password: ');
     const session = await auth.api.signInEmail({
@@ -96,11 +168,13 @@ const run = async () => {
       );
     }
 
+    stage = 'OAuth client registration';
     const client = await registerCmsOAuthClient(
       auth,
       env,
       new Headers({ authorization: `Bearer ${adminToken}` }),
     );
+    stage = 'public-client configuration verification';
     if (
       client.redirect_uris.length !== 1 ||
       client.redirect_uris[0] !== CMS_CALLBACK ||
@@ -132,9 +206,9 @@ const run = async () => {
   }
 };
 
-run().catch(() => {
+run().catch((error: unknown) => {
   console.error(
-    'CMS OAuth client provisioning stopped. Review local Auth configuration and retry.',
+    `CMS OAuth client provisioning stopped during ${stage}; code=${safeErrorCode(error)}.`,
   );
   process.exitCode = 1;
 });
