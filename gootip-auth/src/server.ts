@@ -9,6 +9,7 @@ const env = readEnv();
 const auth = createAuth(env);
 const app = createApp({
   auth,
+  additionalFrontendURLs: env.ADDITIONAL_FRONTEND_URLS,
   frontendURL: env.FRONTEND_URL,
   issuer: env.BETTER_AUTH_URL,
   oauthEnabled: Boolean(env.AUTH_OAUTH_RESOURCE),

@@ -4,6 +4,7 @@ import { cors } from 'hono/cors';
 import type { AppAuth } from './auth/auth.js';
 
 interface CreateAppOptions {
+  additionalFrontendURLs?: string[];
   auth: Pick<AppAuth, 'handler'>;
   frontendURL: string;
   issuer: string;
@@ -12,6 +13,7 @@ interface CreateAppOptions {
 
 export const createApp = ({
   auth,
+  additionalFrontendURLs = [],
   frontendURL,
   issuer,
   oauthEnabled,
@@ -46,10 +48,11 @@ export const createApp = ({
     );
   }
 
+  const allowedOrigins = new Set([frontendURL, ...additionalFrontendURLs]);
   app.use(
     '/api/auth/*',
     cors({
-      origin: frontendURL,
+      origin: (origin) => (allowedOrigins.has(origin) ? origin : ''),
       credentials: true,
       allowHeaders: ['Content-Type', 'Authorization'],
       allowMethods: ['GET', 'POST', 'OPTIONS'],

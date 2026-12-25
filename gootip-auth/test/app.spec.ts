@@ -43,6 +43,35 @@ describe('createApp', () => {
     );
   });
 
+  it('allows an additional frontend origin without changing the primary origin', async () => {
+    const app = createApp({
+      auth: { handler: vi.fn(async () => new Response(null, { status: 204 })) },
+      additionalFrontendURLs: ['http://localhost:5173'],
+      frontendURL: 'http://localhost:3001',
+      issuer: 'https://auth.example.test',
+    });
+
+    const cmsResponse = await app.request('/api/auth/session', {
+      headers: { Origin: 'http://localhost:5173' },
+    });
+    const storefrontResponse = await app.request('/api/auth/session', {
+      headers: { Origin: 'http://localhost:3001' },
+    });
+    const unknownResponse = await app.request('/api/auth/session', {
+      headers: { Origin: 'http://localhost:5174' },
+    });
+
+    expect(cmsResponse.headers.get('access-control-allow-origin')).toBe(
+      'http://localhost:5173',
+    );
+    expect(storefrontResponse.headers.get('access-control-allow-origin')).toBe(
+      'http://localhost:3001',
+    );
+    expect(
+      unknownResponse.headers.get('access-control-allow-origin'),
+    ).toBeNull();
+  });
+
   it('sanitizes auth handler exceptions without rewriting normal error responses', async () => {
     const app = createApp({
       auth: {

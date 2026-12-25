@@ -64,7 +64,7 @@ export interface AuthSigningSecret {
 
 export const createAuthOptions = (env: AppEnv) => ({
   baseURL: env.BETTER_AUTH_URL,
-  trustedOrigins: [env.FRONTEND_URL],
+  trustedOrigins: [env.FRONTEND_URL, ...env.ADDITIONAL_FRONTEND_URLS],
   ...(env.AUTH_OAUTH_RESOURCE ? { disabledPaths: ['/token'] } : {}),
   rateLimit: {
     enabled: env.AUTH_RATE_LIMIT_ENABLED === 'true',

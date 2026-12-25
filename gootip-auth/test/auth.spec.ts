@@ -96,6 +96,19 @@ describe('createAuth', () => {
     );
   });
 
+  it('retains the primary frontend origin and trusts configured additional origins', () => {
+    createAuth({
+      ...validEnv,
+      FRONTEND_URL: 'http://localhost:3001',
+      ADDITIONAL_FRONTEND_URLS: ['http://localhost:5173'],
+    });
+
+    expect(vi.mocked(betterAuth).mock.calls[0]?.[0].trustedOrigins).toEqual([
+      'http://localhost:3001',
+      'http://localhost:5173',
+    ]);
+  });
+
   it('configures Better Auth with current and previous signing keys', () => {
     const previousSecret = 'previous-secret'.repeat(4);
     const currentSecret = 'current-secret'.repeat(4);

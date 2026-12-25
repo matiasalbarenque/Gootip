@@ -26,6 +26,7 @@ export const validEnv: AppEnv = {
   BETTER_AUTH_URL: 'http://localhost:3000',
   JWT_AUDIENCE: 'api',
   FRONTEND_URL: 'http://localhost:5173',
+  ADDITIONAL_FRONTEND_URLS: [],
 };
 
 /**

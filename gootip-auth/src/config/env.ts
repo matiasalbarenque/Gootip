@@ -5,6 +5,24 @@ const optionalNonEmptyString = z.preprocess(
   z.string().min(1).optional(),
 );
 
+const additionalFrontendURLsSchema = z
+  .string()
+  .default('')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  )
+  .pipe(
+    z.array(
+      z.url().refine((origin) => {
+        const url = new URL(origin);
+        return url.origin === origin && !url.search && !url.hash;
+      }, 'Frontend entries must be origins without paths, queries, or fragments.'),
+    ),
+  );
+
 const envSchema = z
   .object({
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -28,6 +46,7 @@ const envSchema = z
         .optional(),
     ),
     FRONTEND_URL: z.url(),
+    ADDITIONAL_FRONTEND_URLS: additionalFrontendURLsSchema,
     SECRET_ARN: optionalNonEmptyString,
     DB_RUNTIME_SECRET_ARN: optionalNonEmptyString,
     AUTH_RATE_LIMIT_RULES: z
