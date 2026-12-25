@@ -1,6 +1,6 @@
 # SPEC 01 — Vite CMS login and shell
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** [Storefront SPEC 04](../../gootip-front/specs/04-better-auth-persistent-session.md) for the existing Better Auth OAuth provider, issuer, and role claim contract.
 > **Date:** 2026-12-24
 > **Objective:** Create a local Vite CMS SPA that signs in `editor` and `admin` users with OAuth PKCE and opens an empty Home shell.
@@ -57,16 +57,16 @@ The Auth database stores one public OAuth client for the CMS, with the exact loc
 
 ## Acceptance criteria
 
-- [ ] `gootip-front-cms/` is a separate pnpm package at the repository root and runs locally on port `5173`.
-- [ ] The `/login` page reproduces the current storefront login design and its loading and error states.
-- [ ] The CMS uses OAuth Authorization Code with PKCE S256 as a public client and contains no client secret.
-- [ ] Auth has one registered CMS client with the exact local callback and does not lose the existing storefront trusted origin.
-- [ ] `editor` and `admin` accounts can enter the CMS; a `user` account is rejected and shown an access-denied message.
-- [ ] The authenticated shell has a left sidebar with `Home` and an empty Home page.
-- [ ] OAuth access tokens exist only in browser memory and are absent from local and session storage.
-- [ ] Sign-out clears the CMS session and returns to `/login`.
-- [ ] An expired 15-minute access token returns the user to `/login` with a session-expired message.
-- [ ] Lint, format check, TypeScript check, and production build pass without adding test files.
+- [x] `gootip-front-cms/` is a separate pnpm package at the repository root and runs locally on port `5173`.
+- [x] The `/login` page reproduces the current storefront login design and its loading and error states.
+- [x] The CMS uses OAuth Authorization Code with PKCE S256 as a public client and contains no client secret.
+- [x] Auth has one registered CMS client with the exact local callback and does not lose the existing storefront trusted origin.
+- [x] `editor` and `admin` accounts can enter the CMS; a `user` account is rejected and shown an access-denied message.
+- [x] The authenticated shell has a left sidebar with `Home` and an empty Home page.
+- [x] OAuth access tokens exist only in browser memory and are absent from local and session storage.
+- [x] Sign-out clears the CMS session and returns to `/login`.
+- [x] An expired 15-minute access token returns the user to `/login` with a session-expired message.
+- [x] Lint, format check, TypeScript check, and production build pass without adding test files.
 
 ## Decisions
 

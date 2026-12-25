@@ -1,3 +1,5 @@
+import { Button } from '@base-ui/react/button';
+import { Input } from '@base-ui/react/input';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
@@ -37,6 +39,7 @@ export const LoginPage = (props: LoginPageProps) => {
         <div className="login-blob login-blob-emerald" />
         <div className="login-blob login-blob-sky" />
         <div className="login-blob login-blob-amber" />
+        <div className="login-blob login-blob-rose" />
         <div className="login-grid" />
         <div className="login-vignette" />
       </div>
@@ -48,44 +51,46 @@ export const LoginPage = (props: LoginPageProps) => {
           <h1 id="login-title">Welcome back</h1>
           <p>Sign in to your account to continue</p>
         </header>
-        <form aria-busy={isSubmitting} className="login-form" onSubmit={handleSubmit}>
-          {notice && (
-            <p className="login-notice" role="status">
-              {notice}
-            </p>
-          )}
-          <label className="field-label" htmlFor="email">
-            Email
-          </label>
-          <input
-            autoComplete="email"
-            className="login-input"
-            id="email"
-            name="email"
-            placeholder="you@example.com"
-            required
-            type="email"
-          />
-          <label className="field-label" htmlFor="password">
-            Password
-          </label>
-          <input
-            autoComplete="current-password"
-            className="login-input"
-            id="password"
-            name="password"
-            placeholder="Your password"
-            required
-            type="password"
-          />
-          {error && (
-            <p className="login-error" role="alert">
-              {error}
-            </p>
-          )}
-          <button className="login-button" disabled={isSubmitting} type="submit">
-            {isSubmitting ? 'Continuing…' : 'Continue'}
-          </button>
+        <form aria-busy={isSubmitting} onSubmit={handleSubmit}>
+          <fieldset className="login-form" disabled={isSubmitting}>
+            {notice && (
+              <p className="login-notice" role="status">
+                {notice}
+              </p>
+            )}
+            <label className="field-label" htmlFor="email">
+              Email <span aria-hidden="true">*</span>
+            </label>
+            <Input
+              autoComplete="email"
+              className="login-input"
+              id="email"
+              name="email"
+              placeholder="you@example.com"
+              required
+              type="email"
+            />
+            <label className="field-label" htmlFor="password">
+              Password <span aria-hidden="true">*</span>
+            </label>
+            <Input
+              autoComplete="current-password"
+              className="login-input"
+              id="password"
+              name="password"
+              placeholder="Your password"
+              required
+              type="password"
+            />
+            {error && (
+              <p className="login-error" role="alert">
+                {error}
+              </p>
+            )}
+            <Button className="login-button" disabled={isSubmitting} type="submit">
+              {isSubmitting ? 'Continuing…' : 'Continue'}
+            </Button>
+          </fieldset>
         </form>
         <p className="login-footer">Gootip content management</p>
       </section>
