@@ -417,6 +417,7 @@ const createGeneration = async (
     );
     const app = createApp({
       auth,
+      additionalFrontendURLs: env.ADDITIONAL_FRONTEND_URLS,
       frontendURL: env.FRONTEND_URL,
       issuer: env.BETTER_AUTH_URL,
       oauthEnabled: Boolean(env.AUTH_OAUTH_RESOURCE),
@@ -559,6 +560,7 @@ const bootstrapLocal = async (): Promise<AuthGeneration> => {
   const auth = createAuth(env, pool);
   const app = createApp({
     auth,
+    additionalFrontendURLs: env.ADDITIONAL_FRONTEND_URLS,
     frontendURL: env.FRONTEND_URL,
     issuer: env.BETTER_AUTH_URL,
     oauthEnabled: Boolean(env.AUTH_OAUTH_RESOURCE),

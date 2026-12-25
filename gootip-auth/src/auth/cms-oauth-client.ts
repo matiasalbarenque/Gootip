@@ -1,0 +1,39 @@
+import type { AppEnv } from '../config/env.js';
+import type { AppAuth } from './auth.js';
+
+export const CMS_ORIGIN = 'http://localhost:5173';
+export const CMS_CALLBACK = `${CMS_ORIGIN}/auth/callback`;
+
+/** Create the public CMS client through Better Auth's authenticated admin API. */
+export const registerCmsOAuthClient = (
+  auth: AppAuth,
+  env: AppEnv,
+  headers: Headers,
+) => {
+  if (!env.AUTH_OAUTH_RESOURCE) {
+    throw new Error(
+      'AUTH_OAUTH_RESOURCE must be set before registering the CMS client.',
+    );
+  }
+  if (!env.ADDITIONAL_FRONTEND_URLS.includes(CMS_ORIGIN)) {
+    throw new Error(
+      'The CMS origin must be present in ADDITIONAL_FRONTEND_URLS.',
+    );
+  }
+
+  return auth.api.adminCreateOAuthClient({
+    headers,
+    body: {
+      application_type: 'web',
+      client_name: 'Gootip CMS',
+      redirect_uris: [CMS_CALLBACK],
+      scope: 'openid profile',
+      resources: [env.AUTH_OAUTH_RESOURCE],
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code'],
+      response_types: ['code'],
+      require_pkce: true,
+      skip_consent: true,
+    },
+  });
+};
