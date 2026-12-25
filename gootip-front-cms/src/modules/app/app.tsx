@@ -5,7 +5,7 @@ import { endAuthSession } from '@/lib/auth-session';
 import { clearCmsSession, getCmsSession } from '@/lib/cms-session';
 
 import { AuthCallbackPage } from './auth-callback-page';
-import { AuthenticatedPlaceholder } from './authenticated-placeholder';
+import { CmsShell } from './cms-shell';
 import { LoginPage } from './login-page';
 
 export const App = () => {
@@ -56,6 +56,16 @@ export const App = () => {
   }, []);
 
   useEffect(() => {
+    if (
+      !signedInRole &&
+      window.location.pathname !== '/login' &&
+      window.location.pathname !== '/auth/callback'
+    ) {
+      window.history.replaceState(null, '', '/login');
+    }
+  }, [signedInRole]);
+
+  useEffect(() => {
     if (!signedInRole || isSigningOut) return;
     const session = getCmsSession();
     if (!session) {
@@ -98,13 +108,7 @@ export const App = () => {
   }, [isSigningOut, signedInRole]);
 
   if (signedInRole) {
-    return (
-      <AuthenticatedPlaceholder
-        isSigningOut={isSigningOut}
-        onSignOut={handleSignOut}
-        role={signedInRole}
-      />
-    );
+    return <CmsShell isSigningOut={isSigningOut} onSignOut={handleSignOut} role={signedInRole} />;
   }
 
   if (window.location.pathname === '/auth/callback') {
