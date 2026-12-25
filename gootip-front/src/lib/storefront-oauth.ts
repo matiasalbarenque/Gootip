@@ -1,9 +1,13 @@
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { z } from 'zod';
 
 import { ENV } from '@/constants/env';
+
+const issuer = new URL(ENV.NEXT_PUBLIC_BETTER_AUTH_URL).origin;
+const signingKeys = createRemoteJWKSet(new URL('/api/auth/jwks', issuer));
 
 export const storefrontOAuthEnabled = () => Boolean(process.env.STOREFRONT_OAUTH_CLIENT_ID);
 
@@ -32,7 +36,7 @@ export const oauthConfig = () => {
   });
   return {
     ...config,
-    issuer: new URL(ENV.NEXT_PUBLIC_BETTER_AUTH_URL).origin,
+    issuer,
     callback: new URL(callbackPath, config.origin),
   };
 };
@@ -48,6 +52,20 @@ export const credentialsSchema = z.discriminatedUnion('mode', [
 ]);
 
 type Config = ReturnType<typeof oauthConfig>;
+
+export const hasStorefrontUserRole = async (config: Config, accessToken: string) => {
+  try {
+    const { payload } = await jwtVerify(accessToken, signingKeys, {
+      algorithms: ['RS256'],
+      issuer: config.issuer,
+      audience: config.resource,
+      requiredClaims: ['exp'],
+    });
+    return payload.role === 'user';
+  } catch {
+    return false;
+  }
+};
 
 export const matchesCallback = (candidate: URL, config: Config, state: string) =>
   candidate.origin === config.origin &&
