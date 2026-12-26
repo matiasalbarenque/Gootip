@@ -9,7 +9,7 @@ import { RhfTextField } from '@/components/rhf/rhf-text-field';
 import { useAuthStore } from '@/stores/auth.store';
 
 export const LogInCard = (props: LoginCardProps) => {
-  const { form, onSubmit, sessionExpired, signOutFailed } = props;
+  const { accessDenied, form, onSubmit, sessionExpired, signOutFailed } = props;
   const authStore = useAuthStore();
   return (
     <AuthCard
@@ -32,7 +32,12 @@ export const LogInCard = (props: LoginCardProps) => {
         isSubmitting={form.formState.isSubmitting}
         onSubmit={onSubmit}
       >
-        {(sessionExpired || authStore.sessionExpired) && (
+        {accessDenied && (
+          <p className="text-sm text-destructive" role="alert">
+            Access denied. Use a customer account to sign in to the storefront.
+          </p>
+        )}
+        {!accessDenied && (sessionExpired || authStore.sessionExpired) && (
           <p className="text-sm text-destructive" role="status">
             Session expired
           </p>

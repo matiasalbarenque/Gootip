@@ -8,6 +8,7 @@ const LoginPage = async (props: { searchParams: Promise<{ reason?: string | stri
   return (
     <AuthPageLayout>
       <LoginPageModule
+        accessDenied={oauthEnabled && reason === 'access-denied'}
         oauthEnabled={oauthEnabled}
         sessionExpired={oauthEnabled && reason === 'session-expired'}
         signOutFailed={oauthEnabled && reason === 'sign-out-failed'}
