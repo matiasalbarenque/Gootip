@@ -786,6 +786,56 @@ The S3 backend follows SPEC 02.1: the bootstrap root creates and protects
 `gootip/dev/terraform.tfstate`. Do not initialize until the account and backend
 guards in SPEC 02.1 pass.
 
+## Local Auth in Docker (SPEC 16)
+
+Run the commands in this section from `gootip-infra/`. On a new checkout,
+prepare `local/postgres.env` as described in [SPEC 13](#shared-local-postgresql-spec-13)
+and create `gootip-auth/.env` from `gootip-auth/.env.template`. Set a local
+`BETTER_AUTH_SECRET` and use the `AUTH_RUNTIME_PASSWORD` from `local/postgres.env` as
+`POSTGRES_DB_PASSWORD`. Then install the dependencies used by the host
+migration commands and prepare the shared database.
+
+```bash
+corepack pnpm@12.14.0 --dir ../gootip-auth install --frozen-lockfile
+corepack pnpm@12.14.0 --dir ../gootip-core install --frozen-lockfile
+./scripts/local_postgres.sh bootstrap
+./scripts/local_postgres.sh migrate
+```
+
+Once the database is initialized, stop any host Auth process listening on port
+`3000` and start Auth with Compose.
+
+```bash
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.auth.yaml up --build --wait auth
+curl --fail http://auth.gootip.localhost:3000/health
+```
+
+Compose starts the shared PostgreSQL service if needed and waits for it to be
+healthy before starting Auth. Auth is published on loopback port `3000` and
+connects to the `gootip` database at `postgres:5432` as `auth_runtime`. It
+installs from the frozen lockfile into the `auth_node_modules` volume on
+startup. Edits to imported source files reload through `pnpm dev`.
+
+Follow the Auth logs or stop just Auth while keeping PostgreSQL running.
+
+```bash
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.auth.yaml logs --follow auth
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.auth.yaml stop auth
+```
+
+After a lockfile change, restart Auth to run the frozen install again. After
+editing `gootip-auth/.env`, keep PostgreSQL running and recreate Auth to load
+the new environment.
+
+```bash
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.auth.yaml restart auth
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.auth.yaml up --wait --no-deps --force-recreate auth
+```
+
+To switch back to the host process, stop the Compose `auth` service before
+running `pnpm dev` in `gootip-auth/`. The host workflow reads its database
+address and issuer from `gootip-auth/.env`.
+
 ## Core administrative bootstrap (SPEC 14)
 
 SPEC 14 extends the existing private `lambda_db_config` to create and reconcile
