@@ -5,7 +5,7 @@ The same application serves both targets; only the bootstrap entry point differs
 
 ## Requirements
 
-- Node.js 24 (`.nvmrc` at the repository root pins 24.22.1)
+- Node.js 24 (use the version pinned in the root [`.nvmrc`](../.nvmrc))
 - `pnpm@12.14.0` (declared in `packageManager`)
 
 ## Install

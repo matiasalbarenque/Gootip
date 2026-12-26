@@ -1,0 +1,9 @@
+FROM node:24.24.0-alpine3.25
+
+RUN npm install --global --allow-scripts=pnpm --cache /tmp/npm-cache pnpm@12.14.0 \
+    && rm -rf /tmp/npm-cache \
+    && mkdir -p /app/node_modules \
+    && chown -R node:node /app
+
+WORKDIR /app
+USER node
