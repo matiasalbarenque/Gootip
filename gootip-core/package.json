@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "node scripts/dev.mjs",
     "start": "node dist/build/server.js",
     "build": "tsc -p tsconfig.build.json",
     "build:lambda": "node scripts/build-lambda.mjs",

@@ -1,0 +1,35 @@
+services:
+  auth:
+    build:
+      context: ../gootip-auth
+      dockerfile: Dockerfile.dev
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - ../gootip-auth/.env
+    environment:
+      BETTER_AUTH_URL: http://auth.gootip.localhost:3000
+      PORT: "3000"
+      POSTGRES_DB_HOST: postgres
+      POSTGRES_DB_PORT: "5432"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ../gootip-auth:/app
+      - auth_node_modules:/app/node_modules
+    command: ["sh", "-ec", "CI=true pnpm install --frozen-lockfile && exec pnpm dev"]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then(response => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 2m
+
+volumes:
+  auth_node_modules:

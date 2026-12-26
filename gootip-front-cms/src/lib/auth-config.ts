@@ -17,4 +17,4 @@ export const authConfig = configSchema.parse({
   resource: import.meta.env.VITE_CMS_OAUTH_RESOURCE,
 });
 
-export const cmsCallback = 'http://localhost:5173/auth/callback';
+export const cmsCallback = new URL('/auth/callback', window.location.origin).href;

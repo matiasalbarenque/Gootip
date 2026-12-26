@@ -7,13 +7,42 @@ the `/api/auth/*` contract without NestJS, Express, or TypeORM.
 
 - Node.js 24 or newer
 - pnpm 12.14.0
-- Docker Compose for the shared local PostgreSQL service
+- Docker Compose for Auth and shared local PostgreSQL
 
 ## Local setup
 
+Docker Compose is the preferred way to run Auth locally. It starts Auth with
+shared PostgreSQL and reloads the server when you edit source files. You can
+also [run Auth directly on the host](#run-auth-on-the-host) with `pnpm dev`.
+
+### Run Auth in Docker
+
+On a new checkout, prepare the local environment and run the SPEC 13 bootstrap
+and migrations before starting Auth. The [Compose workflow](../gootip-infra/README.md#local-auth-in-docker-spec-16)
+covers first-time setup, logs, stopping Auth, and applying dependency or
+environment changes.
+
+Once the database is initialized, stop any host Auth process using port `3000`
+and run this from `gootip-infra/`.
+
+```bash
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.auth.yaml up --build --wait auth
+```
+
+The container serves Auth at `http://auth.gootip.localhost:3000` and uses that
+origin as its OAuth issuer. Compose reads `gootip-auth/.env` and sets the database
+address to `postgres:5432`. Source edits reload through `pnpm dev`, and Docker
+stores the Linux dependencies in the `auth_node_modules` volume.
+
+### Run Auth on the host
+
+If you are switching from Docker, stop the Compose `auth` service to release
+port `3000`. Run these commands from `gootip-auth/`. Create `.env` from the
+template if you are setting up Auth for the first time.
+
 ```bash
 pnpm install
-cp .env.template .env
+test -f .env || cp .env.template .env
 ```
 
 Prepare `gootip-infra/local/postgres.env` using the [shared local PostgreSQL guide](../gootip-infra/README.md#shared-local-postgresql-spec-13). Set `POSTGRES_DB_PASSWORD` in the Auth `.env` to the local `AUTH_RUNTIME_PASSWORD` from that file. The API connects as `auth_runtime` and the shared migration command uses `auth_migrator`.
@@ -28,7 +57,7 @@ pnpm dev
 The server starts at `http://localhost:3000`. Better Auth is mounted at
 `http://localhost:3000/api/auth`, and `GET /health` returns the service health.
 
-`BETTER_AUTH_URL` is the public application origin, such as `http://localhost:3000`, and serves as the JWT issuer. Set it to the origin alone. `JWT_AUDIENCE` sets the JWT audience. `FRONTEND_URL` sets the primary CORS and trusted origin for Better Auth. For the [local storefront](../gootip-front/README.md#local-development) on port `3001`, set `FRONTEND_URL=http://localhost:3001`. `ADDITIONAL_FRONTEND_URLS` is an optional comma-separated list of exact additional origins. The CMS uses `ADDITIONAL_FRONTEND_URLS=http://localhost:5173` while retaining the storefront origin.
+`BETTER_AUTH_URL` is the public application origin, such as `http://localhost:3000`, and serves as the JWT issuer. Set it to the origin alone. `JWT_AUDIENCE` sets the JWT audience. `FRONTEND_URL` sets the primary CORS and trusted origin for Better Auth. For the [local storefront](../gootip-front/README.md#local-development) on port `3001`, set `FRONTEND_URL=http://localhost:3001`. `ADDITIONAL_FRONTEND_URLS` is an optional comma-separated list of exact additional origins. Add `http://cms.gootip.localhost:5173` to enable the local CMS.
 
 ### Local OAuth provider
 
@@ -57,11 +86,11 @@ value for `JWT_AUDIENCE` and API Gateway's JWT audience. See [Front SPEC 04](../
 ### Local CMS OAuth client
 
 For local CMS work, keep `FRONTEND_URL=http://localhost:3001` and add
-`ADDITIONAL_FRONTEND_URLS=http://localhost:5173`. Set both `AUTH_OAUTH_RESOURCE`
+`http://cms.gootip.localhost:5173` to `ADDITIONAL_FRONTEND_URLS`. Set both `AUTH_OAUTH_RESOURCE`
 and `JWT_AUDIENCE` to the local Core resource URI before starting Auth. The
 one-time `pnpm oauth:register-cms-local` command uses the configured local Auth
 database, signs in an Auth administrator through Better Auth, and creates a
-public client with callback `http://localhost:5173/auth/callback`, PKCE, and
+public client with callback `http://cms.gootip.localhost:5173/auth/callback`, PKCE, and
 `openid profile` scopes. It stops if that callback is already registered and
 prints only the public client ID. Enter the administrator password in the
 private terminal prompt.
@@ -71,6 +100,21 @@ Before running the command, follow [Local setup](#local-setup), copy
 `AUTH_RUNTIME_PASSWORD`, and make sure the local PostgreSQL service is running
 with the Auth migrations applied. Keep `.env` private; the command reads it
 from this package even when pnpm is invoked from another working directory.
+
+After registration, set `VITE_CMS_OAUTH_CLIENT_ID` in
+`gootip-front-cms/.env.local` to the public client ID and restart Auth if its
+trusted origins changed. Run `pnpm dev` in `gootip-front-cms` to open the CMS
+at [cms.gootip.localhost:5173](http://cms.gootip.localhost:5173).
+
+When using [Auth in Docker](#run-auth-in-docker), set this in
+`gootip-front-cms/.env.local` and restart the CMS dev server.
+
+```dotenv
+VITE_AUTH_URL=http://auth.gootip.localhost:3000
+```
+
+Sign in again after switching issuers. When returning to the host Auth process,
+set `VITE_AUTH_URL` back to `http://localhost:3000`.
 
 ## Authentication
 

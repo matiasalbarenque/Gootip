@@ -221,6 +221,7 @@ describe.skipIf(adminUrl === '')(
       await loadSecretsToEnv({ send });
       const env = {
         ...readTestEnv(),
+        BETTER_AUTH_URL: 'http://auth.gootip.localhost:3000',
         AUTH_OAUTH_RESOURCE: 'urn:gootip:core:local',
         FRONTEND_URL: 'https://local.gootip:3001',
       };
