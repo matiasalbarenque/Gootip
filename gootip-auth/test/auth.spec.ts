@@ -1,15 +1,21 @@
 import { readFileSync } from 'node:fs';
 
+import { oauthProvider } from '@better-auth/oauth-provider';
 import { betterAuth } from 'better-auth';
 import { bearer, jwt } from 'better-auth/plugins';
 import { Pool } from 'pg';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createAuth } from '../src/auth/auth.js';
+import { CMS_CALLBACK, CMS_ORIGIN } from '../src/auth/cms-oauth-client.js';
 import { validEnv } from './fixtures.js';
 
 vi.mock('better-auth', () => ({
   betterAuth: vi.fn(() => ({ handler: vi.fn() })),
+}));
+
+vi.mock('@better-auth/oauth-provider', () => ({
+  oauthProvider: vi.fn(() => ({ id: 'oauth-provider' })),
 }));
 
 vi.mock('node:fs', () => ({
@@ -108,6 +114,31 @@ describe('createAuth', () => {
       'http://localhost:5173',
     ]);
   });
+
+  it.each([
+    ['http://localhost:3000', true, true],
+    ['http://auth.gootip.localhost:3000', true, true],
+    ['http://auth.gootip.localhost:3000', false, false],
+    ['http://auth.gootip.localhost:3001', true, false],
+    ['https://auth.gootip.localhost:3000', true, false],
+    ['http://auth.gootip.localhost:3000/path', true, false],
+  ])(
+    'checks CMS callbacks for issuer %s with trusted origin %s',
+    (issuer, trusted, allowed) => {
+      createAuth({
+        ...validEnv,
+        BETTER_AUTH_URL: issuer,
+        AUTH_OAUTH_RESOURCE: 'urn:gootip:core:local',
+        ADDITIONAL_FRONTEND_URLS: trusted ? [CMS_ORIGIN] : [],
+      });
+
+      const redirectAllowed =
+        vi.mocked(oauthProvider).mock.calls[0]?.[0].allowInsecureRedirectUri;
+      expect(redirectAllowed?.(new URL(CMS_CALLBACK))).toBe(allowed);
+      expect(redirectAllowed?.(new URL(`${CMS_CALLBACK}?extra=1`))).toBe(false);
+      expect(redirectAllowed?.(new URL(`${CMS_ORIGIN}/other`))).toBe(false);
+    },
+  );
 
   it('configures Better Auth with current and previous signing keys', () => {
     const previousSecret = 'previous-secret'.repeat(4);

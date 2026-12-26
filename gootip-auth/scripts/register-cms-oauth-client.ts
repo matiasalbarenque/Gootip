@@ -8,6 +8,7 @@ import { ZodError } from 'zod';
 
 import { createAuth, createPostgresPool } from '../src/auth/auth.js';
 import {
+  AUTH_CONTAINER_ORIGIN,
   CMS_CALLBACK,
   CMS_ORIGIN,
   registerCmsOAuthClient,
@@ -110,7 +111,8 @@ const run = async () => {
   stage = 'local-only configuration check';
   const authHost = new URL(env.BETTER_AUTH_URL).hostname;
   if (
-    !requiredLocalHosts.has(authHost) ||
+    (!requiredLocalHosts.has(authHost) &&
+      env.BETTER_AUTH_URL !== AUTH_CONTAINER_ORIGIN) ||
     !requiredLocalHosts.has(env.POSTGRES_DB_HOST)
   ) {
     throw new Error(

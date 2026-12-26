@@ -9,7 +9,10 @@ import { Pool } from 'pg';
 
 import type { AppEnv } from '../config/env.js';
 import { parseRateLimitRules } from '../config/env.js';
-import { CMS_LOCAL_ORIGINS } from './cms-oauth-client.js';
+import {
+  AUTH_CONTAINER_ORIGIN,
+  CMS_LOCAL_ORIGINS,
+} from './cms-oauth-client.js';
 
 const THIRTY_DAYS_IN_SECONDS = 60 * 60 * 24 * 30;
 
@@ -112,7 +115,8 @@ export const createAuthOptions = (env: AppEnv) => ({
             resources: [env.AUTH_OAUTH_RESOURCE],
             clientRegistrationDefaultResources: [env.AUTH_OAUTH_RESOURCE],
             allowInsecureRedirectUri: (url) =>
-              env.BETTER_AUTH_URL === 'http://localhost:' + env.PORT &&
+              (env.BETTER_AUTH_URL === `http://localhost:${env.PORT}` ||
+                env.BETTER_AUTH_URL === AUTH_CONTAINER_ORIGIN) &&
               CMS_LOCAL_ORIGINS.some(
                 (origin) =>
                   env.ADDITIONAL_FRONTEND_URLS.includes(origin) &&

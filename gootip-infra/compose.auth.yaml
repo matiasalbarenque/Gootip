@@ -10,6 +10,7 @@ services:
     env_file:
       - ../gootip-auth/.env
     environment:
+      BETTER_AUTH_URL: http://auth.gootip.localhost:3000
       PORT: "3000"
       POSTGRES_DB_HOST: postgres
       POSTGRES_DB_PORT: "5432"
