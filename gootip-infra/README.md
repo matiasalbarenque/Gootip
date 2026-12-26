@@ -836,6 +836,24 @@ To switch back to the host process, stop the Compose `auth` service before
 running `pnpm dev` in `gootip-auth/`. The host workflow reads its database
 address and issuer from `gootip-auth/.env`.
 
+### Auth hostname resolution
+
+Point the [CMS](../gootip-auth/README.md#local-cms-oauth-client) and
+[storefront](../gootip-front/README.md#local-development) at the Auth origin
+for the active workflow. If a host program such as the storefront's Node
+server cannot resolve `auth.gootip.localhost`, add this line to your machine's
+hosts file.
+
+```text
+127.0.0.1 auth.gootip.localhost
+```
+
+With Auth running, check from the host with Node.
+
+```bash
+node -e "fetch('http://auth.gootip.localhost:3000/health').then(response => { console.log(response.status); process.exitCode = response.ok ? 0 : 1; })"
+```
+
 ## Core administrative bootstrap (SPEC 14)
 
 SPEC 14 extends the existing private `lambda_db_config` to create and reconcile

@@ -16,6 +16,19 @@ pnpm install --frozen-lockfile
 NEXT_PUBLIC_BETTER_AUTH_URL=http://localhost:3000
 ```
 
+When using [Auth in Docker](../gootip-auth/README.md#run-auth-in-docker), set
+this in `.env.local` instead.
+
+```dotenv
+NEXT_PUBLIC_BETTER_AUTH_URL=http://auth.gootip.localhost:3000
+```
+
+If host-side Node cannot resolve this origin, add the
+[local hosts entry](../gootip-infra/README.md#auth-hostname-resolution). Restart
+the storefront dev server after changing `.env.local` and sign in again after
+switching issuers. When returning to the host Auth process, set the URL back to
+`http://localhost:3000`.
+
 If you run Core alongside the storefront, start Core on another port, for example `PORT=3005 pnpm dev` from `gootip-core`.
 
 Set `NEXT_PUBLIC_BETTER_AUTH_URL` to the public Auth origin in the production build environment. Use the origin alone. The client appends `/api/auth`.

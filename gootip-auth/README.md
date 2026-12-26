@@ -100,6 +100,16 @@ After registration, set `VITE_CMS_OAUTH_CLIENT_ID` in
 trusted origins changed. Run `pnpm dev` in `gootip-front-cms` to open the CMS
 at [cms.gootip.localhost:5173](http://cms.gootip.localhost:5173).
 
+When using [Auth in Docker](#run-auth-in-docker), set this in
+`gootip-front-cms/.env.local` and restart the CMS dev server.
+
+```dotenv
+VITE_AUTH_URL=http://auth.gootip.localhost:3000
+```
+
+Sign in again after switching issuers. When returning to the host Auth process,
+set `VITE_AUTH_URL` back to `http://localhost:3000`.
+
 ## Authentication
 
 Enabled features:
