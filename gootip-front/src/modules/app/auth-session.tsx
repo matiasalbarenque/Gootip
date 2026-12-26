@@ -65,14 +65,22 @@ export const AuthSessionNavigation = () => {
   return null;
 };
 
-// Hold the same-origin lock until the browser has applied any replacement cookie.
-export const StorefrontSessionNavigation = () => {
+export const StorefrontSessionNavigation = (props: { restoreSession?: boolean }) => {
+  const { restoreSession = false } = props;
   const router = useRouter();
 
   useEffect(() => {
-    if (!navigator.locks) return;
+    const endSession = (reason: 'session-expired' | 'access-denied') => {
+      clearStorefrontProfileName();
+      router.replace(`/login?reason=${reason}`);
+    };
+    if (!navigator.locks) {
+      if (restoreSession) endSession('session-expired');
+      return;
+    }
     let active = true;
 
+    // Hold the same-origin lock until the browser has applied any replacement cookie.
     const check = () => {
       void navigator.locks.request('gootip-storefront-session', async () => {
         if (!active) return;
@@ -80,17 +88,30 @@ export const StorefrontSessionNavigation = () => {
           const response = await fetch('/api/auth/session', { method: 'POST', cache: 'no-store' });
           if (!active) return;
           if (response.status === 401) {
-            clearStorefrontProfileName();
-            router.replace('/login?reason=session-expired');
+            endSession('session-expired');
             return;
           }
-          if (!response.ok) return;
+          if (response.status === 403) {
+            endSession('access-denied');
+            return;
+          }
+          if (!response.ok) {
+            if (restoreSession) endSession('session-expired');
+            return;
+          }
+          if (restoreSession) {
+            router.refresh();
+            return;
+          }
 
           const profileResponse = await fetch('/api/auth/profile', { cache: 'no-store' });
           if (!active) return;
           if (profileResponse.status === 401) {
-            clearStorefrontProfileName();
-            router.replace('/login?reason=session-expired');
+            endSession('session-expired');
+            return;
+          }
+          if (profileResponse.status === 403) {
+            endSession('access-denied');
             return;
           }
           if (!profileResponse.ok) return;
@@ -112,7 +133,7 @@ export const StorefrontSessionNavigation = () => {
       active = false;
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [router]);
+  }, [restoreSession, router]);
 
   return null;
 };

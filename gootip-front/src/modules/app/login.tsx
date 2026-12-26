@@ -9,11 +9,12 @@ import { submitOAuthCredentials } from '@/lib/storefront-auth-client';
 import { useAuthStore } from '@/stores/auth.store';
 
 export const LoginPageModule = (props: {
+  accessDenied: boolean;
   oauthEnabled: boolean;
   sessionExpired: boolean;
   signOutFailed: boolean;
 }) => {
-  const { oauthEnabled, sessionExpired, signOutFailed } = props;
+  const { accessDenied, oauthEnabled, sessionExpired, signOutFailed } = props;
   const authStore = useAuthStore();
 
   const form = useForm<LoginFormValues>({
@@ -46,6 +47,7 @@ export const LoginPageModule = (props: {
 
   return (
     <LogInCard
+      accessDenied={accessDenied}
       form={form}
       onSubmit={submitHandler}
       sessionExpired={sessionExpired}

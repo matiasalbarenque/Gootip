@@ -1,7 +1,11 @@
 import { type NextRequest, NextResponse } from 'next/server';
 
-import { fetchUserName, oauthConfig } from '@/lib/storefront-oauth';
-import { readStorefrontSession, SESSION_COOKIE } from '@/lib/storefront-session';
+import { checkStorefrontAccessToken, fetchUserName, oauthConfig } from '@/lib/storefront-oauth';
+import {
+  clearStorefrontSessionCookie,
+  readStorefrontSession,
+  SESSION_COOKIE,
+} from '@/lib/storefront-session';
 
 export const GET = async (request: NextRequest) => {
   const response = (body: unknown, status: number) =>
@@ -13,8 +17,12 @@ export const GET = async (request: NextRequest) => {
     if (origin && origin !== config.origin) return response({ error: 'Forbidden' }, 403);
 
     const session = readStorefrontSession(request.cookies.get(SESSION_COOKIE)?.value);
-    if (!session || session.accessTokenExpiresAt <= Date.now()) {
-      return response({ error: 'Session expired' }, 401);
+    if (!session) return response({ error: 'Session expired' }, 401);
+
+    const access = await checkStorefrontAccessToken(config, session.accessToken);
+    if (access === 'expired') return response({ error: 'Session expired' }, 401);
+    if (access === 'denied') {
+      return clearStorefrontSessionCookie(response({ error: 'Access denied' }, 403));
     }
 
     const name = await fetchUserName(config, session.accessToken);

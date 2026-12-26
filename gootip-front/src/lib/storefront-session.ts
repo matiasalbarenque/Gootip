@@ -1,6 +1,7 @@
 import 'server-only';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
+import type { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 export const SESSION_COOKIE = 'gootip_session';
@@ -10,6 +11,11 @@ export const storefrontSessionCookieOptions = (expiresAt: number) => ({
   expires: new Date(expiresAt),
   maxAge: Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)),
 });
+
+export const clearStorefrontSessionCookie = (response: NextResponse) => {
+  response.cookies.set(SESSION_COOKIE, '', { ...cookieOptions, maxAge: 0 });
+  return response;
+};
 
 const sessionSchema = z.object({
   accessToken: z.string().min(1),
