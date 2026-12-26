@@ -1,6 +1,6 @@
 # SPEC 16 — Run Auth in a local Docker container
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** [SPEC 13](13-shared-local-postgresql.md)
 > **Date:** 2026-12-26
 > **Objective:** Run the local Auth API and its existing PostgreSQL service with one Docker Compose command while preserving automatic reload when Auth source files change.
@@ -42,13 +42,19 @@ docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.au
 
 ## Acceptance criteria
 
-- [ ] The documented command starts Auth and the shared PostgreSQL service after the existing local bootstrap and migrations. `GET http://auth.gootip.localhost:3000/health` responds with HTTP 200 from the host.
-- [ ] A saved edit to an imported Auth source file triggers `tsx watch` inside the same container. A request observes the change without rebuilding the image or restarting Compose.
-- [ ] Auth installs from the frozen lockfile and starts with no host `node_modules`. Container installation leaves host dependencies and the lockfile intact.
-- [ ] An existing editor can sign in from the configured local CMS origin using the existing OAuth registration. OAuth discovery and the issued token report `http://auth.gootip.localhost:3000` as the issuer.
-- [ ] The host-side storefront can resolve and reach the custom Auth origin when its local environment points to the container.
-- [ ] Stopping and recreating Auth preserves the existing PostgreSQL volume, account, and OAuth client. The base Compose command and the existing host `pnpm dev` workflow still work.
-- [ ] Auth is published only on loopback. The development image and its build context exclude local credential files.
+- [x] The documented command starts Auth and the shared PostgreSQL service after the existing local bootstrap and migrations. `GET http://auth.gootip.localhost:3000/health` responds with HTTP 200 from the host.
+- [x] A saved edit to an imported Auth source file triggers `tsx watch` inside the same container. A request observes the change without rebuilding the image or restarting Compose.
+- [x] Auth installs from the frozen lockfile and starts with no host `node_modules`. Container installation leaves host dependencies and the lockfile intact.
+- [x] An existing editor can sign in from the configured local CMS origin using the existing OAuth registration. OAuth discovery and the issued token report `http://auth.gootip.localhost:3000` as the issuer.
+- [x] The host-side storefront can resolve and reach the custom Auth origin when its local environment points to the container.
+- [x] Stopping and recreating Auth preserves the existing PostgreSQL volume, account, and OAuth client. The base Compose command and the existing host `pnpm dev` workflow still work.
+- [x] Auth is published only on loopback. The development image and its build context exclude local credential files.
+
+Verification used disposable Compose projects with synthetic users and OAuth
+registrations. The host requests used an explicit loopback mapping for
+`auth.gootip.localhost`, including within the storefront's Node process. For
+normal development, use the [hosts entry](../README.md#auth-hostname-resolution)
+if the hostname does not resolve on your machine.
 
 ## Decisions
 

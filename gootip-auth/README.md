@@ -7,28 +7,13 @@ the `/api/auth/*` contract without NestJS, Express, or TypeORM.
 
 - Node.js 24 or newer
 - pnpm 12.14.0
-- Docker Compose for the shared local PostgreSQL service
+- Docker Compose for Auth and shared local PostgreSQL
 
 ## Local setup
 
-```bash
-pnpm install
-cp .env.template .env
-```
-
-Prepare `gootip-infra/local/postgres.env` using the [shared local PostgreSQL guide](../gootip-infra/README.md#shared-local-postgresql-spec-13). Set `POSTGRES_DB_PASSWORD` in the Auth `.env` to the local `AUTH_RUNTIME_PASSWORD` from that file. The API connects as `auth_runtime` and the shared migration command uses `auth_migrator`.
-
-```bash
-../gootip-infra/scripts/local_postgres.sh bootstrap
-../gootip-infra/scripts/local_postgres.sh migrate
-pnpm auth:check
-pnpm dev
-```
-
-The server starts at `http://localhost:3000`. Better Auth is mounted at
-`http://localhost:3000/api/auth`, and `GET /health` returns the service health.
-
-`BETTER_AUTH_URL` is the public application origin, such as `http://localhost:3000`, and serves as the JWT issuer. Set it to the origin alone. `JWT_AUDIENCE` sets the JWT audience. `FRONTEND_URL` sets the primary CORS and trusted origin for Better Auth. For the [local storefront](../gootip-front/README.md#local-development) on port `3001`, set `FRONTEND_URL=http://localhost:3001`. `ADDITIONAL_FRONTEND_URLS` is an optional comma-separated list of exact additional origins. Add `http://cms.gootip.localhost:5173` to enable the local CMS.
+Docker Compose is the preferred way to run Auth locally. It starts Auth with
+shared PostgreSQL and reloads the server when you edit source files. You can
+also [run Auth directly on the host](#run-auth-on-the-host) with `pnpm dev`.
 
 ### Run Auth in Docker
 
@@ -49,9 +34,30 @@ origin as its OAuth issuer. Compose reads `gootip-auth/.env` and sets the databa
 address to `postgres:5432`. Source edits reload through `pnpm dev`, and Docker
 stores the Linux dependencies in the `auth_node_modules` volume.
 
-To return to the host workflow, stop the Compose `auth` service to release port
-`3000`, then run `pnpm dev` in `gootip-auth/` with the host settings from
-[Local setup](#local-setup).
+### Run Auth on the host
+
+If you are switching from Docker, stop the Compose `auth` service to release
+port `3000`. Run these commands from `gootip-auth/`. Create `.env` from the
+template if you are setting up Auth for the first time.
+
+```bash
+pnpm install
+test -f .env || cp .env.template .env
+```
+
+Prepare `gootip-infra/local/postgres.env` using the [shared local PostgreSQL guide](../gootip-infra/README.md#shared-local-postgresql-spec-13). Set `POSTGRES_DB_PASSWORD` in the Auth `.env` to the local `AUTH_RUNTIME_PASSWORD` from that file. The API connects as `auth_runtime` and the shared migration command uses `auth_migrator`.
+
+```bash
+../gootip-infra/scripts/local_postgres.sh bootstrap
+../gootip-infra/scripts/local_postgres.sh migrate
+pnpm auth:check
+pnpm dev
+```
+
+The server starts at `http://localhost:3000`. Better Auth is mounted at
+`http://localhost:3000/api/auth`, and `GET /health` returns the service health.
+
+`BETTER_AUTH_URL` is the public application origin, such as `http://localhost:3000`, and serves as the JWT issuer. Set it to the origin alone. `JWT_AUDIENCE` sets the JWT audience. `FRONTEND_URL` sets the primary CORS and trusted origin for Better Auth. For the [local storefront](../gootip-front/README.md#local-development) on port `3001`, set `FRONTEND_URL=http://localhost:3001`. `ADDITIONAL_FRONTEND_URLS` is an optional comma-separated list of exact additional origins. Add `http://cms.gootip.localhost:5173` to enable the local CMS.
 
 ### Local OAuth provider
 
