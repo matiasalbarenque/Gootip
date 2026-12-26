@@ -1,8 +1,9 @@
 import type { AppEnv } from '../config/env.js';
 import type { AppAuth } from './auth.js';
 
-export const CMS_ORIGIN = 'http://localhost:5173';
+export const CMS_ORIGIN = 'http://cms.gootip.localhost:5173';
 export const CMS_CALLBACK = `${CMS_ORIGIN}/auth/callback`;
+export const CMS_LOCAL_ORIGINS = [CMS_ORIGIN, 'http://localhost:5173'];
 
 /** Create the public CMS client through Better Auth's authenticated admin API. */
 export const registerCmsOAuthClient = (

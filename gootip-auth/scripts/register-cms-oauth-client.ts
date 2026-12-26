@@ -9,6 +9,7 @@ import { ZodError } from 'zod';
 import { createAuth, createPostgresPool } from '../src/auth/auth.js';
 import {
   CMS_CALLBACK,
+  CMS_ORIGIN,
   registerCmsOAuthClient,
 } from '../src/auth/cms-oauth-client.js';
 import { readEnv } from '../src/config/env.js';
@@ -121,7 +122,7 @@ const run = async () => {
       'AUTH_OAUTH_RESOURCE must be set before registering the CMS client.',
     );
   }
-  if (!env.ADDITIONAL_FRONTEND_URLS.includes('http://localhost:5173')) {
+  if (!env.ADDITIONAL_FRONTEND_URLS.includes(CMS_ORIGIN)) {
     throw new Error(
       'The CMS origin must be present in ADDITIONAL_FRONTEND_URLS.',
     );
