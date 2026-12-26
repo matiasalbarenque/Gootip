@@ -1,6 +1,6 @@
 # SPEC 17 — Run Core in a local Docker container
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** [SPEC 13](13-shared-local-postgresql.md), [SPEC 16](16-local-auth-container.md)
 > **Date:** 2026-12-26
 > **Objective:** Run the Core API with shared local PostgreSQL through Docker Compose and reload the API when Core source files change.
@@ -51,12 +51,19 @@ docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.au
 
 ## Acceptance criteria
 
-- [ ] The documented command starts Core against migrated PostgreSQL. From the host, `/api/health` and `/api/products?page=1&limit=20` at `http://core.gootip.localhost:3005` both return HTTP 200. The products route reads the existing catalog, and an invalid pagination value returns HTTP 400.
-- [ ] Editing an imported Core source file changes the HTTP response without rebuilding the image or recreating the container. The same `pnpm dev` entry point works on the host and keeps its default port `3001` when `PORT` is unset.
-- [ ] Core starts from the frozen lockfile with no host dependencies or build output. Container installs and rebuilds leave existing host dependencies, build files, and the lockfile intact.
-- [ ] Auth, Core, and the host-side storefront can run together on ports `3000`, `3005`, and `3001` respectively. The storefront's Node process resolves `core.gootip.localhost` to loopback and reaches `http://core.gootip.localhost:3005`. Direct requests to protected Core routes return HTTP 401.
-- [ ] Stopping or recreating Core preserves seeded catalog data and leaves the shared PostgreSQL and Auth containers running. PostgreSQL-only and Auth-only Compose workflows still start independently.
-- [ ] Core is published only on loopback. Local credentials are excluded from the image and build context. Startup uses the `core_runtime` role and applies no migrations.
+- [x] The documented command starts Core against migrated PostgreSQL. From the host, `/api/health` and `/api/products?page=1&limit=20` at `http://core.gootip.localhost:3005` both return HTTP 200. The products route reads the existing catalog, and an invalid pagination value returns HTTP 400.
+- [x] Editing an imported Core source file changes the HTTP response without rebuilding the image or recreating the container. The same `pnpm dev` entry point works on the host and keeps its default port `3001` when `PORT` is unset.
+- [x] Core starts from the frozen lockfile with no host dependencies or build output. Container installs and rebuilds leave existing host dependencies, build files, and the lockfile intact.
+- [x] Auth, Core, and the host-side storefront can run together on ports `3000`, `3005`, and `3001` respectively. The storefront's Node process resolves `core.gootip.localhost` to loopback and reaches `http://core.gootip.localhost:3005`. Direct requests to protected Core routes return HTTP 401.
+- [x] Stopping or recreating Core preserves seeded catalog data and leaves the shared PostgreSQL and Auth containers running. PostgreSQL-only and Auth-only Compose workflows still start independently.
+- [x] Core is published only on loopback. Local credentials are excluded from the image and build context. Startup uses the `core_runtime` role and applies no migrations.
+
+Verification used the existing migrated local services for the combined run
+and a disposable PostgreSQL project with a published fixture product for the
+data preservation check. A request from the running Next.js process reached
+Core at the documented loopback hostname. The container checks used Node
+`24.24.0` and pnpm `12.14.0`. The host runner check used Node `24.22.1` and
+confirmed live reload, compiler error reporting, and watcher shutdown.
 
 ## Decisions
 
