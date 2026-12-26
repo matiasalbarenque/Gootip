@@ -1,6 +1,6 @@
 # SPEC 17 — Run Core in a local Docker container
 
-> **Status:** Draft
+> **Status:** Approved
 > **Depends on:** [SPEC 13](13-shared-local-postgresql.md), [SPEC 16](16-local-auth-container.md)
 > **Date:** 2026-12-26
 > **Objective:** Run the Core API with shared local PostgreSQL through Docker Compose and reload the API when Core source files change.
