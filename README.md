@@ -12,10 +12,10 @@ Gootip is a web storefront backed by a catalog API and an authentication service
 
 ## Start locally
 
-Use the Node.js version in [`.nvmrc`](.nvmrc) and pnpm 12.14.0 for the JavaScript packages. Docker Compose runs the shared PostgreSQL service locally.
+Use the Node.js version in [`.nvmrc`](.nvmrc) and pnpm 12.14.0 for the JavaScript packages. Docker Compose is the preferred local workflow for PostgreSQL and both APIs.
 
-1. Start PostgreSQL and apply migrations using the [local database guide](gootip-infra/README.md#shared-local-postgresql-spec-13).
-2. Run Auth with [Docker Compose](gootip-auth/README.md#run-auth-in-docker), the preferred local workflow. Follow the [Core setup](gootip-core/README.md#local-server) if you also need the catalog API.
-3. Follow the [storefront setup](gootip-front/README.md#local-development) to run the web app and connect it to Auth.
+1. Prepare local PostgreSQL credentials using the [shared database guide](gootip-infra/README.md#shared-local-postgresql-spec-13).
+2. Follow the setup and migration commands to run [Core and Auth together](gootip-infra/README.md#local-core-in-docker-spec-17) or [Auth independently](gootip-infra/README.md#local-auth-in-docker-spec-16). Core uses port `3005` and Auth uses port `3000`.
+3. Run the [storefront](gootip-front/README.md#local-development) on the host on port `3001` and configure its local API origins there.
 
 See the [Postman collection guide](gootip-infra/docs/postman-collection.md) for API examples and [`AGENTS.md`](AGENTS.md) for repository-wide development instructions.

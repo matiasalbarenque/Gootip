@@ -29,7 +29,7 @@ the storefront dev server after changing `.env.local` and sign in again after
 switching issuers. When returning to the host Auth process, set the URL back to
 `http://localhost:3000`.
 
-If you run Core alongside the storefront, start Core on another port, for example `PORT=3005 pnpm dev` from `gootip-core`.
+To run Core alongside the host storefront, use the [Core and Auth Compose workflow](../gootip-infra/README.md#local-core-in-docker-spec-17). With Core in Docker, use `http://core.gootip.localhost:3005` for the local Core probe as shown below. If the storefront's Node process cannot resolve Core, add the [Core hosts entry](../gootip-infra/README.md#core-hostname-resolution). For a host Core process on port `3005`, stop the Core container first and use `http://localhost:3005`.
 
 Set `NEXT_PUBLIC_BETTER_AUTH_URL` to the public Auth origin in the production build environment. Use the origin alone. The client appends `/api/auth`.
 
@@ -59,7 +59,7 @@ STOREFRONT_OAUTH_RESOURCE=urn:gootip:core:local
 STOREFRONT_OAUTH_CLIENT_ID=<registered-client-id>
 STOREFRONT_OAUTH_CLIENT_SECRET=<registered-client-secret>
 STOREFRONT_SESSION_KEY=<64-hex-characters>
-STOREFRONT_CORE_URL=http://localhost:3005
+STOREFRONT_CORE_URL=http://core.gootip.localhost:3005
 ```
 
 Use `openssl rand -hex 32` to generate the session key. Keep the client secret
@@ -78,10 +78,10 @@ login page reports that remote revocation could not be confirmed. To check the
 catalog authorization contract, complete the same locked session check and
 then call `GET /api/auth/core-probe`. The probe calls
 `GET /api/admin/products?page=1&limit=1` with the server-held JWT and reports
-the authorization result without including catalog data in its response. Set
-`STOREFRONT_CORE_URL` to the Core origin that verifies the OAuth issuer and
-resource audience. Local Core's standard HTTP entry point expects API Gateway
-claims for protected requests.
+the authorization result without including catalog data in its response. The
+probe can reach local Core at the configured origin. Direct local requests to
+protected routes return `401` because Core requires trusted API Gateway
+authorizer context.
 
 For local HTTP development with the legacy bearer flow, run `pnpm dev:http`
 with the OAuth client ID unset and use `FRONTEND_URL=http://localhost:3001` in Auth.

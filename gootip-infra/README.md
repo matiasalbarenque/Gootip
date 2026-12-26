@@ -854,6 +854,80 @@ With Auth running, check from the host with Node.
 node -e "fetch('http://auth.gootip.localhost:3000/health').then(response => { console.log(response.status); process.exitCode = response.ok ? 0 : 1; })"
 ```
 
+## Local Core in Docker (SPEC 17)
+
+Docker Compose is the preferred way to run Core locally. Run these commands
+from `gootip-infra/`. For a new checkout, create `local/postgres.env` as described
+in [SPEC 13](#shared-local-postgresql-spec-13) and create
+[`gootip-core/.env`](../gootip-core/README.md#local-server) with the `core_runtime`
+credentials. Install the dependencies for the host migration commands, then
+provision the database and apply the migrations.
+
+```bash
+corepack pnpm@12.14.0 --dir ../gootip-auth install --frozen-lockfile
+corepack pnpm@12.14.0 --dir ../gootip-core install --frozen-lockfile
+./scripts/local_postgres.sh bootstrap
+./scripts/local_postgres.sh migrate
+```
+
+Free port `3005` if a host Core process is using it, then start Core and check
+the health and catalog endpoints.
+
+```bash
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml up --build --wait core
+curl --fail http://core.gootip.localhost:3005/api/health
+curl --fail 'http://core.gootip.localhost:3005/api/products?page=1&limit=20'
+```
+
+Compose waits for PostgreSQL to be healthy and publishes Core only on
+`127.0.0.1:3005`. Core runs as `core_runtime` against the `core` schema in
+`gootip` at `postgres:5432` and runs no migrations at startup. It installs from
+the frozen lockfile in `core_node_modules` and writes compiled JavaScript to
+`core_dist`. Edits to imported source files reload the API.
+
+To run both APIs with the same PostgreSQL service, first prepare
+[`gootip-auth/.env`](#local-auth-in-docker-spec-16) and free port `3000` if needed.
+
+```bash
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.auth.yaml -f compose.core.yaml up --build --wait auth core
+```
+
+Run the [storefront](../gootip-front/README.md#local-development) on the host at
+port `3001`. Set `STOREFRONT_CORE_URL=http://core.gootip.localhost:3005` for its
+Core probe. Direct requests to protected Core routes return `401` because they
+require trusted API Gateway authorizer context.
+
+### Manage the Core container
+
+Follow the logs or stop just Core while PostgreSQL and Auth keep running.
+After a lockfile change, restart Core to run the frozen install again. After
+editing `gootip-core/.env`, recreate just Core to load the new environment.
+
+```bash
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml logs --follow core
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml stop core
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml restart core
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml up --wait --no-deps --force-recreate core
+```
+
+To use the host server on port `3005`, stop the Core container first and run
+`PORT=3005 pnpm dev` from `gootip-core/`.
+
+### Core hostname resolution
+
+If a host program cannot resolve `core.gootip.localhost`, add this line to your
+machine's hosts file.
+
+```text
+127.0.0.1 core.gootip.localhost
+```
+
+With Core running, check from the host with Node.
+
+```bash
+node -e "fetch('http://core.gootip.localhost:3005/api/health').then(response => { console.log(response.status); process.exitCode = response.ok ? 0 : 1; })"
+```
+
 ## Core administrative bootstrap (SPEC 14)
 
 SPEC 14 extends the existing private `lambda_db_config` to create and reconcile

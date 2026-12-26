@@ -16,11 +16,9 @@ pnpm install --frozen-lockfile
 
 ## Local server
 
-```bash
-pnpm dev
-```
-
-The server requires a reachable PostgreSQL database and these runtime settings:
+Docker Compose is the preferred local workflow. Prepare shared PostgreSQL and
+apply the migrations with the [SPEC 13 workflow](../gootip-infra/README.md#shared-local-postgresql-spec-13).
+Create `gootip-core/.env` with the local runtime settings below.
 
 ```text
 POSTGRES_DB_HOST=127.0.0.1
@@ -32,20 +30,25 @@ POSTGRES_SSL_MODE=disable
 CORE_PG_POOL_MAX=2
 ```
 
+Use `CORE_RUNTIME_PASSWORD` from `gootip-infra/local/postgres.env` as
+`POSTGRES_DB_PASSWORD`. Compose overrides the database host and port to
+`postgres:5432` and publishes Core at `http://core.gootip.localhost:3005`.
+See the [Core Compose commands](../gootip-infra/README.md#local-core-in-docker-spec-17)
+for startup, logs, restart, and running alongside Auth.
+
+### Run Core on the host
+
+From `gootip-core/`, run `pnpm dev` after installing dependencies. It uses the
+host database address in `.env` and defaults to port `3001`. To run alongside
+the storefront, [stop the Compose Core service](../gootip-infra/README.md#manage-the-core-container)
+to free port `3005`, then run `PORT=3005 pnpm dev`.
+
 `POSTGRES_SSL_MODE=verify-full` requires `POSTGRES_CA_PATH` to point to a CA
 certificate; the driver verifies both the certificate and database hostname.
 Other TLS modes are rejected. Keep migration credentials in the migration
 command's environment only; never configure them in the API process.
 
-The shared PostgreSQL service and the `core` schema are provisioned by
-`gootip-infra/scripts/local_postgres.sh bootstrap`. Set the runtime password in
-`.env` from `CORE_RUNTIME_PASSWORD` in `gootip-infra/local/postgres.env`. The
-application does not create schemas or roles. Apply auth and core migrations
-with the shared orchestration command:
-
-```bash
-../gootip-infra/scripts/local_postgres.sh migrate
-```
+### Migration authoring
 
 For migration authoring, use the core migrator credentials only in the CLI
 process:
@@ -343,13 +346,6 @@ pnpm test:unit
 The integration runner creates isolated test databases and namespaced roles,
 runs all three packages serially, then removes only those test resources. It
 never removes the shared `postgres_data` volume.
-
-The server listens on `http://localhost:3001/api` by default. Override the port
-with `PORT`:
-
-```bash
-PORT=3005 pnpm dev
-```
 
 Available routes:
 
