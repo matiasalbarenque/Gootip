@@ -29,7 +29,7 @@ const tokenResponseSchema = z.object({
 const accessTokenClaimsSchema = z.object({
   aud: z.union([z.string(), z.array(z.string())]),
   exp: z.number().int().positive(),
-  iss: z.string().url(),
+  iss: z.url(),
   role: z.enum(['user', 'editor', 'admin']),
 });
 

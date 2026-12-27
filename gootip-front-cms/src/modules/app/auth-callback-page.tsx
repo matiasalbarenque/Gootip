@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import type { CmsRole } from '@/lib/cms-session';
+import { AuthCard } from '@/components/layout/auth-card';
 import { completeCmsOAuthCallback } from '@/lib/cms-oauth';
 
 type AuthCallbackPageProps = {
@@ -31,21 +32,21 @@ export const AuthCallbackPage = (props: AuthCallbackPageProps) => {
   }, [onComplete]);
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
-      <section aria-live="polite" className="login-card">
-        <header className="login-header">
-          <div aria-hidden="true" className="brand-mark">
-            G
-          </div>
-          <h1>{error ? 'Sign-in failed' : 'Signing you in'}</h1>
-          <p>{error ?? 'Completing your secure sign-in…'}</p>
-        </header>
+    <main className="flex min-h-screen items-center justify-center overflow-hidden p-4">
+      <AuthCard
+        announceChanges
+        description={error ?? 'Completing your secure sign-in…'}
+        title={error ? 'Sign-in failed' : 'Signing you in'}
+      >
         {error && (
-          <a className="callback-link" href="/login">
+          <a
+            className="block text-center text-sm font-semibold text-foreground underline underline-offset-[0.2em]"
+            href="/login"
+          >
             Return to sign in
           </a>
         )}
-      </section>
+      </AuthCard>
     </main>
   );
 };

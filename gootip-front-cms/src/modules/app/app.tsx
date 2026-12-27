@@ -4,9 +4,9 @@ import type { CmsRole } from '@/lib/cms-session';
 import { endAuthSession } from '@/lib/auth-session';
 import { clearCmsSession, getCmsSession } from '@/lib/cms-session';
 
+import { LoginPage } from '../../pages/login-page';
 import { AuthCallbackPage } from './auth-callback-page';
 import { CmsShell } from './cms-shell';
-import { LoginPage } from './login-page';
 
 export const App = () => {
   const [signedInRole, setSignedInRole] = useState<Exclude<CmsRole, 'user'> | null>(null);

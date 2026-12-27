@@ -1,0 +1,82 @@
+import { Button } from '@base-ui/react/button';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+
+import type { LoginFormValues, LoginPageProps } from '@/typings/pages/login-page';
+import { AuthCard } from '@/components/layout/auth-card';
+import { LoginBackground } from '@/components/layout/login-background';
+import { RhfTextField } from '@/components/rhf/rhf-text-field';
+import { beginCmsOAuthSignIn } from '@/lib/cms-oauth';
+
+export const LoginPage = (props: LoginPageProps) => {
+  const { notice } = props;
+  const {
+    control,
+    handleSubmit,
+    formState: { isSubmitting },
+  } = useForm<LoginFormValues>({ defaultValues: { email: '', password: '' } });
+  const [error, setError] = useState<string | null>(null);
+
+  const signIn = handleSubmit(async (credentials) => {
+    setError(null);
+    try {
+      const callback = await beginCmsOAuthSignIn(credentials);
+      window.location.assign(callback);
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error ? caughtError.message : 'Could not sign in. Please try again.',
+      );
+    }
+  });
+
+  return (
+    <main className="flex min-h-screen items-center justify-center overflow-hidden p-4">
+      <LoginBackground />
+      <AuthCard title="Welcome back" description="Sign in to your account to continue">
+        <form aria-busy={isSubmitting} onSubmit={signIn}>
+          <fieldset className="flex min-w-0 flex-col gap-3" disabled={isSubmitting}>
+            {notice && (
+              <p className="my-1 text-center text-sm text-[#9a3412]" role="status">
+                {notice}
+              </p>
+            )}
+            <RhfTextField
+              autoComplete="email"
+              control={control}
+              id="email"
+              label="Email"
+              name="email"
+              placeholder="you@example.com"
+              required
+              type="email"
+            />
+            <RhfTextField
+              autoComplete="current-password"
+              control={control}
+              id="password"
+              label="Password"
+              name="password"
+              placeholder="Your password"
+              required
+              showPasswordToggle
+              type="password"
+            />
+            {error && (
+              <p className="mt-1 text-sm text-destructive-foreground" role="alert">
+                {error}
+              </p>
+            )}
+            <Button
+              className="mt-2.5 h-10 cursor-pointer rounded-[0.55rem] bg-foreground font-medium text-white hover:bg-[#44403c] disabled:cursor-wait disabled:opacity-64 sm:h-9 sm:text-sm"
+              disabled={isSubmitting}
+              type="submit"
+            >
+              {isSubmitting ? 'Continuing…' : 'Continue'}
+            </Button>
+          </fieldset>
+        </form>
+        <p className="mt-6 text-center text-[0.8rem] text-stone-500">Gootip content management</p>
+      </AuthCard>
+    </main>
+  );
+};

@@ -7,6 +7,12 @@ description: Enforce project code conventions for gootip-store. Use when creatin
 
 Mandatory rules for all code and specs in this repo.
 
+## coss UI registry components
+
+Components installed from the coss UI registry in `src/components/ui/` are exempt
+from these conventions. Preserve their installed structure and style during
+convention-only refactors and omit them from convention review findings.
+
 ## 1. Kebab-case for components and filenames
 
 All component files, directories, and related assets use kebab-case.
