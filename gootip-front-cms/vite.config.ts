@@ -1,7 +1,8 @@
+import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  esbuild: { jsx: 'automatic' },
+  plugins: [react()],
   resolve: { tsconfigPaths: true },
   build: {
     rolldownOptions: {

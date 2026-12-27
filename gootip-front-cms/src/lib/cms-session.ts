@@ -6,14 +6,17 @@ export type CmsSession = {
   role: CmsRole;
 };
 
-let currentSession: CmsSession | null = null;
+type CmsSessionState = { current: CmsSession | null };
 
-export const getCmsSession = () => currentSession;
+const hotData: { sessionState?: CmsSessionState } | undefined = import.meta.hot?.data;
+const sessionState = hotData ? (hotData.sessionState ??= { current: null }) : { current: null };
+
+export const getCmsSession = () => sessionState.current;
 
 export const setCmsSession = (session: CmsSession) => {
-  currentSession = session;
+  sessionState.current = session;
 };
 
 export const clearCmsSession = () => {
-  currentSession = null;
+  sessionState.current = null;
 };

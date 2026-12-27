@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 
-import type { CmsRole } from '@/lib/cms-session';
+import type { AuthCallbackPageProps } from '@/typings/modules/app/auth-callback-page';
 import { AuthCard } from '@/components/layout/auth-card';
 import { completeCmsOAuthCallback } from '@/lib/cms-oauth';
-
-type AuthCallbackPageProps = {
-  onComplete: (role: CmsRole) => void;
-};
 
 export const AuthCallbackPage = (props: AuthCallbackPageProps) => {
   const { onComplete } = props;
@@ -39,12 +36,12 @@ export const AuthCallbackPage = (props: AuthCallbackPageProps) => {
         title={error ? 'Sign-in failed' : 'Signing you in'}
       >
         {error && (
-          <a
+          <Link
             className="block text-center text-sm font-semibold text-foreground underline underline-offset-[0.2em]"
-            href="/login"
+            to="/login"
           >
             Return to sign in
-          </a>
+          </Link>
         )}
       </AuthCard>
     </main>

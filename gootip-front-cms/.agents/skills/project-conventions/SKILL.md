@@ -74,7 +74,17 @@ export function formatPrice(value: number): string { ... }
 export default function UserProfileCard() { ... }
 ```
 
-## 3. Minimize any and unknown
+## 3. Component prop types
+
+Define and export the props type for each custom component in `src/typings/`.
+Mirror the component's path relative to `src/` and use the `.ts` extension.
+Import the props type with `import type` and use it for the component's `props` parameter.
+
+For example, `src/components/layout/main-layout.tsx` imports `MainLayoutProps`
+from `@/typings/components/layout/main-layout`, which resolves to
+`src/typings/components/layout/main-layout.ts`.
+
+## 4. Minimize any and unknown
 
 Avoid `any` and `unknown` unless no precise type exists. Prefer explicit, narrow types.
 
@@ -117,7 +127,7 @@ Decision flow:
 2. External data untrusted? Type as `unknown`, validate, then narrow.
 3. Third-party library untyped? Type boundary once, expose typed wrapper.
 
-## 4. English-only specs and component text
+## 5. English-only specs and component text
 
 All specs, code comments, UI strings, error messages, prop names, and docs inside components use English.
 
@@ -141,13 +151,13 @@ Bad:
 export const EmptyCart = () => <p>Tu carrito está vacío.</p>;
 ```
 
-## 5. Explicit positioning overrides
+## 6. Explicit positioning overrides
 
 The global CSS base layer gives every element `position: relative`. Explicitly
 set `static`, `absolute`, `fixed`, or `sticky` with a Tailwind utility when an
 element needs a different position.
 
-## 6. Tailwind for component styling
+## 7. Tailwind for component styling
 
 Style components with Tailwind utilities in their JSX. Reserve new plain CSS
 for animations or transforms that are difficult to express with Tailwind.
@@ -160,6 +170,7 @@ Before finishing task touching components/specs:
 
 - [ ] All new/renamed files kebab-case
 - [ ] All new/edited custom functions arrow functions
+- [ ] Custom component prop types are exported from the matching path under `src/typings/` and imported with `import type`
 - [ ] Component props are destructured in the body
 - [ ] Zero new `any`/`unknown` without justification + narrowing
 - [ ] All specs/comments/UI strings English
