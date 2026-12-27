@@ -1,6 +1,6 @@
 # SPEC 02 — Better Auth client for CMS sign-in and sign-out
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** [CMS SPEC 01](01-vite-cms-login-and-shell.md) and [Storefront SPEC 04](../../gootip-front/specs/04-better-auth-persistent-session.md).
 > **Date:** 2026-12-27
 > **Objective:** Use the official Better Auth client for the CMS email sign-in and sign-out calls and cover the existing OAuth flow with regression tests.
@@ -33,18 +33,18 @@ This change introduces no data structures. The existing `gootip-cms-oauth-flow` 
 
 ### Automated regression tests
 
-- [ ] Successful sign-in sends the original signed `oauth_query` with the credentials to `POST /api/auth/sign-in/email` and includes Auth cookies. The CMS returns the validated callback only after saving the matching PKCE state and verifier. The SDK never navigates on its own.
-- [ ] Invalid credentials, rate limiting, and Auth server errors retain their existing messages. Malformed responses and unexpected redirects fail closed without persisting a new flow.
-- [ ] The callback rejects missing or expired flow state, mismatched state or issuer, and unexpected callback URLs before sending a token request.
-- [ ] A valid callback sends the original PKCE verifier and exact redirect URI in the form-encoded request to `/api/auth/oauth2/token`. The request uses the public client ID. Repeated callback handling in the same page creates at most one token exchange.
-- [ ] The CMS sets the in-memory session only for a token response with the expected issuer and audience, a supported role, and a live expiry. Access tokens are absent from browser storage.
-- [ ] Sign-out sends a credentialed `POST /api/auth/sign-out`. An Auth error or timeout is surfaced to the calling code so the CMS can show its existing sign-out notice.
+- [x] Successful sign-in sends the original signed `oauth_query` with the credentials to `POST /api/auth/sign-in/email` and includes Auth cookies. The CMS returns the validated callback only after saving the matching PKCE state and verifier. The SDK never navigates on its own.
+- [x] Invalid credentials, rate limiting, and Auth server errors retain their existing messages. Malformed responses and unexpected redirects fail closed without persisting a new flow.
+- [x] The callback rejects missing or expired flow state, mismatched state or issuer, and unexpected callback URLs before sending a token request.
+- [x] A valid callback sends the original PKCE verifier and exact redirect URI in the form-encoded request to `/api/auth/oauth2/token`. The request uses the public client ID. Repeated callback handling in the same page creates at most one token exchange.
+- [x] The CMS sets the in-memory session only for a token response with the expected issuer and audience, a supported role, and a live expiry. Access tokens are absent from browser storage.
+- [x] Sign-out sends a credentialed `POST /api/auth/sign-out`. An Auth error or timeout is surfaced to the calling code so the CMS can show its existing sign-out notice.
 
 ### Local integration and verification
 
-- [ ] An existing local `editor` and `admin` each reach Home after signing in through the browser. An existing local `user` returns to `/login` with the access-denied notice and its Auth session is ended.
-- [ ] Invalid credentials show an inline error. Signing out from Home returns to `/login` and ends the Auth session.
-- [ ] `pnpm test`, `pnpm format:check`, `pnpm lint`, `pnpm exec tsc --noEmit`, and `pnpm build` pass in `gootip-front-cms`.
+- [x] An existing local `editor` and `admin` each reach Home after signing in through the browser. An existing local `user` returns to `/login` with the access-denied notice and its Auth session is ended.
+- [x] Invalid credentials show an inline error. Signing out from Home returns to `/login` and ends the Auth session.
+- [x] `pnpm test`, `pnpm format:check`, `pnpm lint`, `pnpm exec tsc --noEmit`, and `pnpm build` pass in `gootip-front-cms`.
 
 ## Decisions
 

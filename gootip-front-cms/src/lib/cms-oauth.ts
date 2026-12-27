@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { CmsRole, CmsSession } from './cms-session';
 
+import { authClient } from './auth-client';
 import { authConfig, cmsCallback } from './auth-config';
 import { setCmsSession } from './cms-session';
 
@@ -133,26 +134,22 @@ export const beginCmsOAuthSignIn = async (credentials: { email: string; password
     throw new Error('Auth returned an unexpected login page.');
   }
   const oauthQuery = validateLoginRedirect(loginUrl, state);
-  const signInResponse = await fetch(new URL('/api/auth/sign-in/email', authConfig.authOrigin), {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...credentials, oauth_query: oauthQuery }),
-    cache: 'no-store',
-    credentials: 'include',
+  const { data, error } = await authClient.signIn.email(credentials, {
+    body: { oauth_query: oauthQuery },
     redirect: 'manual',
     signal: AbortSignal.timeout(10_000),
   });
-  if (!signInResponse.ok) {
-    if (signInResponse.status === 429) {
+  if (error) {
+    if (error.status === 429) {
       throw new Error('Too many attempts. Please wait and try again.');
     }
-    if (signInResponse.status >= 500) {
+    if (error.status >= 500) {
       throw new Error('Authentication is unavailable. Please try again.');
     }
     throw new Error('Could not sign in with those credentials.');
   }
 
-  const signInResult = signInResponseSchema.parse(await parseJson(signInResponse));
+  const signInResult = signInResponseSchema.parse(data);
   const callbackUrl = new URL(signInResult.url);
   validateCallback(callbackUrl, state);
   sessionStorage.setItem(
