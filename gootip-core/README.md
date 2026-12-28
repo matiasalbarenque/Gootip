@@ -380,6 +380,10 @@ set to zero. A page beyond the last returns `data: []` with the requested page
 and matching totals. Creation or renaming between requests can shift page
 boundaries.
 
+Set `sortBy` to `name` or `description` and `sortOrder` to `asc` or `desc` to
+change the sort order before pagination. Categories with no description appear
+last when sorting by description.
+
 Create a category through API Gateway using an access token for an `editor` or
 `admin`. `name` is required and `description` is optional. Success returns
 `201` with the persisted category.

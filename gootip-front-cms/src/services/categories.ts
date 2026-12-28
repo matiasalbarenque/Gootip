@@ -22,9 +22,13 @@ const categoryPageSchema = z.object({
 
 export type Category = z.infer<typeof categorySchema>;
 export type CategoryPage = z.infer<typeof categoryPageSchema>;
+export type CategorySort = {
+  sortBy: 'name' | 'description';
+  sortOrder: 'asc' | 'desc';
+};
 
 type CategoryInput = { name: string; description?: string | null };
-type ListCategoriesOptions = {
+type ListCategoriesOptions = Partial<CategorySort> & {
   page?: number;
   limit?: number;
   search?: string;
@@ -34,9 +38,11 @@ type ListCategoriesOptions = {
 export const listCategories = async (
   options: ListCategoriesOptions = {},
 ): Promise<CategoryPage> => {
-  const { page = 1, limit = 20, search, signal } = options;
+  const { page = 1, limit = 20, search, signal, sortBy, sortOrder } = options;
   const query = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (search?.trim()) query.set('search', search.trim());
+  if (sortBy) query.set('sortBy', sortBy);
+  if (sortOrder) query.set('sortOrder', sortOrder);
 
   const response = await requestCore(`/api/categories?${query}`, { signal });
   return categoryPageSchema.parse(await response.json());

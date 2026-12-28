@@ -36,8 +36,11 @@ export class CategoriesService {
         search: `%${escaped}%`,
       });
     }
+    const sortColumn =
+      query.sortBy === 'description' ? 'category.description' : 'category.name';
+    const direction = query.sortOrder === 'desc' ? 'DESC' : 'ASC';
     const [data, total] = await builder
-      .orderBy('category.name', 'ASC')
+      .orderBy(sortColumn, direction, 'NULLS LAST')
       .addOrderBy('category.id', 'ASC')
       .skip((query.page - 1) * query.limit)
       .take(query.limit)

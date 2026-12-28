@@ -45,6 +45,19 @@ it('requires a Core URL before making a request', async () => {
   expect(fetchHttp).not.toHaveBeenCalled();
 });
 
+it('sends category sorting with server-side pagination', async () => {
+  fetchHttp.mockResolvedValueOnce(
+    Response.json({ data: [], meta: { page: 2, limit: 10, total: 0, totalPages: 0 } }),
+  );
+
+  await listCategories({ page: 2, limit: 10, sortBy: 'description', sortOrder: 'desc' });
+
+  const [input] = fetchHttp.mock.calls[0];
+  expect(input).toBe(
+    `${coreOrigin}/api/categories?page=2&limit=10&sortBy=description&sortOrder=desc`,
+  );
+});
+
 it('reads paginated categories and detail without sending a bearer token', async () => {
   setCmsSession({
     accessToken: 'test-access-token',
