@@ -367,17 +367,49 @@ Category list responses use `{ "data": [...], "meta": { "page": 1,
 "limit": 20, "total": 1, "totalPages": 1 } }`. A category is represented as
 `{ "id": "<uuid>", "name": "Home", "description": null,
 "createdAt": "2026-10-27T12:00:00.000Z", "updatedAt":
-"2026-10-27T12:00:00.000Z" }`. Search is a case-insensitive literal substring
-match on name. `page` accepts integers from 1 to 10,000 and `limit` from 1 to 100.
-Invalid/repeated/unknown query parameters and malformed UUIDs
-return `400`; missing categories return `404`; duplicate names return `409`.
+"2026-10-27T12:00:00.000Z" }`. The public list includes categories with zero
+products and sorts by name, then ID. Search matches a case-insensitive literal
+substring of the name. `page` accepts integers from 1 to 10,000 and `limit` from
+1 to 100. `meta.total` counts all matching categories and `meta.totalPages` is
+`Math.ceil(total / limit)`. An empty match returns `data: []` with both totals
+set to zero. A page beyond the last returns `data: []` with the requested page
+and matching totals. Creation or renaming between requests can shift page
+boundaries.
 
-Create example:
+Create a category through API Gateway using an access token for an `editor` or
+`admin`. `name` is required and `description` is optional. Success returns
+`201` with the persisted category.
 
 ```bash
-curl -i -X POST http://localhost:3001/api/categories \
+curl -i -X POST "$API_URL/api/categories" \
+  -H "authorization: Bearer $ACCESS_TOKEN" \
   -H 'content-type: application/json' \
   -d '{"name":"Home","description":"Home goods"}'
+```
+
+Core uses API Gateway's validated claims for protected operations. A direct
+request to the local HTTP server lacks those claims and returns `401` for a
+protected write. A trusted identity without an allowed role receives `403`.
+Invalid payloads, malformed UUIDs, and invalid, repeated, or unknown query
+parameters return `400`. Missing categories return `404` and duplicate names
+return `409`.
+
+For the storefront, request up to 100 categories without authentication.
+If `meta.page < meta.totalPages`, request the next page with the same limit
+and append its `data` in order. Stop at the last page or the supported page limit.
+
+```bash
+curl "$API_URL/api/categories?page=1&limit=100"
+curl "$API_URL/api/categories?page=2&limit=100"
+```
+
+For the CMS table, use `meta.total` and `meta.totalPages` to drive numbered
+navigation. Keep the same search term across pages and return to page 1 when
+it changes.
+
+```bash
+curl "$API_URL/api/categories?page=1&limit=20&search=home"
+curl "$API_URL/api/categories?page=2&limit=20&search=home"
 ```
 
 Products use USD decimal strings and return the calculated final price. Public

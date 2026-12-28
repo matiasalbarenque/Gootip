@@ -1,6 +1,6 @@
 # SPEC 08 — Category API for the CMS and storefront
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 03, SPEC 04, SPEC 05, SPEC 07
 > **Date:** 2026-12-28
 > **Objective:** Verify and document the Core API for protected category creation and public browsing of the single-level catalog by the CMS and storefront.
@@ -78,13 +78,13 @@ SPEC 04 defines category detail and edit behavior.
 
 ## Acceptance criteria
 
-- [ ] An `editor` or `admin` receives `201` with a generated UUID, normalized fields, and UTC timestamps. A subsequent list request can read the same category before any product has been assigned to it.
-- [ ] An anonymous write receives `401`, a trusted `user` write receives `403`, and an authorized request with a case-insensitive duplicate name receives `409`.
-- [ ] Invalid names, hierarchical fields, and invalid pagination parameters receive `400`.
-- [ ] For an unchanged catalog, consecutive bounded page requests return all categories in the specified order with no repeated or missing UUIDs. Each response includes the matching totals, including on a partial last page.
-- [ ] Anonymous storefront requests with `limit=100` return the entire unchanged catalog when it contains at most 100 categories. With 101 categories, the first page returns 100 records and `totalPages: 2`, and the second page returns the final record.
-- [ ] Filtered and empty results, and pages beyond the end, return the documented metadata.
-- [ ] The Core README shows authorized creation and public list examples for both clients, including the storefront request for a second page.
+- [x] An `editor` or `admin` receives `201` with a generated UUID, normalized fields, and UTC timestamps. A subsequent list request can read the same category before any product has been assigned to it.
+- [x] An anonymous write receives `401`, a trusted `user` write receives `403`, and an authorized request with a case-insensitive duplicate name receives `409`.
+- [x] Invalid names, hierarchical fields, and invalid pagination parameters receive `400`.
+- [x] For an unchanged catalog, consecutive bounded page requests return all categories in the specified order with no repeated or missing UUIDs. Each response includes the matching totals, including on a partial last page.
+- [x] Anonymous storefront requests with `limit=100` return the entire unchanged catalog when it contains at most 100 categories. With 101 categories, the first page returns 100 records and `totalPages: 2`, and the second page returns the final record.
+- [x] Filtered and empty results, and pages beyond the end, return the documented metadata.
+- [x] The Core README shows authorized creation and public list examples for both clients, including the storefront request for a second page.
 
 ## Decisions and research
 

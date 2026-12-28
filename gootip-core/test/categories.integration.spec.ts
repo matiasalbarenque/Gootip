@@ -129,6 +129,72 @@ describe('categories on disposable PostgreSQL and HTTP/Lambda', () => {
     ]);
   });
 
+  it('lists all categories anonymously across the storefront page boundary', async () => {
+    const prefix = `${fixturePrefix}storefront-`;
+    const seeded: { id: string; name: string }[] =
+      await migrationDataSource.query(
+        `INSERT INTO core.categories (name)
+       SELECT $1 || lpad(number::text, 3, '0')
+       FROM generate_series(99, 1, -1) AS number
+       RETURNING id, name`,
+        [prefix],
+      );
+    const orderedIds = seeded
+      .sort((left, right) => left.name.localeCompare(right.name))
+      .map(({ id }) => id);
+
+    const hundredth = await lambdaRequest('POST', '/api/categories', {
+      role: 'editor',
+      body: { name: `${prefix}100` },
+    });
+    expect(hundredth.statusCode).toBe(201);
+    const hundredthCategory = resultJson(hundredth);
+    orderedIds.push(hundredthCategory.id);
+
+    const firstPageUrl = `${baseUrl}/api/categories?page=1&limit=100`;
+    const singlePage = await fetch(firstPageUrl);
+    expect(singlePage.status).toBe(200);
+    const singlePageBody = await singlePage.json();
+    expect(singlePageBody.meta).toEqual({
+      page: 1,
+      limit: 100,
+      total: 100,
+      totalPages: 1,
+    });
+    expect(singlePageBody.data.map(({ id }: { id: string }) => id)).toEqual(
+      orderedIds,
+    );
+    expect(singlePageBody.data[99]).toEqual(hundredthCategory);
+
+    const final = await lambdaRequest('POST', '/api/categories', {
+      role: 'admin',
+      body: { name: `${prefix}101` },
+    });
+    expect(final.statusCode).toBe(201);
+
+    const firstPage = await fetch(firstPageUrl);
+    expect(firstPage.status).toBe(200);
+    const firstPageBody = await firstPage.json();
+    expect(firstPageBody.meta).toEqual({
+      page: 1,
+      limit: 100,
+      total: 101,
+      totalPages: 2,
+    });
+    expect(firstPageBody.data.map(({ id }: { id: string }) => id)).toEqual(
+      orderedIds,
+    );
+
+    const secondPage = await fetch(
+      `${baseUrl}/api/categories?page=2&limit=100`,
+    );
+    expect(secondPage.status).toBe(200);
+    expect(await secondPage.json()).toEqual({
+      data: [resultJson(final)],
+      meta: { page: 2, limit: 100, total: 101, totalPages: 2 },
+    });
+  });
+
   it('creates normalized data, maps case-insensitive duplicates, and patches supplied fields', async () => {
     const created = await lambdaRequest('POST', '/api/categories', {
       role: 'editor',
@@ -261,7 +327,10 @@ describe('categories on disposable PostgreSQL and HTTP/Lambda', () => {
       (
         await lambdaRequest('POST', '/api/categories', {
           role: 'editor',
-          body: { name: 'Valid but unknown field', extra: true },
+          body: {
+            name: 'Valid name with a parent',
+            parentId: '00000000-0000-4000-8000-000000000001',
+          },
         })
       ).statusCode,
     ).toBe(400);
