@@ -74,7 +74,7 @@ export function formatPrice(value: number): string { ... }
 export default function UserProfileCard() { ... }
 ```
 
-## 3. Component prop types
+## 3. Component prop types and page types
 
 Define and export the props type for each custom component in `src/typings/`.
 Mirror the component's path relative to `src/` and use the `.ts` extension.
@@ -83,6 +83,13 @@ Import the props type with `import type` and use it for the component's `props` 
 For example, `src/components/layout/main-layout.tsx` imports `MainLayoutProps`
 from `@/typings/components/layout/main-layout`, which resolves to
 `src/typings/components/layout/main-layout.ts`.
+
+Define and export page-specific types, including props, form values, and data
+shapes, in `src/typings/pages/`. Mirror the page's directories and basename,
+use the `.ts` extension, and import page types with `import type`. For example,
+`src/pages/categories/categories-edit.tsx` uses types from
+`src/typings/pages/categories/categories-edit.ts`. Create a types file only
+when the page defines its own types.
 
 ## 4. Minimize any and unknown
 
@@ -171,6 +178,7 @@ Before finishing task touching components/specs:
 - [ ] All new/renamed files kebab-case
 - [ ] All new/edited custom functions arrow functions
 - [ ] Custom component prop types are exported from the matching path under `src/typings/` and imported with `import type`
+- [ ] Page-specific types are exported from the matching path under `src/typings/pages/` and imported with `import type`
 - [ ] Component props are destructured in the body
 - [ ] Zero new `any`/`unknown` without justification + narrowing
 - [ ] All specs/comments/UI strings English

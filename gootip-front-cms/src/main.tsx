@@ -4,7 +4,7 @@ import { BrowserRouter } from 'react-router';
 
 import { initializeColorTheme } from '@/lib/color-theme';
 
-import { App } from './modules/app/app';
+import { App } from './app';
 
 import './styles.css';
 

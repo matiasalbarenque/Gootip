@@ -6,6 +6,12 @@ instructions still apply, but must be interpreted with this development policy.
 Write all new or updated repository documentation and agent instructions in
 English.
 
+## Project conventions
+
+Before editing, read the applicable package `AGENTS.md` and the convention
+guides it references. Check an existing file with the same role for structure
+and usage. Before handoff, review the changed files against those conventions.
+
 ## Pragmatic dev mode
 
 Gootip is currently building its development baseline. Optimize for short,

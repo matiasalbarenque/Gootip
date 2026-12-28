@@ -1,5 +1,5 @@
 import { Home, Tags } from 'lucide-react';
-import { matchPath, Outlet, useLocation } from 'react-router';
+import { Outlet } from 'react-router';
 
 import type { CmsShellProps } from '@/typings/modules/app/cms-shell';
 import { MainLayout } from '@/components/layout/main-layout';
@@ -13,8 +13,6 @@ const navigation = [
 
 export const CmsShell = (props: CmsShellProps) => {
   const { isSigningOut, onSignOut } = props;
-  const { pathname } = useLocation();
-  const currentPage = navigation.find(({ path }) => matchPath(path, pathname)) ?? navigation[0];
 
   return (
     <MainLayout
@@ -23,7 +21,6 @@ export const CmsShell = (props: CmsShellProps) => {
       }
       toolbar={<Toolbar isSigningOut={isSigningOut} onSignOut={onSignOut} />}
     >
-      <h1 className="mb-4 text-[1.475rem] font-semibold tracking-tight">{currentPage.label}</h1>
       <Outlet />
     </MainLayout>
   );

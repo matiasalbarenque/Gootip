@@ -33,7 +33,7 @@ Each mock category has a stable string `id` and a display `name`. Store the fixt
 
 1. Add the existing coss UI table primitive from `gootip-front/src/components/ui/table.tsx` to the CMS at `src/components/ui/table.tsx`.
 2. Create `src/pages/categories-page.tsx` with the mock fixture and a semantic coss UI table. Add `New` above the table and use `lucide-react` for the grouped pencil and cross buttons in each row.
-3. Use React Router for CMS navigation. In `src/modules/app/app.tsx`, register Home and Categories as child routes of the protected `*` route. Keep Home as the index at `/` and mount Categories at `/categories`. In `src/modules/app/cms-shell.tsx`, use `NavLink` for the sidebar items and render `Outlet` in `MainLayout`.
+3. Use React Router for CMS navigation. In `src/routes.tsx`, register Home and Categories as child routes of the protected `*` route. Keep Home as the index at `/` and mount Categories at `/categories`. In `src/modules/app/cms-shell.tsx`, use `NavLink` for the sidebar items and render `Outlet` in `MainLayout`.
 
 ## Acceptance criteria
 

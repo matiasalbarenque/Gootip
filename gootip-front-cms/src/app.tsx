@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Navigate, Route, Routes, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 
 import type { CmsRole } from '@/lib/cms-session';
 import { endAuthSession } from '@/lib/auth-session';
 import { clearCmsSession, getCmsSession } from '@/lib/cms-session';
-import { CategoriesList } from '@/pages/categories/categories-list';
-
-import { LoginPage } from '../../pages/login-page';
-import { AuthCallbackPage } from './auth-callback-page';
-import { CmsShell } from './cms-shell';
+import { Routes } from '@/routes';
 
 export const App = () => {
   const navigate = useNavigate();
@@ -104,35 +100,12 @@ export const App = () => {
   }, [isSigningOut, signedInRole]);
 
   return (
-    <Routes>
-      <Route
-        path="login"
-        element={signedInRole ? <Navigate replace to="/" /> : <LoginPage notice={loginNotice} />}
-      />
-      <Route
-        path="auth/callback"
-        element={
-          signedInRole ? (
-            <Navigate replace to="/" />
-          ) : (
-            <AuthCallbackPage onComplete={handleComplete} />
-          )
-        }
-      />
-      <Route
-        path="*"
-        element={
-          signedInRole ? (
-            <CmsShell isSigningOut={isSigningOut} onSignOut={handleSignOut} />
-          ) : (
-            <Navigate replace to="/login" />
-          )
-        }
-      >
-        <Route index element={null} />
-        <Route path="categories" element={<CategoriesList />} />
-        <Route path="*" element={<Navigate replace to="/" />} />
-      </Route>
-    </Routes>
+    <Routes
+      isSignedIn={signedInRole !== null}
+      isSigningOut={isSigningOut}
+      loginNotice={loginNotice}
+      onComplete={handleComplete}
+      onSignOut={handleSignOut}
+    />
   );
 };

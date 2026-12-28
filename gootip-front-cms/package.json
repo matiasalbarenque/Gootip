@@ -15,6 +15,7 @@
   "dependencies": {
     "@base-ui/react": "1.9.0",
     "@daypicker/react": "10.0.2",
+    "@hookform/resolvers": "7.0.34",
     "@tailwindcss/postcss": "4.3.4",
     "better-auth": "1.7.20",
     "class-variance-authority": "0.7.1",
