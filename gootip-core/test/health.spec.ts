@@ -27,7 +27,7 @@ beforeAll(async () => {
     await probe.destroy();
   }
 
-  app = await createApp();
+  app = await createApp({ allowLocalCms: true });
   await app.listen(0);
 
   const address = app.getHttpServer().address() as AddressInfo | null;
@@ -54,6 +54,39 @@ describe('local HTTP server', () => {
     const response = await fetch(`${baseUrl}/api/unknown`);
 
     expect(response.status).toBe(404);
+  });
+
+  it('allows CMS reads and write preflights from the local CMS origin', async () => {
+    const origin = 'http://cms.gootip.localhost:5173';
+    const read = await fetch(`${baseUrl}/api/health`, {
+      headers: { Origin: origin },
+    });
+    expect(read.headers.get('access-control-allow-origin')).toBe(origin);
+
+    const preflight = await fetch(`${baseUrl}/api/categories`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: origin,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization,content-type',
+      },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('access-control-allow-origin')).toBe(origin);
+    expect(
+      preflight.headers.get('access-control-allow-methods')?.split(','),
+    ).toContain('POST');
+    expect(
+      preflight.headers
+        .get('access-control-allow-headers')
+        ?.toLowerCase()
+        .split(','),
+    ).toEqual(expect.arrayContaining(['authorization', 'content-type']));
+
+    const otherOrigin = await fetch(`${baseUrl}/api/health`, {
+      headers: { Origin: 'http://other.gootip.localhost:5173' },
+    });
+    expect(otherOrigin.headers.get('access-control-allow-origin')).toBeNull();
   });
 
   it('does not create migration history on startup and releases its pool on close', async () => {

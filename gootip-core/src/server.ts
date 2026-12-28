@@ -8,7 +8,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
   throw new Error(`Invalid PORT: ${String(process.env.PORT)}`);
 }
 
-const app = await createApp();
+const app = await createApp({ allowLocalCms: true });
 await app.listen(port);
 
 console.log(`gootip-core listening on http://localhost:${port}/api`);

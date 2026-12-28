@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 
 import type { LoginFormValues, LoginPageProps } from '@/typings/pages/login-page';
 import { AuthCard } from '@/components/layout/auth-card';
+import { ColorThemeToggle } from '@/components/layout/color-theme-toggle';
 import { LoginBackground } from '@/components/layout/login-background';
 import { RhfTextField } from '@/components/rhf/rhf-text-field';
 import { beginCmsOAuthSignIn } from '@/lib/cms-oauth';
@@ -32,6 +33,9 @@ export const LoginPage = (props: LoginPageProps) => {
   return (
     <main className="flex min-h-screen items-center justify-center overflow-hidden p-4">
       <LoginBackground />
+      <div className="absolute top-4 right-4 z-10">
+        <ColorThemeToggle className="rounded-full" iconClassName="size-[24px]" />
+      </div>
       <AuthCard title="Welcome back" description="Sign in to your account to continue">
         <form aria-busy={isSubmitting} onSubmit={signIn}>
           <fieldset className="flex min-w-0 flex-col gap-3" disabled={isSubmitting}>

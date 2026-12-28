@@ -34,7 +34,12 @@ export const Routes = (props: RoutesProps) => {
       >
         <Route index element={null} />
         <Route path="categories" element={<CategoriesList />} />
-        <Route path="categories/edit" element={<CategoriesEdit />} />
+        <Route path="categories/edit" element={<CategoriesEdit key="new" />} />
+        <Route path="categories/:categoryId/edit" element={<CategoriesEdit key="edit" />} />
+        <Route
+          path="categories/:categoryId/view"
+          element={<CategoriesEdit key="view" readOnly />}
+        />
         <Route path="*" element={<Navigate replace to="/" />} />
       </Route>
     </RouterRoutes>

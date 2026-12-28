@@ -36,6 +36,10 @@ Use `CORE_RUNTIME_PASSWORD` from `gootip-infra/local/postgres.env` as
 See the [Core Compose commands](../gootip-infra/README.md#local-core-in-docker-spec-17)
 for startup, logs, restart, and running alongside Auth.
 
+The local HTTP server allows browser requests from the CMS origin
+`http://cms.gootip.localhost:5173`. Set `VITE_CORE_URL=http://127.0.0.1:3005`
+in the CMS local environment to reach the Docker port directly.
+
 ### Run Core on the host
 
 From `gootip-core/`, run `pnpm dev` after installing dependencies. It uses the

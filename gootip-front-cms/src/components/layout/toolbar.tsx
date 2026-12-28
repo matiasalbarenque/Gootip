@@ -1,35 +1,15 @@
 import { Avatar } from '@base-ui/react/avatar';
 import { Menu } from '@base-ui/react/menu';
-import { LogOut, Moon, Sun, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { LogOut, UserRound } from 'lucide-react';
 
 import type { ToolbarProps } from '@/typings/components/layout/toolbar';
-import { Button } from '@/components/ui/button';
-import { getColorTheme, setColorTheme } from '@/lib/color-theme';
+import { ColorThemeToggle } from '@/components/layout/color-theme-toggle';
 
 export const Toolbar = (props: ToolbarProps) => {
   const { isSigningOut, onSignOut } = props;
-  const [theme, setTheme] = useState(getColorTheme);
-  const darkMode = theme === 'dark';
-
-  const toggleTheme = () => {
-    const nextTheme = darkMode ? 'light' : 'dark';
-    setColorTheme(nextTheme);
-    setTheme(nextTheme);
-  };
-
   return (
     <div className="flex items-center justify-end gap-2">
-      <Button
-        aria-label="Dark mode"
-        aria-pressed={darkMode}
-        onClick={toggleTheme}
-        size="icon-lg"
-        title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-        variant="ghost"
-      >
-        {darkMode ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-      </Button>
+      <ColorThemeToggle />
       <Menu.Root>
         <Menu.Trigger
           aria-label="Account menu"

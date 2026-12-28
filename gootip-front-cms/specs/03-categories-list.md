@@ -5,6 +5,14 @@
 > **Date:** 2026-12-27
 > **Objective:** Add a Categories section to the CMS that displays mock categories in a coss UI table with placeholder creation, editing, and deletion controls.
 
+The mock rollout below was completed before the
+[Core API integration](../../gootip-core/specs/08-category-api-for-cms.md).
+The CMS now lists, views, creates, and edits categories through
+`src/services/categories.ts`. Set `VITE_CORE_URL=http://127.0.0.1:3005` in
+`.env.local` to use the Core port published by Docker. The browser calls the
+configured origin directly in all modes. The local Core HTTP server allows
+`http://cms.gootip.localhost:5173` through CORS.
+
 ## Scope
 
 **In**
