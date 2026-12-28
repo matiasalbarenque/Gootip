@@ -12,16 +12,18 @@ const navigation = [
 ];
 
 export const CmsShell = (props: CmsShellProps) => {
-  const { isSigningOut, onSignOut, role } = props;
+  const { isSigningOut, onSignOut } = props;
   const { pathname } = useLocation();
   const currentPage = navigation.find(({ path }) => matchPath(path, pathname)) ?? navigation[0];
 
   return (
     <MainLayout
-      sidebar={<Sidebar navigation={navigation} role={role} />}
+      sidebar={
+        <Sidebar isSigningOut={isSigningOut} navigation={navigation} onSignOut={onSignOut} />
+      }
       toolbar={<Toolbar isSigningOut={isSigningOut} onSignOut={onSignOut} />}
     >
-      <h1 className="mb-4 text-[1.35rem] font-semibold tracking-tight">{currentPage.label}</h1>
+      <h1 className="mb-4 text-[1.475rem] font-semibold tracking-tight">{currentPage.label}</h1>
       <Outlet />
     </MainLayout>
   );

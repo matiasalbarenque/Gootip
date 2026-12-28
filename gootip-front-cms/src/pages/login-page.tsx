@@ -36,7 +36,10 @@ export const LoginPage = (props: LoginPageProps) => {
         <form aria-busy={isSubmitting} onSubmit={signIn}>
           <fieldset className="flex min-w-0 flex-col gap-3" disabled={isSubmitting}>
             {notice && (
-              <p className="my-1 text-center text-sm text-[#9a3412]" role="status">
+              <p
+                className="my-1 text-center text-sm text-[#9a3412] dark:text-orange-300"
+                role="status"
+              >
                 {notice}
               </p>
             )}
@@ -67,7 +70,7 @@ export const LoginPage = (props: LoginPageProps) => {
               </p>
             )}
             <Button
-              className="mt-2.5 h-10 cursor-pointer rounded-[0.55rem] bg-foreground font-medium text-white hover:bg-[#44403c] disabled:cursor-wait disabled:opacity-64 sm:h-9 sm:text-sm"
+              className="mt-2.5 h-10 cursor-pointer rounded-[0.55rem] bg-foreground font-medium text-background hover:bg-foreground/90 disabled:cursor-wait disabled:opacity-64 sm:h-9 sm:text-sm"
               disabled={isSubmitting}
               type="submit"
             >
@@ -75,7 +78,9 @@ export const LoginPage = (props: LoginPageProps) => {
             </Button>
           </fieldset>
         </form>
-        <p className="mt-6 text-center text-[0.8rem] text-stone-500">Gootip content management</p>
+        <p className="mt-6 text-center text-[0.8rem] text-muted-foreground">
+          Gootip content management
+        </p>
       </AuthCard>
     </main>
   );

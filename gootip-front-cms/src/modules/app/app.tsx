@@ -4,7 +4,7 @@ import { Navigate, Route, Routes, useNavigate } from 'react-router';
 import type { CmsRole } from '@/lib/cms-session';
 import { endAuthSession } from '@/lib/auth-session';
 import { clearCmsSession, getCmsSession } from '@/lib/cms-session';
-import { CategoriesPage } from '@/pages/categories-page';
+import { CategoriesList } from '@/pages/categories/categories-list';
 
 import { LoginPage } from '../../pages/login-page';
 import { AuthCallbackPage } from './auth-callback-page';
@@ -123,14 +123,14 @@ export const App = () => {
         path="*"
         element={
           signedInRole ? (
-            <CmsShell isSigningOut={isSigningOut} onSignOut={handleSignOut} role={signedInRole} />
+            <CmsShell isSigningOut={isSigningOut} onSignOut={handleSignOut} />
           ) : (
             <Navigate replace to="/login" />
           )
         }
       >
         <Route index element={null} />
-        <Route path="categories" element={<CategoriesPage />} />
+        <Route path="categories" element={<CategoriesList />} />
         <Route path="*" element={<Navigate replace to="/" />} />
       </Route>
     </Routes>

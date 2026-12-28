@@ -15,19 +15,19 @@ export const AuthCard = (props: AuthCardProps) => {
     <section
       aria-labelledby={titleId}
       aria-live={announceChanges ? 'polite' : undefined}
-      className="z-1 w-full max-w-sm rounded-2xl border border-black/6 bg-white/88 p-6 shadow-[0_24px_60px_rgb(28_25_23/10%)] backdrop-blur-lg motion-safe:animate-auth-card-enter"
+      className="z-1 w-full max-w-sm rounded-2xl border border-border bg-background/88 p-6 shadow-[0_24px_60px_rgb(28_25_23/10%)] backdrop-blur-lg motion-safe:animate-auth-card-enter"
     >
       <header className="mb-4 flex flex-col items-center gap-1 text-center">
         <div
           aria-hidden="true"
-          className="grid size-10 place-items-center self-start rounded-[0.65rem] bg-foreground font-bold text-white"
+          className="grid size-10 place-items-center self-start rounded-[0.65rem] bg-foreground font-bold text-background"
         >
           G
         </div>
         <h1 id={titleId} className="text-lg font-semibold">
           {title}
         </h1>
-        <p className="text-sm text-stone-500">{description}</p>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </header>
       {children}
     </section>
