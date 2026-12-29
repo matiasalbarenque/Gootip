@@ -34,7 +34,7 @@ export const LoginPage = (props: LoginPageProps) => {
     <main className="flex min-h-screen items-center justify-center overflow-hidden p-4">
       <LoginBackground />
       <div className="absolute top-4 right-4 z-10">
-        <ColorThemeToggle className="rounded-full" iconClassName="size-[24px]" />
+        <ColorThemeToggle className="rounded-full" iconClassName="size-[22px]" />
       </div>
       <AuthCard title="Welcome back" description="Sign in to your account to continue">
         <form aria-busy={isSubmitting} onSubmit={signIn}>
