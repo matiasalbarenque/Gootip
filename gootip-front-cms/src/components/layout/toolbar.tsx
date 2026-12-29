@@ -28,17 +28,11 @@ export const Toolbar = (props: ToolbarProps) => {
   }, [isNavigationOpen]);
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center md:flex md:justify-end">
+    <div className="flex items-center justify-between md:justify-end">
       <Dialog.Root open={isNavigationOpen} onOpenChange={setIsNavigationOpen}>
         <Dialog.Trigger
           aria-label="Open navigation"
-          render={
-            <Button
-              className="justify-self-start sm:max-md:size-11 md:hidden"
-              size="icon-xl"
-              variant="ghost"
-            />
-          }
+          render={<Button className="sm:max-md:size-11 md:hidden" size="icon-xl" variant="ghost" />}
         >
           <MenuIcon aria-hidden="true" />
         </Dialog.Trigger>
@@ -46,7 +40,8 @@ export const Toolbar = (props: ToolbarProps) => {
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/40 motion-safe:transition-opacity motion-safe:duration-240 motion-safe:ease-out motion-safe:data-ending-style:opacity-0 motion-safe:data-ending-style:duration-200 motion-safe:data-starting-style:opacity-0 md:hidden" />
           <Dialog.Popup className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto overscroll-contain border-r border-border bg-background shadow-lg outline-none motion-safe:transition-transform motion-safe:duration-280 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:data-ending-style:-translate-x-[calc(100%+1.5rem)] motion-safe:data-ending-style:duration-200 motion-safe:data-ending-style:ease-in motion-safe:data-starting-style:-translate-x-[calc(100%+1.5rem)] md:hidden">
             <div className="flex items-center justify-between border-b border-border py-2 pr-3 pl-5">
-              <Dialog.Title className="font-semibold">Navigation</Dialog.Title>
+              <Dialog.Title className="sr-only">Navigation</Dialog.Title>
+              <CmsLogo />
               <Dialog.Close
                 aria-label="Close navigation"
                 render={<Button className="sm:max-md:size-11" size="icon-xl" variant="ghost" />}
@@ -63,11 +58,8 @@ export const Toolbar = (props: ToolbarProps) => {
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
-      <div className="md:hidden">
-        <CmsLogo />
-      </div>
-      <div className="flex items-center justify-self-end md:gap-2">
-        <ColorThemeToggle className="max-md:size-11 sm:max-md:size-11" />
+      <div className="flex items-center gap-0.5 md:gap-2">
+        <ColorThemeToggle className="size-9 rounded-full" />
         <Menu.Root>
           <Menu.Trigger
             aria-label="Account menu"

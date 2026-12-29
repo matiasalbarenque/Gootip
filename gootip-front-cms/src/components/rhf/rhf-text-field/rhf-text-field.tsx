@@ -47,7 +47,7 @@ export const RhfTextField = <T extends FieldValues>(props: RhfTextFieldProps<T>)
   return (
     <Field invalid={fieldState.invalid}>
       {label && (
-        <FieldLabel>
+        <FieldLabel className="gap-1">
           {label}
           {inputProps.required && (
             <span aria-hidden="true" className="text-destructive-foreground">
