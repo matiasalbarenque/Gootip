@@ -39,6 +39,12 @@ for startup, logs, restart, and running alongside Auth.
 The local HTTP server allows browser requests from the CMS origin
 `http://cms.gootip.localhost:5173`. Set `VITE_CORE_URL=http://127.0.0.1:3005`
 in the CMS local environment to reach the Docker port directly.
+Run Core and Auth on the same Compose network to enable catalog writes from
+the CMS. The Core Compose service opts into local JWT verification using
+Auth's public keys at `http://auth:3000/api/auth/jwks`. It expects issuer
+`http://auth.gootip.localhost:3000` and audience `urn:gootip:core:local`.
+The verifier checks the token signature and expiry before Core applies the
+same editor and admin role requirements.
 
 ### Run Core on the host
 
@@ -395,9 +401,10 @@ curl -i -X POST "$API_URL/api/categories" \
   -d '{"name":"Home","description":"Home goods"}'
 ```
 
-Core uses API Gateway's validated claims for protected operations. A direct
-request to the local HTTP server lacks those claims and returns `401` for a
-protected write. A trusted identity without an allowed role receives `403`.
+In AWS, Core uses API Gateway's validated claims. With local Compose, Core
+validates the local Auth token before checking the role. A missing or invalid
+identity receives `401`. A verified identity without an allowed role receives
+`403`.
 Invalid payloads, malformed UUIDs, and invalid, repeated, or unknown query
 parameters return `400`. Missing categories return `404` and duplicate names
 return `409`.
@@ -440,9 +447,8 @@ curl -i -X PATCH "$API_URL/api/admin/products/<product-uuid>" \
   -d '{"status":"published"}'
 ```
 
-`$ACCESS_TOKEN` must be accepted by the API Gateway JWT authorizer with an
-`editor` or `admin` role. Core does not trust bearer-token contents on its own;
-direct local protected requests return `401`.
+`$ACCESS_TOKEN` must pass the configured JWT verifier and carry an `editor` or
+`admin` role. For local Compose, use an access token from Auth local.
 
 Example public query with combined filters and numbered pagination:
 
@@ -459,10 +465,12 @@ Unknown routes return `404`. Health performs no database query, but application
 startup requires valid database configuration and connectivity. It is not a
 readiness probe.
 
-Protected routes require trusted API Gateway HTTP API v2 authorizer context.
-Requests made directly to the local HTTP server have no such context and return
-`401`; there is no local authentication bypass. Exercise authorized behavior
-through synthetic Lambda events and focused guard tests.
+The standalone HTTP server can validate tokens when
+`CORE_LOCAL_AUTH_ENABLED=true` and `NODE_ENV=development`. Configure
+`CORE_LOCAL_AUTH_ISSUER`, `CORE_LOCAL_AUTH_AUDIENCE`, and
+`CORE_LOCAL_AUTH_JWKS_URL` to match Auth. The Compose service supplies these
+settings. The AWS Lambda entry point uses trusted API Gateway authorizer
+context.
 
 Call `app.close()` when the owning process or test is shutting down; Nest's
 TypeORM integration closes the application-scoped pool as part of that
@@ -546,9 +554,8 @@ authorizer, and Terraform resources are outside this package's current scope.
 API Gateway must apply a JWT authorizer to every protected route and validate
 the token signature, issuer, audience, and time claims before invoking this
 Lambda. The token issuer must provide a non-empty `sub` and, for catalog
-administration, a `role` claim of `editor` or `admin`. Core trusts only these
-claims from `requestContext.authorizer.jwt.claims`; it does not validate JWTs
-or accept identity from request headers, body, or query parameters. Public
+administration, a `role` claim of `editor` or `admin`. The Lambda entry point
+trusts only claims from `requestContext.authorizer.jwt.claims`. Public
 catalog routes remain public and must continue to enforce their normal
 visibility rules.
 
