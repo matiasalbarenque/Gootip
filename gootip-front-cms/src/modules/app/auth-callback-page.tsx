@@ -12,8 +12,8 @@ export const AuthCallbackPage = (props: AuthCallbackPageProps) => {
   useEffect(() => {
     let active = true;
     void completeCmsOAuthCallback()
-      .then(({ role }) => {
-        if (active) onComplete(role);
+      .then(({ role, returnTo }) => {
+        if (active) onComplete(role, returnTo);
       })
       .catch((caughtError: unknown) => {
         if (!active) return;

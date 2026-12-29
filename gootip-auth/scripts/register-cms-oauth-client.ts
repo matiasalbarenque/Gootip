@@ -11,6 +11,7 @@ import {
   AUTH_CONTAINER_ORIGIN,
   CMS_CALLBACK,
   CMS_ORIGIN,
+  getCmsOAuthPermissions,
   registerCmsOAuthClient,
 } from '../src/auth/cms-oauth-client.js';
 import { readEnv } from '../src/config/env.js';
@@ -59,6 +60,8 @@ const safeErrorCode = (error: unknown) => {
   const safeMessages = new Set([
     'This command only supports a local Auth service and local PostgreSQL.',
     'The CMS callback is already registered; no client was created.',
+    'The CMS callback is registered to more than one client; no client was updated.',
+    'The existing client did not match the local CMS configuration.',
     'The authenticated account is not an Auth administrator.',
     'AUTH_OAUTH_RESOURCE must be set before registering the CMS client.',
     'The CMS origin must be present in ADDITIONAL_FRONTEND_URLS.',
@@ -105,6 +108,7 @@ const hiddenPassword = async (prompt: string) => {
 };
 
 const run = async () => {
+  const enableRefresh = process.argv.includes('--enable-refresh');
   loadDotEnv({ path: fileURLToPath(new URL('../.env', import.meta.url)) });
   stage = 'local environment validation';
   const env = readEnv();
@@ -137,16 +141,22 @@ const run = async () => {
   let adminToken = '';
   let adminPassword = '';
   try {
-    const existing = await pool.query(
-      `SELECT 1 FROM auth."oauthClient"
+    const existing = await pool.query<{ clientId: string }>(
+      `SELECT "clientId" FROM auth."oauthClient"
        WHERE EXISTS (
          SELECT 1 FROM jsonb_array_elements_text("redirectUris") AS redirect_uri(value)
          WHERE value = $1
        )
-       LIMIT 1`,
+       LIMIT 2`,
       [CMS_CALLBACK],
     );
-    if (existing.rowCount) {
+    if (existing.rows.length > 1) {
+      throw new Error(
+        'The CMS callback is registered to more than one client; no client was updated.',
+      );
+    }
+    const existingId = existing.rows[0]?.clientId;
+    if (existingId && !enableRefresh) {
       throw new Error(
         'The CMS callback is already registered; no client was created.',
       );
@@ -171,29 +181,70 @@ const run = async () => {
       );
     }
 
-    stage = 'OAuth client registration';
-    const client = await registerCmsOAuthClient(
-      auth,
-      env,
-      new Headers({ authorization: `Bearer ${adminToken}` }),
-    );
+    const headers = new Headers({ authorization: `Bearer ${adminToken}` });
+    const permissions = getCmsOAuthPermissions(enableRefresh);
+    stage = existingId
+      ? 'CMS refresh grant update'
+      : 'OAuth client registration';
+    if (existingId) {
+      const existingClient = await auth.api.getOAuthClient({
+        headers,
+        query: { client_id: existingId },
+      });
+      const resources = await pool.query<{ resourceId: string }>(
+        'SELECT "resourceId" FROM auth."oauthClientResource" WHERE "clientId" = $1',
+        [existingId],
+      );
+      if (
+        existingClient.client_name !== 'Gootip CMS' ||
+        existingClient.redirect_uris.length !== 1 ||
+        existingClient.redirect_uris[0] !== CMS_CALLBACK ||
+        existingClient.token_endpoint_auth_method !== 'none' ||
+        existingClient.require_pkce !== true ||
+        resources.rows.length !== 1 ||
+        resources.rows[0]?.resourceId !== env.AUTH_OAUTH_RESOURCE ||
+        !existingClient.grant_types?.includes('authorization_code') ||
+        !['openid profile', permissions.scope].includes(
+          existingClient.scope ?? '',
+        )
+      ) {
+        throw new Error(
+          'The existing client did not match the local CMS configuration.',
+        );
+      }
+    }
+    const client = existingId
+      ? await auth.api.adminUpdateOAuthClient({
+          headers,
+          body: { client_id: existingId, update: permissions },
+        })
+      : await registerCmsOAuthClient(auth, env, headers, enableRefresh);
     stage = 'public-client configuration verification';
     if (
       client.redirect_uris.length !== 1 ||
       client.redirect_uris[0] !== CMS_CALLBACK ||
       client.token_endpoint_auth_method !== 'none' ||
       client.require_pkce !== true ||
-      client.grant_types?.length !== 1 ||
-      client.grant_types[0] !== 'authorization_code' ||
-      client.resources?.length !== 1 ||
-      client.resources[0] !== env.AUTH_OAUTH_RESOURCE ||
+      client.scope !== permissions.scope ||
+      client.grant_types?.length !== permissions.grant_types.length ||
+      !permissions.grant_types.every((grant) =>
+        client.grant_types?.includes(grant),
+      ) ||
+      (!existingId &&
+        (!('resources' in client) ||
+          client.resources?.length !== 1 ||
+          client.resources[0] !== env.AUTH_OAUTH_RESOURCE)) ||
       client.client_secret
     ) {
       throw new Error(
         'The registered CMS client did not match the public PKCE configuration.',
       );
     }
-    console.log(`CMS OAuth client registered: ${client.client_id}`);
+    console.log(
+      existingId
+        ? `CMS OAuth refresh enabled: ${client.client_id}`
+        : `CMS OAuth client registered: ${client.client_id}`,
+    );
   } finally {
     adminPassword = '';
     if (adminToken) {

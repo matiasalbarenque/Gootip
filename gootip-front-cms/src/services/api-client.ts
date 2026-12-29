@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { getCmsSession } from '@/lib/cms-session';
+import { getValidCmsSession } from '@/lib/cms-oauth';
 
 type CoreRequest = {
   method?: 'GET' | 'POST' | 'PATCH';
@@ -21,8 +21,8 @@ export const requestCore = async (path: string, options: CoreRequest = {}) => {
   if (body !== undefined) headers.set('Content-Type', 'application/json');
 
   if (method !== 'GET') {
-    const session = getCmsSession();
-    if (!session || session.expiresAt <= Date.now()) {
+    const session = await getValidCmsSession();
+    if (!session) {
       throw new CoreRequestError('Your session expired. Sign in again to continue.');
     }
     headers.set('Authorization', `Bearer ${session.accessToken}`);

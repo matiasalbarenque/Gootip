@@ -17,9 +17,13 @@ export const CmsShell = (props: CmsShellProps) => {
   return (
     <MainLayout
       sidebar={
-        <Sidebar isSigningOut={isSigningOut} navigation={navigation} onSignOut={onSignOut} />
+        <div className="hidden shrink-0 md:flex">
+          <Sidebar isSigningOut={isSigningOut} navigation={navigation} onSignOut={onSignOut} />
+        </div>
       }
-      toolbar={<Toolbar isSigningOut={isSigningOut} onSignOut={onSignOut} />}
+      toolbar={
+        <Toolbar isSigningOut={isSigningOut} navigation={navigation} onSignOut={onSignOut} />
+      }
     >
       <Outlet />
     </MainLayout>

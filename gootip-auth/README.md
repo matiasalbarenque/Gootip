@@ -91,9 +91,18 @@ and `JWT_AUDIENCE` to the local Core resource URI before starting Auth. The
 one-time `pnpm oauth:register-cms-local` command uses the configured local Auth
 database, signs in an Auth administrator through Better Auth, and creates a
 public client with callback `http://cms.gootip.localhost:5173/auth/callback`, PKCE, and
-`openid profile` scopes. It stops if that callback is already registered and
-prints only the public client ID. Enter the administrator password in the
-private terminal prompt.
+`openid profile` scopes. Without options, it stops if that callback is already
+registered and prints only the public client ID after creating a client. Enter
+the administrator password in the private terminal prompt.
+
+To enable rotating refresh tokens for the local CMS, run
+`pnpm oauth:register-cms-local --enable-refresh`. For an existing CMS client,
+sign in as its owning Auth administrator. The command adds `offline_access`
+and the `refresh_token` grant to the exact local CMS client. Then set
+`VITE_CMS_OAUTH_REFRESH_ENABLED=true` in `gootip-front-cms/.env.local`, restart
+Vite, and sign in again. The CMS keeps both tokens in memory, obtains a new
+grant through the Auth cookie after a page reload, and revokes its current
+refresh token on sign-out.
 
 Before running the command, follow [Local setup](#local-setup), copy
 `.env.template` to `.env`, set `POSTGRES_DB_PASSWORD` to the local

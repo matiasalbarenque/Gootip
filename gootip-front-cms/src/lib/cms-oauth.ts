@@ -3,16 +3,23 @@ import { z } from 'zod';
 import type { CmsRole, CmsSession } from './cms-session';
 
 import { authClient } from './auth-client';
-import { authConfig, cmsCallback } from './auth-config';
-import { setCmsSession } from './cms-session';
+import { authConfig } from './auth-config';
+import { clearCmsSession, getCmsSession, setCmsSession, takeCmsSessionExpiry } from './cms-session';
 
 const FLOW_STORAGE_KEY = 'gootip-cms-oauth-flow';
 const FLOW_LIFETIME_MS = 5 * 60 * 1000;
+const getCmsCallback = () => new URL('/auth/callback', window.location.origin).href;
 
 const flowSchema = z.object({
   state: z.string().min(1),
   verifier: z.string().min(43),
   expiresAt: z.number().int(),
+  restore: z
+    .object({
+      returnTo: z.string().regex(/^\/(?![\\/])/),
+      expiresAt: z.number().int(),
+    })
+    .optional(),
 });
 
 const redirectResponseSchema = z.object({
@@ -25,6 +32,7 @@ const signInResponseSchema = z.object({ url: z.url() });
 const tokenResponseSchema = z.object({
   access_token: z.string().min(1),
   expires_in: z.number().int().positive(),
+  refresh_token: z.string().min(1).optional(),
 });
 
 const accessTokenClaimsSchema = z.object({
@@ -55,10 +63,10 @@ const parseJson = async (response: Response): Promise<unknown> => response.json(
 const makeAuthorizeUrl = async (state: string, verifier: string) => {
   const query = new URLSearchParams({
     client_id: authConfig.clientId,
-    redirect_uri: cmsCallback,
+    redirect_uri: getCmsCallback(),
     resource: authConfig.resource,
     response_type: 'code',
-    scope: 'openid profile',
+    scope: authConfig.refreshEnabled ? 'openid profile offline_access' : 'openid profile',
     state,
     nonce: randomBase64Url(32),
     code_challenge: await createChallenge(verifier),
@@ -74,7 +82,7 @@ const validateLoginRedirect = (candidate: URL, state: string) => {
     candidate.password ||
     candidate.hash ||
     candidate.searchParams.get('client_id') !== authConfig.clientId ||
-    candidate.searchParams.get('redirect_uri') !== cmsCallback ||
+    candidate.searchParams.get('redirect_uri') !== getCmsCallback() ||
     candidate.searchParams.get('resource') !== authConfig.resource ||
     candidate.searchParams.get('state') !== state
   ) {
@@ -83,17 +91,25 @@ const validateLoginRedirect = (candidate: URL, state: string) => {
   return candidate.search.slice(1);
 };
 
-const validateCallback = (candidate: URL, state: string) => {
+const validateCallbackIdentity = (candidate: URL, state: string) => {
   if (
     candidate.origin !== window.location.origin ||
-    `${candidate.origin}${candidate.pathname}` !== cmsCallback ||
+    `${candidate.origin}${candidate.pathname}` !== getCmsCallback() ||
     candidate.hash ||
     candidate.username ||
     candidate.password ||
     candidate.searchParams.getAll('state').length !== 1 ||
     candidate.searchParams.get('state') !== state ||
     candidate.searchParams.getAll('iss').length !== 1 ||
-    candidate.searchParams.get('iss') !== authConfig.authOrigin ||
+    candidate.searchParams.get('iss') !== authConfig.authOrigin
+  ) {
+    throw new Error('This sign-in callback is invalid or expired. Start again from login.');
+  }
+};
+
+const validateCallback = (candidate: URL, state: string) => {
+  validateCallbackIdentity(candidate, state);
+  if (
     candidate.searchParams.getAll('code').length !== 1 ||
     !candidate.searchParams.get('code') ||
     candidate.searchParams.has('error')
@@ -159,9 +175,73 @@ export const beginCmsOAuthSignIn = async (credentials: { email: string; password
   return `${callbackUrl.pathname}${callbackUrl.search}`;
 };
 
-let callbackExchange: Promise<{ role: CmsRole }> | null = null;
+export const beginCmsSessionRestore = async () => {
+  const currentUrl = new URL(window.location.href);
+  const { pathname, search, hash } = currentUrl;
+  if (
+    getCmsSession() ||
+    !authConfig.clientId ||
+    pathname === '/login' ||
+    currentUrl.origin + pathname === getCmsCallback()
+  ) {
+    return false;
+  }
 
-const exchangeCallback = async (): Promise<{ role: CmsRole }> => {
+  const expiresAt = takeCmsSessionExpiry(authConfig.refreshEnabled);
+  if (expiresAt === null) return false;
+
+  const state = randomBase64Url(32);
+  const verifier = randomBase64Url(32);
+  const authorizeUrl = await makeAuthorizeUrl(state, verifier);
+  authorizeUrl.searchParams.set('prompt', 'none');
+  sessionStorage.setItem(
+    FLOW_STORAGE_KEY,
+    JSON.stringify({
+      state,
+      verifier,
+      expiresAt: Date.now() + FLOW_LIFETIME_MS,
+      restore: { returnTo: `${pathname}${search}${hash}`, expiresAt },
+    }),
+  );
+  window.location.replace(authorizeUrl);
+  return true;
+};
+
+type CallbackResult = { role: CmsRole | null; returnTo?: string };
+
+let callbackExchange: Promise<CallbackResult> | null = null;
+
+const postOAuthForm = (endpoint: 'token' | 'revoke', fields: Record<string, string>) =>
+  fetch(new URL(`/api/auth/oauth2/${endpoint}`, authConfig.authOrigin), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ ...fields, client_id: authConfig.clientId }),
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    signal: AbortSignal.timeout(10_000),
+  });
+
+const readTokenSession = async (response: Response, deadline = Infinity): Promise<CmsSession> => {
+  const tokens = tokenResponseSchema.parse(await parseJson(response));
+  const claims = decodeClaims(tokens.access_token);
+  const audiences = typeof claims.aud === 'string' ? [claims.aud] : claims.aud;
+  if (claims.iss !== authConfig.authOrigin || !audiences.includes(authConfig.resource)) {
+    throw new Error('Auth returned an access token for an unexpected issuer or resource.');
+  }
+  const expiresAt = Math.min(Date.now() + tokens.expires_in * 1000, claims.exp * 1000, deadline);
+  if (expiresAt <= Date.now()) throw new Error('Auth returned an expired access token.');
+
+  return {
+    accessToken: tokens.access_token,
+    expiresAt,
+    role: claims.role,
+    ...(authConfig.refreshEnabled &&
+      tokens.refresh_token && { refreshToken: tokens.refresh_token }),
+  };
+};
+
+const exchangeCallback = async (): Promise<CallbackResult> => {
   const stored = sessionStorage.getItem(FLOW_STORAGE_KEY);
   sessionStorage.removeItem(FLOW_STORAGE_KEY);
   const flow = flowSchema.safeParse(stored ? (JSON.parse(stored) as unknown) : null);
@@ -170,43 +250,79 @@ const exchangeCallback = async (): Promise<{ role: CmsRole }> => {
   }
 
   const callbackUrl = new URL(window.location.href);
+  const { restore } = flow.data;
+  if (restore && callbackUrl.searchParams.has('error')) {
+    validateCallbackIdentity(callbackUrl, flow.data.state);
+    return { role: null };
+  }
   const code = validateCallback(callbackUrl, flow.data.state);
-  const response = await fetch(new URL('/api/auth/oauth2/token', authConfig.authOrigin), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'authorization_code',
-      client_id: authConfig.clientId,
-      code,
-      code_verifier: flow.data.verifier,
-      redirect_uri: cmsCallback,
-    }),
-    cache: 'no-store',
-    credentials: 'omit',
-    redirect: 'error',
-    signal: AbortSignal.timeout(10_000),
+  const response = await postOAuthForm('token', {
+    grant_type: 'authorization_code',
+    code,
+    code_verifier: flow.data.verifier,
+    redirect_uri: getCmsCallback(),
   });
   if (!response.ok) throw new Error('Auth could not complete the sign-in request.');
 
-  const tokens = tokenResponseSchema.parse(await parseJson(response));
-  const claims = decodeClaims(tokens.access_token);
-  const audiences = typeof claims.aud === 'string' ? [claims.aud] : claims.aud;
-  if (claims.iss !== authConfig.authOrigin || !audiences.includes(authConfig.resource)) {
-    throw new Error('Auth returned an access token for an unexpected issuer or resource.');
+  const session = await readTokenSession(
+    response,
+    authConfig.refreshEnabled ? undefined : restore?.expiresAt,
+  );
+  if (authConfig.refreshEnabled && !session.refreshToken) {
+    throw new Error(
+      'Auth did not issue a CMS refresh token. Check the OAuth client configuration.',
+    );
   }
-  const expiresAt = Math.min(Date.now() + tokens.expires_in * 1000, claims.exp * 1000);
-  if (expiresAt <= Date.now()) throw new Error('Auth returned an expired access token.');
-
-  const session: CmsSession = {
-    accessToken: tokens.access_token,
-    expiresAt,
-    role: claims.role,
-  };
   setCmsSession(session);
-  return { role: session.role };
+  return restore ? { role: session.role, returnTo: restore.returnTo } : { role: session.role };
 };
 
 export const completeCmsOAuthCallback = () => {
   callbackExchange ??= exchangeCallback();
   return callbackExchange;
+};
+
+let pendingRefresh: { session: CmsSession; result: Promise<CmsSession | null> } | null = null;
+
+const refreshCmsSession = async (session: CmsSession, refreshToken: string) => {
+  const response = await postOAuthForm('token', {
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+    resource: authConfig.resource,
+  });
+  if (!response.ok) return null;
+
+  const next = await readTokenSession(response);
+  if (!next.refreshToken || next.refreshToken === refreshToken) return null;
+  if (getCmsSession() === session) setCmsSession(next);
+  return next;
+};
+
+export const getValidCmsSession = async () => {
+  const session = getCmsSession();
+  if (!session || session.role === 'user') return null;
+  if (session.expiresAt > Date.now()) return session;
+  if (!session.refreshToken || !authConfig.refreshEnabled) return null;
+
+  if (pendingRefresh?.session !== session) {
+    const result = refreshCmsSession(session, session.refreshToken).catch(() => null);
+    pendingRefresh = { session, result };
+    void result.then((refreshed) => {
+      if (refreshed && pendingRefresh?.result === result) pendingRefresh = null;
+    });
+  }
+  const refreshed = await pendingRefresh.result;
+  return refreshed && refreshed.role !== 'user' && getCmsSession() === refreshed ? refreshed : null;
+};
+
+export const revokeCmsSession = async () => {
+  const session = getCmsSession();
+  const result = pendingRefresh?.session === session ? pendingRefresh.result : null;
+  if (result) pendingRefresh = null;
+  clearCmsSession();
+  const token = (await result)?.refreshToken ?? session?.refreshToken;
+  if (!token) return;
+
+  const response = await postOAuthForm('revoke', { token, token_type_hint: 'refresh_token' });
+  if (!response.ok) throw new Error('Auth could not revoke the CMS refresh token.');
 };

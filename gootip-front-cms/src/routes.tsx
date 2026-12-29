@@ -8,24 +8,28 @@ import { CategoriesList } from '@/pages/categories/categories-list';
 import { LoginPage } from '@/pages/login-page';
 
 export const Routes = (props: RoutesProps) => {
-  const { isSignedIn, isSigningOut, loginNotice, onComplete, onSignOut } = props;
+  const { isSigningOut, loginNotice, onComplete, onSignOut, postSignInPath } = props;
 
   return (
     <RouterRoutes>
       <Route
         path="login"
-        element={isSignedIn ? <Navigate replace to="/" /> : <LoginPage notice={loginNotice} />}
+        element={postSignInPath ? <Navigate replace to="/" /> : <LoginPage notice={loginNotice} />}
       />
       <Route
         path="auth/callback"
         element={
-          isSignedIn ? <Navigate replace to="/" /> : <AuthCallbackPage onComplete={onComplete} />
+          postSignInPath ? (
+            <Navigate replace to={postSignInPath} />
+          ) : (
+            <AuthCallbackPage onComplete={onComplete} />
+          )
         }
       />
       <Route
         path="*"
         element={
-          isSignedIn ? (
+          postSignInPath ? (
             <CmsShell isSigningOut={isSigningOut} onSignOut={onSignOut} />
           ) : (
             <Navigate replace to="/login" />
