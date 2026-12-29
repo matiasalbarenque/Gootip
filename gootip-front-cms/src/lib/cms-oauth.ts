@@ -27,6 +27,13 @@ const redirectResponseSchema = z.object({
   url: z.url(),
 });
 
+const interactionRequiredSchema = z.enum([
+  'login_required',
+  'interaction_required',
+  'consent_required',
+  'account_selection_required',
+]);
+
 const signInResponseSchema = z.object({ url: z.url() });
 
 const tokenResponseSchema = z.object({
@@ -53,6 +60,8 @@ const randomBase64Url = (byteLength: number) => {
   return bytesToBase64Url(bytes);
 };
 
+const createPkceAttempt = () => ({ state: randomBase64Url(32), verifier: randomBase64Url(32) });
+
 const createChallenge = async (verifier: string) => {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
   return bytesToBase64Url(new Uint8Array(digest));
@@ -60,13 +69,17 @@ const createChallenge = async (verifier: string) => {
 
 const parseJson = async (response: Response): Promise<unknown> => response.json().catch(() => null);
 
-const makeAuthorizeUrl = async (state: string, verifier: string) => {
+const makeAuthorizeUrl = async (
+  state: string,
+  verifier: string,
+  scope = authConfig.refreshEnabled ? 'openid profile offline_access' : 'openid profile',
+) => {
   const query = new URLSearchParams({
     client_id: authConfig.clientId,
     redirect_uri: getCmsCallback(),
     resource: authConfig.resource,
     response_type: 'code',
-    scope: authConfig.refreshEnabled ? 'openid profile offline_access' : 'openid profile',
+    scope,
     state,
     nonce: randomBase64Url(32),
     code_challenge: await createChallenge(verifier),
@@ -132,8 +145,7 @@ export const beginCmsOAuthSignIn = async (credentials: { email: string; password
   if (!authConfig.clientId) {
     throw new Error('CMS sign-in is not configured. Register the local OAuth client first.');
   }
-  const state = randomBase64Url(32);
-  const verifier = randomBase64Url(32);
+  const { state, verifier } = createPkceAttempt();
   const authorizeUrl = await makeAuthorizeUrl(state, verifier);
   const authorizeResponse = await fetch(authorizeUrl, {
     headers: { Accept: 'application/json' },
@@ -190,8 +202,7 @@ export const beginCmsSessionRestore = async () => {
   const expiresAt = takeCmsSessionExpiry(authConfig.refreshEnabled);
   if (expiresAt === null) return false;
 
-  const state = randomBase64Url(32);
-  const verifier = randomBase64Url(32);
+  const { state, verifier } = createPkceAttempt();
   const authorizeUrl = await makeAuthorizeUrl(state, verifier);
   authorizeUrl.searchParams.set('prompt', 'none');
   sessionStorage.setItem(
@@ -222,6 +233,14 @@ const postOAuthForm = (endpoint: 'token' | 'revoke', fields: Record<string, stri
     signal: AbortSignal.timeout(10_000),
   });
 
+const exchangeAuthorizationCode = (code: string, verifier: string) =>
+  postOAuthForm('token', {
+    grant_type: 'authorization_code',
+    code,
+    code_verifier: verifier,
+    redirect_uri: getCmsCallback(),
+  });
+
 const readTokenSession = async (response: Response, deadline = Infinity): Promise<CmsSession> => {
   const tokens = tokenResponseSchema.parse(await parseJson(response));
   const claims = decodeClaims(tokens.access_token);
@@ -241,6 +260,55 @@ const readTokenSession = async (response: Response, deadline = Infinity): Promis
   };
 };
 
+type SilentAuthorizationResult =
+  | { status: 'authorized'; session: CmsSession }
+  | { status: 'interaction-required' | 'unavailable' | 'invalid' };
+
+export const authorizeCmsSessionSilently = async (): Promise<SilentAuthorizationResult> => {
+  if (!authConfig.clientId) return { status: 'invalid' };
+
+  const { state, verifier } = createPkceAttempt();
+  const authorizeUrl = await makeAuthorizeUrl(state, verifier, 'openid profile');
+  authorizeUrl.searchParams.set('prompt', 'none');
+  const response = await fetch(authorizeUrl, {
+    headers: { Accept: 'application/json' },
+    credentials: 'include',
+    cache: 'no-store',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
+  if (!response || response.status >= 500 || response.status === 429)
+    return { status: 'unavailable' };
+  if (!response.ok) return { status: 'invalid' };
+
+  try {
+    const { url } = redirectResponseSchema.parse(await parseJson(response));
+    const callback = new URL(url);
+    if (callback.searchParams.has('error')) {
+      validateCallbackIdentity(callback, state);
+      const errors = callback.searchParams.getAll('error');
+      if (
+        errors.length === 1 &&
+        interactionRequiredSchema.safeParse(errors[0]).success &&
+        !callback.searchParams.has('code')
+      ) {
+        return { status: 'interaction-required' };
+      }
+      return { status: 'invalid' };
+    }
+
+    const code = validateCallback(callback, state);
+    const tokens = await exchangeAuthorizationCode(code, verifier).catch(() => null);
+    if (!tokens || tokens.status >= 500 || tokens.status === 429) return { status: 'unavailable' };
+    if (!tokens.ok) return { status: 'invalid' };
+
+    const { accessToken, expiresAt, role } = await readTokenSession(tokens);
+    return { status: 'authorized', session: { accessToken, expiresAt, role } };
+  } catch {
+    return { status: 'invalid' };
+  }
+};
+
 const exchangeCallback = async (): Promise<CallbackResult> => {
   const stored = sessionStorage.getItem(FLOW_STORAGE_KEY);
   sessionStorage.removeItem(FLOW_STORAGE_KEY);
@@ -256,12 +324,7 @@ const exchangeCallback = async (): Promise<CallbackResult> => {
     return { role: null };
   }
   const code = validateCallback(callbackUrl, flow.data.state);
-  const response = await postOAuthForm('token', {
-    grant_type: 'authorization_code',
-    code,
-    code_verifier: flow.data.verifier,
-    redirect_uri: getCmsCallback(),
-  });
+  const response = await exchangeAuthorizationCode(code, flow.data.verifier);
   if (!response.ok) throw new Error('Auth could not complete the sign-in request.');
 
   const session = await readTokenSession(
