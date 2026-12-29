@@ -1,5 +1,6 @@
 import { authClient } from './auth-client';
-import { revokeCmsSession } from './cms-oauth';
+import { invalidateCmsAuthorization } from './cms-oauth';
+import { clearCmsSession } from './cms-session';
 
 export const endAuthSession = async () => {
   const { error } = await authClient.signOut({
@@ -9,8 +10,7 @@ export const endAuthSession = async () => {
 };
 
 export const endCmsSession = async () => {
-  const results = await Promise.allSettled([revokeCmsSession(), endAuthSession()]);
-  if (results.some(({ status }) => status === 'rejected')) {
-    throw new Error('Auth could not confirm that the CMS session ended.');
-  }
+  invalidateCmsAuthorization();
+  clearCmsSession();
+  await endAuthSession();
 };

@@ -23,19 +23,19 @@ const startupMessages = {
 
 export const Routes = (props: RoutesProps) => {
   const {
+    isSignedIn,
     isSigningOut,
     loginNotice,
     onComplete,
     onRetrySession,
     onRetryStartup,
     onSignOut,
-    postSignInPath,
     startupStatus,
   } = props;
 
   const protectedContent =
     startupStatus === 'ready' ? (
-      postSignInPath ? (
+      isSignedIn ? (
         <CmsShell
           isSigningOut={isSigningOut}
           onRetrySession={onRetrySession}
@@ -69,16 +69,12 @@ export const Routes = (props: RoutesProps) => {
     <RouterRoutes>
       <Route
         path="login"
-        element={postSignInPath ? <Navigate replace to="/" /> : <LoginPage notice={loginNotice} />}
+        element={isSignedIn ? <Navigate replace to="/" /> : <LoginPage notice={loginNotice} />}
       />
       <Route
         path="auth/callback"
         element={
-          postSignInPath ? (
-            <Navigate replace to={postSignInPath} />
-          ) : (
-            <AuthCallbackPage onComplete={onComplete} />
-          )
+          isSignedIn ? <Navigate replace to="/" /> : <AuthCallbackPage onComplete={onComplete} />
         }
       />
       <Route path="*" element={protectedContent}>

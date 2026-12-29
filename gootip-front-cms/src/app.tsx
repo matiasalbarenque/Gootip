@@ -6,10 +6,11 @@ import type { CmsStartupStatus } from '@/typings/routes';
 import { endCmsSession } from '@/lib/auth-session';
 import {
   getCmsSessionForRequest,
+  invalidateCmsAuthorization,
   renewCmsSession,
   subscribeToCmsAuthorization,
 } from '@/lib/cms-oauth';
-import { clearCmsSession, getCmsSession } from '@/lib/cms-session';
+import { getCmsSession } from '@/lib/cms-session';
 import { Routes } from '@/routes';
 
 export const App = () => {
@@ -18,12 +19,10 @@ export const App = () => {
   const isAuthRoute = Boolean(
     matchPath('/login', pathname) || matchPath('/auth/callback', pathname),
   );
-  const [postSignInPath, setPostSignInPath] = useState<string | null>(() => {
+  const [isSignedIn, setIsSignedIn] = useState(() => {
     const session = getCmsSession();
-    if (!session || session.role === 'user' || session.expiresAt <= Date.now()) return null;
-    return '/';
+    return Boolean(session && session.role !== 'user' && session.expiresAt > Date.now());
   });
-  const isSignedIn = postSignInPath !== null;
   const [startupStatus, setStartupStatus] = useState<CmsStartupStatus>(() =>
     isSignedIn || isAuthRoute ? 'ready' : 'pending',
   );
@@ -33,16 +32,9 @@ export const App = () => {
   const callbackHandled = useRef(false);
 
   const handleComplete = useCallback(
-    async (role: CmsRole | null, returnTo?: string) => {
+    async (role: CmsRole) => {
       if (callbackHandled.current) return;
       callbackHandled.current = true;
-      if (role === null) {
-        clearCmsSession();
-        setLoginNotice('Your session could not be restored. Sign in again to continue.');
-        void navigate('/login', { replace: true });
-        callbackHandled.current = false;
-        return;
-      }
       if (role === 'user') {
         void navigate('/login', { replace: true });
         try {
@@ -59,13 +51,18 @@ export const App = () => {
         return;
       }
       setLoginNotice(null);
-      setPostSignInPath(returnTo ?? '/');
+      setIsSignedIn(true);
     },
     [navigate],
   );
 
   useEffect(() => {
-    if (isAuthRoute || startupStatus !== 'pending') return;
+    if (startupStatus !== 'pending') return;
+    if (isAuthRoute) {
+      invalidateCmsAuthorization();
+      setStartupStatus('ready');
+      return;
+    }
 
     let active = true;
     void renewCmsSession().then((result) => {
@@ -91,7 +88,7 @@ export const App = () => {
     } catch {
       notice = 'Signed out of the CMS. Auth could not confirm that its session ended.';
     } finally {
-      setPostSignInPath(null);
+      setIsSignedIn(false);
       setLoginNotice(notice);
       setIsRenewalUnavailable(false);
       callbackHandled.current = false;
@@ -103,7 +100,7 @@ export const App = () => {
     if (!isSignedIn || isSigningOut) return;
     const session = getCmsSession();
     if (!session) {
-      setPostSignInPath(null);
+      setIsSignedIn(false);
       setLoginNotice('Your session expired. Sign in again to continue.');
       callbackHandled.current = false;
       return;
@@ -130,13 +127,17 @@ export const App = () => {
       }
 
       setIsRenewalUnavailable(false);
-      setPostSignInPath(null);
+      setIsSignedIn(false);
       callbackHandled.current = false;
       if (result.status === 'authorized') {
         void handleComplete(result.session.role);
         return;
       }
-      setLoginNotice('Your session expired. Sign in again to continue.');
+      setLoginNotice(
+        result.status === 'invalid'
+          ? 'Your session could not be restored. Sign in again to continue.'
+          : 'Your session expired. Sign in again to continue.',
+      );
     });
     scheduleExpiry(session.expiresAt);
     const handleVisibilityChange = () => {
@@ -152,13 +153,13 @@ export const App = () => {
 
   return (
     <Routes
+      isSignedIn={isSignedIn}
       isSigningOut={isSigningOut}
       loginNotice={loginNotice}
       onComplete={handleComplete}
       onRetrySession={isRenewalUnavailable ? () => void getCmsSessionForRequest() : undefined}
       onRetryStartup={() => setStartupStatus('pending')}
       onSignOut={handleSignOut}
-      postSignInPath={postSignInPath}
       startupStatus={startupStatus}
     />
   );
