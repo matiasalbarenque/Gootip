@@ -309,6 +309,48 @@ export const authorizeCmsSessionSilently = async (): Promise<SilentAuthorization
   }
 };
 
+const authorizationListeners = new Set<(result: SilentAuthorizationResult) => void>();
+let pendingAuthorization: Promise<SilentAuthorizationResult> | null = null;
+
+export const subscribeToCmsAuthorization = (
+  listener: (result: SilentAuthorizationResult) => void,
+) => {
+  authorizationListeners.add(listener);
+  return () => {
+    authorizationListeners.delete(listener);
+  };
+};
+
+export const renewCmsSession = (): Promise<SilentAuthorizationResult> => {
+  if (pendingAuthorization) return pendingAuthorization;
+
+  const previousSession = getCmsSession();
+  const request = authorizeCmsSessionSilently()
+    .catch((): SilentAuthorizationResult => ({ status: 'invalid' }))
+    .then((result): SilentAuthorizationResult => {
+      if (getCmsSession() !== previousSession) return { status: 'invalid' };
+      if (result.status === 'authorized' && result.session.role !== 'user') {
+        setCmsSession(result.session);
+      } else if (result.status !== 'unavailable') {
+        clearCmsSession();
+      }
+      authorizationListeners.forEach((listener) => listener(result));
+      return result;
+    })
+    .finally(() => {
+      pendingAuthorization = null;
+    });
+  pendingAuthorization = request;
+  return request;
+};
+
+export const getCmsSessionForRequest = async (): Promise<SilentAuthorizationResult> => {
+  const session = getCmsSession();
+  if (!session || session.role === 'user') return { status: 'interaction-required' };
+  if (session.expiresAt > Date.now()) return { status: 'authorized', session };
+  return renewCmsSession();
+};
+
 const exchangeCallback = async (): Promise<CallbackResult> => {
   const stored = sessionStorage.getItem(FLOW_STORAGE_KEY);
   sessionStorage.removeItem(FLOW_STORAGE_KEY);

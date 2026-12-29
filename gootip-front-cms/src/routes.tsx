@@ -26,6 +26,7 @@ export const Routes = (props: RoutesProps) => {
     isSigningOut,
     loginNotice,
     onComplete,
+    onRetrySession,
     onRetryStartup,
     onSignOut,
     postSignInPath,
@@ -35,7 +36,11 @@ export const Routes = (props: RoutesProps) => {
   const protectedContent =
     startupStatus === 'ready' ? (
       postSignInPath ? (
-        <CmsShell isSigningOut={isSigningOut} onSignOut={onSignOut} />
+        <CmsShell
+          isSigningOut={isSigningOut}
+          onRetrySession={onRetrySession}
+          onSignOut={onSignOut}
+        />
       ) : (
         <Navigate replace to="/login" />
       )

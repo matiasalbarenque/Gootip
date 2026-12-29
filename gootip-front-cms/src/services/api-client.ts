@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { getValidCmsSession } from '@/lib/cms-oauth';
+import { getCmsSessionForRequest } from '@/lib/cms-oauth';
 
 type CoreRequest = {
   method?: 'GET' | 'POST' | 'PATCH';
@@ -21,11 +21,16 @@ export const requestCore = async (path: string, options: CoreRequest = {}) => {
   if (body !== undefined) headers.set('Content-Type', 'application/json');
 
   if (method !== 'GET') {
-    const session = await getValidCmsSession();
-    if (!session) {
+    signal?.throwIfAborted();
+    const authorization = await getCmsSessionForRequest();
+    signal?.throwIfAborted();
+    if (authorization.status === 'unavailable') {
+      throw new CoreRequestError('Auth is unavailable. Try saving again to continue.');
+    }
+    if (authorization.status !== 'authorized' || authorization.session.role === 'user') {
       throw new CoreRequestError('Your session expired. Sign in again to continue.');
     }
-    headers.set('Authorization', `Bearer ${session.accessToken}`);
+    headers.set('Authorization', `Bearer ${authorization.session.accessToken}`);
   }
 
   const timeout = AbortSignal.timeout(10_000);
