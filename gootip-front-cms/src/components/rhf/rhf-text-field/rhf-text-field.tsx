@@ -17,7 +17,7 @@ export const RhfTextField = <T extends FieldValues>(props: RhfTextFieldProps<T>)
     rules,
     shouldUnregister,
     showPasswordToggle = true,
-    type,
+    type = 'text',
     ...inputProps
   } = props;
   const generatedId = useId();

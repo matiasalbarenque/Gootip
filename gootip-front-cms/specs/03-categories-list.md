@@ -7,7 +7,7 @@
 
 The mock rollout below was completed before the
 [Core API integration](../../gootip-core/specs/08-category-api-for-cms.md).
-The CMS now lists, views, creates, and edits categories through
+The CMS now lists, creates, and edits categories through
 `src/services/categories.ts`. Set `VITE_CORE_URL=http://127.0.0.1:3005` in
 `.env.local` to use the Core port published by Docker. The browser calls the
 configured origin directly in all modes. The local Core HTTP server allows

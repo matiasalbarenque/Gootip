@@ -5,20 +5,19 @@ import { useForm } from 'react-hook-form';
 import { useNavigate, useParams } from 'react-router';
 
 import type { Category } from '@/services/categories';
-import type {
-  CategoriesEditProps,
-  CategoryFormValues,
-} from '@/typings/pages/categories/categories-edit';
+import type { CategoryFormValues } from '@/typings/pages/categories/categories-edit';
 import { PageTitle } from '@/components/layout/page-title';
 import { RhfTextField } from '@/components/rhf/rhf-text-field';
+import { RhfTextarea } from '@/components/rhf/rhf-textarea';
 import { Button } from '@/components/ui/button';
 import { CoreRequestError } from '@/services/api-client';
 import { createCategory, getCategory, updateCategory } from '@/services/categories';
 
 import { categoryEditSchema } from './categories-edit-schema';
 
-export const CategoriesEdit = (props: CategoriesEditProps) => {
-  const { readOnly = false } = props;
+const emptyCategoryForm: CategoryFormValues = { name: '', description: '' };
+
+export const CategoriesEdit = () => {
   const navigate = useNavigate();
   const categoryId = useParams().categoryId?.toLowerCase();
   const [category, setCategory] = useState<Category | null>(null);
@@ -31,7 +30,7 @@ export const CategoriesEdit = (props: CategoriesEditProps) => {
     handleSubmit,
     reset,
   } = useForm<CategoryFormValues>({
-    defaultValues: { name: '' },
+    defaultValues: emptyCategoryForm,
     mode: 'onChange',
     resolver: zodResolver(categoryEditSchema),
   });
@@ -42,13 +41,13 @@ export const CategoriesEdit = (props: CategoriesEditProps) => {
     setCategory(null);
     setLoadFailed(false);
     setSaveError(null);
-    reset({ name: '' });
+    reset(emptyCategoryForm);
 
     if (categoryId) {
       void getCategory(categoryId, controller.signal)
         .then((loadedCategory) => {
           if (controller.signal.aborted) return;
-          reset({ name: loadedCategory.name });
+          reset({ name: loadedCategory.name, description: loadedCategory.description ?? '' });
           setCategory(loadedCategory);
         })
         .catch(() => {
@@ -59,12 +58,13 @@ export const CategoriesEdit = (props: CategoriesEditProps) => {
     return () => controller.abort();
   }, [categoryId, reset]);
 
-  const saveCategory = handleSubmit(async (values) => {
+  const submitHandler = handleSubmit(async (values) => {
     const signal = requestController.current?.signal;
+    const payload = { ...values, description: values.description || null };
     setSaveError(null);
     try {
-      if (categoryId) await updateCategory(categoryId, values, signal);
-      else await createCategory(values, signal);
+      if (categoryId) await updateCategory(categoryId, payload, signal);
+      else await createCategory(payload, signal);
       if (!signal?.aborted) void navigate('/categories');
     } catch (error) {
       if (signal?.aborted) return;
@@ -77,7 +77,7 @@ export const CategoriesEdit = (props: CategoriesEditProps) => {
   });
 
   const backToList = () => navigate('/categories');
-  const title = readOnly ? 'View category' : categoryId ? 'Edit category' : 'New category';
+  const title = categoryId ? 'Edit category' : 'New category';
 
   if (categoryId && category?.id !== categoryId) {
     return (
@@ -97,38 +97,10 @@ export const CategoriesEdit = (props: CategoriesEditProps) => {
     );
   }
 
-  if (readOnly && category) {
-    return (
-      <>
-        <PageTitle title={title} />
-        <div className="flex max-w-xl flex-col items-start gap-4">
-          <dl className="space-y-3">
-            <div>
-              <dt className="font-semibold">Name</dt>
-              <dd>{category.name}</dd>
-            </div>
-            {category.description && (
-              <div>
-                <dt className="font-semibold">Description</dt>
-                <dd className="whitespace-pre-wrap">{category.description}</dd>
-              </div>
-            )}
-          </dl>
-          <div className="flex gap-3">
-            <Button onClick={() => navigate(`/categories/${category.id}/edit`)}>Edit</Button>
-            <Button onClick={backToList} variant="outline">
-              Back to categories
-            </Button>
-          </div>
-        </div>
-      </>
-    );
-  }
-
   return (
     <>
       <PageTitle title={title} />
-      <form className="flex max-w-xl flex-col gap-4" onSubmit={saveCategory}>
+      <form className="flex max-w-xl flex-col gap-4" onSubmit={submitHandler}>
         <RhfTextField
           autoComplete="off"
           className="w-[70%]"
@@ -139,7 +111,15 @@ export const CategoriesEdit = (props: CategoriesEditProps) => {
           name="name"
           required
           readOnly={isSubmitting}
-          type="text"
+        />
+        <RhfTextarea
+          control={control}
+          id="category-description"
+          label="Description"
+          maxLength={5000}
+          name="description"
+          readOnly={isSubmitting}
+          rows={4}
         />
         {saveError && (
           <p className="text-destructive-foreground" role="alert">
