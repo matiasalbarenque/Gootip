@@ -10,6 +10,11 @@ services:
     env_file:
       - ../gootip-core/.env
     environment:
+      NODE_ENV: development
+      CORE_LOCAL_AUTH_ENABLED: "true"
+      CORE_LOCAL_AUTH_ISSUER: http://auth.gootip.localhost:3000
+      CORE_LOCAL_AUTH_AUDIENCE: urn:gootip:core:local
+      CORE_LOCAL_AUTH_JWKS_URL: http://auth:3000/api/auth/jwks
       POSTGRES_DB_HOST: postgres
       POSTGRES_DB_PORT: "5432"
       PORT: "3001"

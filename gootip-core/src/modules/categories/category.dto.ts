@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
   IsOptional,
+  IsIn,
   IsString,
   MaxLength,
   MinLength,
@@ -46,4 +47,12 @@ export class ListCategoriesDto extends PaginationDto {
   @MinLength(1)
   @MaxLength(120)
   search?: string;
+
+  @IsOptional()
+  @IsIn(['name', 'description'])
+  sortBy?: 'name' | 'description';
+
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortOrder?: 'asc' | 'desc';
 }

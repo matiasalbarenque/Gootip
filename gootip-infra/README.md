@@ -895,7 +895,10 @@ docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.au
 Run the [storefront](../gootip-front/README.md#local-development) on the host at
 port `3001`. Set `STOREFRONT_CORE_URL=http://core.gootip.localhost:3005` for its
 Core probe. Direct requests to protected Core routes return `401` because they
-require trusted API Gateway authorizer context.
+need a valid access token. In local Compose, Core verifies tokens with the
+Auth container's public keys. For CMS writes, sign in to local Auth and use
+`VITE_CORE_URL=http://127.0.0.1:3005`. Core grants write access to editors and
+admins.
 
 ### Manage the Core container
 

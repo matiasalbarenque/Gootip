@@ -47,6 +47,20 @@ describe('shared request validation', () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 
+  it('validates the category sort column and direction', async () => {
+    const pipe = createValidationPipe();
+    const metadata = { type: 'query' as const, metatype: ListCategoriesDto };
+
+    await expect(
+      pipe.transform({ sortBy: 'description', sortOrder: 'desc' }, metadata),
+    ).resolves.toMatchObject({ sortBy: 'description', sortOrder: 'desc' });
+    for (const sort of [{ sortBy: 'id' }, { sortOrder: 'sideways' }]) {
+      await expect(pipe.transform(sort, metadata)).rejects.toMatchObject({
+        status: 400,
+      });
+    }
+  });
+
   it('rejects unknown properties and malformed values', async () => {
     const pipe = createValidationPipe();
     const metadata = { type: 'body' as const, metatype: ExampleDto };

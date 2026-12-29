@@ -16,5 +16,3 @@ export const authConfig = configSchema.parse({
   clientId: import.meta.env.VITE_CMS_OAUTH_CLIENT_ID,
   resource: import.meta.env.VITE_CMS_OAUTH_RESOURCE,
 });
-
-export const cmsCallback = new URL('/auth/callback', window.location.origin).href;

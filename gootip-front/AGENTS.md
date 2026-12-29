@@ -30,6 +30,9 @@ Next.js 15.5.29 + React 19 + Tailwind CSS v4. Next.js 15 is required because the
 
 ## Conventions
 
+The convention exception for coss UI registry components in `src/components/ui/`
+is documented in `.agents/skills/project-conventions/SKILL.md`.
+
 Enforced by `.agents/skills/project-conventions/SKILL.md` — follow it on every code/spec edit:
 
 - Kebab-case filenames and directories (`sign-in-card.tsx` exporting `SignInCard`); never camelCase/snake_case/PascalCase in paths.
