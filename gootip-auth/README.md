@@ -111,15 +111,37 @@ After registration, set `VITE_CMS_OAUTH_CLIENT_ID` in
 trusted origins changed. Run `pnpm dev` in `gootip-front-cms` to open the CMS
 at [cms.gootip.localhost:5173](http://cms.gootip.localhost:5173).
 
-When using [Auth in Docker](#run-auth-in-docker), set this in
-`gootip-front-cms/.env.local` and restart the CMS dev server.
+For silent authorization, run [Auth in Docker](#run-auth-in-docker) at the
+local same-site origin. Set this in `gootip-front-cms/.env.local` and restart
+the CMS dev server.
 
 ```dotenv
 VITE_AUTH_URL=http://auth.gootip.localhost:3000
 ```
 
-Sign in again after switching issuers. When returning to the host Auth process,
-set `VITE_AUTH_URL` back to `http://localhost:3000`.
+For a host Auth process, use the same public origin as `BETTER_AUTH_URL` for
+this workflow. Sign in again after switching issuers. A hosted CMS can use a
+same-site Auth origin or proxy `/api/auth/*` through its own origin when
+browser cookie policies require it. Preserve the configured issuer and exact
+registered callback across that routing. [Better Auth cookie guidance](https://better-auth.com/docs/concepts/cookies#safari-itp-and-cross-domain-setups)
+
+#### Verify silent CMS authorization
+
+1. Start local Auth and Core, then open `http://cms.gootip.localhost:5173/login`.
+   Sign in with a local editor fixture and open Categories. Use the private
+   fixture credentials without copying passwords or tokens into logs.
+2. Reload a Categories URL that includes a query and fragment. Confirm that
+   the full URL stays in place and Categories loads. In the browser network
+   panel, check for one background `authorize` request with `prompt=none`
+   followed by one `token` request with `grant_type=authorization_code`.
+3. Open a category form and enter a draft. Let the 15-minute access token
+   expire, or shorten `expires_in` in the browser test harness for the
+   initial token response. Confirm that Auth renews the access token while
+   the form stays open and its draft remains in place. A browser check can
+   intercept the save before Core receives it to avoid creating fixture data.
+4. Sign out and open the protected URL again. Confirm that the CMS returns to
+   `/login`. A local account with role `user` should see the access-denied
+   notice after sign-in.
 
 ## Authentication
 

@@ -1,6 +1,6 @@
 # SPEC 04 — Better Auth session recovery and silent renewal
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** [CMS SPEC 01](01-vite-cms-login-and-shell.md) and [CMS SPEC 02](02-better-auth-cms-client.md).
 > **Date:** 2026-12-29
 > **Objective:** Keep the static CMS signed in across page reloads and access-token expiry by silently renewing Core access through the existing Better Auth session cookie.
@@ -43,15 +43,22 @@ The flow introduces no database structures. Remove the CMS session-expiry storag
 
 ## Acceptance criteria
 
-- [ ] Reloading or opening a protected deep link with a live Auth cookie restores the CMS for an `editor` or `admin`, including the original path, query, and fragment. The browser stays on the CMS origin throughout restoration.
-- [ ] A short-lived Core token expires while a category form is open. The CMS renews it without navigating or losing form input, and the next authorized save uses the new token exactly once.
-- [ ] Concurrent protected requests and an expiry check share one silent authorization and one code exchange within a tab. React development effect replay does not duplicate the exchange.
-- [ ] Each successful CMS authorization requests `openid profile`. OAuth access or refresh tokens never appear in `localStorage`, `sessionStorage`, browser URLs, or logs.
-- [ ] An absent or expired Auth session returns the user to `/login` once. An account with role `user` cannot open the protected shell or send an authenticated CMS write.
-- [ ] A mismatched state, issuer, or callback URL prevents the token exchange. A token with an unexpected issuer or audience, invalid expiry, or unsupported role never reaches a Core request.
-- [ ] A transient Auth failure leaves the original route available for retry and prevents writes with stale credentials. Retrying restoration after Auth recovers succeeds without asking for credentials again while the Auth cookie remains valid.
-- [ ] Signing out while silent authorization is pending clears the session even if that authorization completes afterward. Reloading a protected URL after successful Auth sign-out opens `/login`.
-- [ ] Existing email sign-in, invalid credential feedback, role checks, and Categories navigation still work against local Auth. CMS format, lint, type checks, tests, and build pass.
+- [x] Reloading or opening a protected deep link with a live Auth cookie restores the CMS for an `editor` or `admin`, including the original path, query, and fragment. The browser stays on the CMS origin throughout restoration.
+- [x] A short-lived Core token expires while a category form is open. The CMS renews it without navigating or losing form input, and the next authorized save uses the new token exactly once.
+- [x] Concurrent protected requests and an expiry check share one silent authorization and one code exchange within a tab. React development effect replay does not duplicate the exchange.
+- [x] Each successful CMS authorization requests `openid profile`. OAuth access or refresh tokens never appear in `localStorage`, `sessionStorage`, browser URLs, or logs.
+- [x] An absent or expired Auth session returns the user to `/login` once. An account with role `user` cannot open the protected shell or send an authenticated CMS write.
+- [x] A mismatched state, issuer, or callback URL prevents the token exchange. A token with an unexpected issuer or audience, invalid expiry, or unsupported role never reaches a Core request.
+- [x] A transient Auth failure leaves the original route available for retry and prevents writes with stale credentials. Retrying restoration after Auth recovers succeeds without asking for credentials again while the Auth cookie remains valid.
+- [x] Signing out while silent authorization is pending clears the session even if that authorization completes afterward. Reloading a protected URL after successful Auth sign-out opens `/login`.
+- [x] Existing email sign-in, invalid credential feedback, role checks, and Categories navigation still work against local Auth. CMS format, lint, type checks, tests, and build pass.
+
+Chromium verified the workflow against local Auth and Core using the `editor`
+and `user` fixtures. The check shortened the client-side expiry for one token
+response to verify renewal in an open form. It intercepted the category save
+after checking the new authorization header, leaving local catalog data intact.
+Automated tests also cover `admin` renewal, callback and claim rejection,
+concurrent writes, and sign-out during a pending exchange. [Local verification workflow](../../gootip-auth/README.md#verify-silent-cms-authorization)
 
 ## Decisions
 

@@ -268,3 +268,146 @@ describe('CMS OAuth callback', () => {
     expect(localStorage.setItem).not.toHaveBeenCalled();
   });
 });
+
+describe('CMS silent authorization', () => {
+  const replyWithCallback = (change: (callback: URL) => void = () => {}) => {
+    fetchHttp.mockImplementationOnce(async (input) => {
+      const authorize = new URL(String(input));
+      const callback = new URL(callbackUrl(authorize.searchParams.get('state')!));
+      change(callback);
+      return Response.json({ redirect: true, url: callback.href });
+    });
+  };
+
+  it.each(['editor', 'admin'])(
+    'recovers the %s session once without changing the URL',
+    async (role) => {
+      location.href = `${cmsOrigin}/categories?source=reload#items`;
+      replyWithCallback();
+      const { token, response } = tokenResponse({ role });
+      fetchHttp.mockResolvedValueOnce(response);
+      const { renewCmsSession } = await import('../src/lib/cms-oauth');
+      const { getCmsSession } = await import('../src/lib/cms-session');
+
+      const recovery = renewCmsSession();
+      expect(renewCmsSession()).toBe(recovery);
+      await expect(recovery).resolves.toEqual({
+        status: 'authorized',
+        session: { accessToken: token, expiresAt: now + 60_000, role },
+      });
+      expect(getCmsSession()?.accessToken).toBe(token);
+      expect(fetchHttp).toHaveBeenCalledTimes(2);
+
+      const authorize = readRequest(0);
+      const params = new URL(authorize.url).searchParams;
+      expect(new URL(authorize.url).pathname).toBe('/api/auth/oauth2/authorize');
+      expect(authorize.method).toBe('GET');
+      expect(authorize.credentials).toBe('include');
+      expect(authorize.headers.get('Accept')).toBe('application/json');
+      expect(Object.fromEntries(params)).toMatchObject({
+        prompt: 'none',
+        scope: 'openid profile',
+        client_id: clientId,
+        redirect_uri: callbackUri,
+        resource,
+        response_type: 'code',
+        code_challenge_method: 'S256',
+      });
+
+      const exchange = readRequest(1);
+      const form = new URLSearchParams(await exchange.text());
+      expect(exchange.url).toBe(`${authOrigin}/api/auth/oauth2/token`);
+      expect(exchange.credentials).toBe('omit');
+      expect(Object.fromEntries(form)).toMatchObject({
+        grant_type: 'authorization_code',
+        code: 'test-code',
+        redirect_uri: callbackUri,
+        client_id: clientId,
+      });
+      const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(form.get('code_verifier')!),
+      );
+      expect(params.get('code_challenge')).toBe(Buffer.from(digest).toString('base64url'));
+      expect(location.href).toBe(`${cmsOrigin}/categories?source=reload#items`);
+      expect(location.assign).not.toHaveBeenCalled();
+      expect(location.replace).not.toHaveBeenCalled();
+      expect(storage.size).toBe(0);
+      expect(localStorage.setItem).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    'login_required',
+    'interaction_required',
+    'consent_required',
+    'account_selection_required',
+  ])('requires interactive sign-in when Auth returns %s', async (error) => {
+    replyWithCallback((callback) => {
+      callback.searchParams.delete('code');
+      callback.searchParams.set('error', error);
+    });
+    const { renewCmsSession } = await import('../src/lib/cms-oauth');
+
+    await expect(renewCmsSession()).resolves.toEqual({ status: 'interaction-required' });
+    expect(fetchHttp).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: 'different state', change: (url: URL) => url.searchParams.set('state', 'other-state') },
+    {
+      name: 'different issuer',
+      change: (url: URL) => url.searchParams.set('iss', 'https://other.example.test'),
+    },
+    {
+      name: 'different origin',
+      change: (url: URL) => {
+        url.hostname = 'other.example.test';
+      },
+    },
+    {
+      name: 'different path',
+      change: (url: URL) => {
+        url.pathname = '/other';
+      },
+    },
+    { name: 'duplicate code', change: (url: URL) => url.searchParams.append('code', 'other-code') },
+    {
+      name: 'code and error',
+      change: (url: URL) => url.searchParams.set('error', 'login_required'),
+    },
+  ])('rejects a callback with $name before token exchange', async ({ change }) => {
+    replyWithCallback(change);
+    const { renewCmsSession } = await import('../src/lib/cms-oauth');
+
+    await expect(renewCmsSession()).resolves.toEqual({ status: 'invalid' });
+    expect(fetchHttp).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: 'wrong issuer', claims: { iss: 'https://other.example.test' } },
+    { name: 'wrong audience', claims: { aud: 'urn:gootip:core:other' } },
+    { name: 'expired token', claims: { exp: now / 1000 } },
+    { name: 'unsupported role', claims: { role: 'owner' } },
+  ])('rejects a token with $name', async ({ claims: overrides }) => {
+    replyWithCallback();
+    fetchHttp.mockResolvedValueOnce(tokenResponse(overrides).response);
+    const { renewCmsSession } = await import('../src/lib/cms-oauth');
+    const { getCmsSession } = await import('../src/lib/cms-session');
+
+    await expect(renewCmsSession()).resolves.toEqual({ status: 'invalid' });
+    expect(getCmsSession()).toBeNull();
+  });
+
+  it('can recover from a temporary token endpoint failure on the next attempt', async () => {
+    replyWithCallback();
+    fetchHttp.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    replyWithCallback();
+    fetchHttp.mockResolvedValueOnce(tokenResponse().response);
+    const { renewCmsSession } = await import('../src/lib/cms-oauth');
+
+    await expect(renewCmsSession()).resolves.toEqual({ status: 'unavailable' });
+    await expect(renewCmsSession()).resolves.toMatchObject({ status: 'authorized' });
+    expect(fetchHttp).toHaveBeenCalledTimes(4);
+  });
+});
