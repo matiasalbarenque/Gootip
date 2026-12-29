@@ -1,20 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { matchPath, useLocation, useNavigate } from 'react-router';
 
 import type { CmsRole } from '@/lib/cms-session';
+import type { CmsStartupStatus } from '@/typings/routes';
 import { endCmsSession } from '@/lib/auth-session';
-import { getValidCmsSession } from '@/lib/cms-oauth';
-import { clearCmsSession, getCmsSession } from '@/lib/cms-session';
+import { authorizeCmsSessionSilently, getValidCmsSession } from '@/lib/cms-oauth';
+import { clearCmsSession, getCmsSession, setCmsSession } from '@/lib/cms-session';
 import { Routes } from '@/routes';
 
 export const App = () => {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const isAuthRoute = Boolean(
+    matchPath('/login', pathname) || matchPath('/auth/callback', pathname),
+  );
   const [postSignInPath, setPostSignInPath] = useState<string | null>(() => {
     const session = getCmsSession();
     if (!session || session.role === 'user' || session.expiresAt <= Date.now()) return null;
     return '/';
   });
   const isSignedIn = postSignInPath !== null;
+  const [startupStatus, setStartupStatus] = useState<CmsStartupStatus>(() =>
+    isSignedIn || isAuthRoute ? 'ready' : 'pending',
+  );
+  const startupAuthorization = useRef<ReturnType<typeof authorizeCmsSessionSilently> | null>(null);
   const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const callbackHandled = useRef(false);
@@ -50,6 +59,34 @@ export const App = () => {
     },
     [navigate],
   );
+
+  useEffect(() => {
+    if (isAuthRoute) {
+      startupAuthorization.current = null;
+      return;
+    }
+    if (startupStatus !== 'pending') return;
+
+    let active = true;
+    startupAuthorization.current ??= authorizeCmsSessionSilently().catch(() => ({
+      status: 'invalid',
+    }));
+    void startupAuthorization.current.then((result) => {
+      if (!active) return;
+      startupAuthorization.current = null;
+      if (result.status === 'authorized') {
+        if (result.session.role !== 'user') setCmsSession(result.session);
+        void handleComplete(result.session.role);
+        setStartupStatus('ready');
+        return;
+      }
+      setStartupStatus(result.status === 'interaction-required' ? 'ready' : result.status);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [handleComplete, isAuthRoute, startupStatus]);
 
   const handleSignOut = useCallback(async () => {
     setIsSigningOut(true);
@@ -121,8 +158,10 @@ export const App = () => {
       isSigningOut={isSigningOut}
       loginNotice={loginNotice}
       onComplete={handleComplete}
+      onRetryStartup={() => setStartupStatus('pending')}
       onSignOut={handleSignOut}
       postSignInPath={postSignInPath}
+      startupStatus={startupStatus}
     />
   );
 };
