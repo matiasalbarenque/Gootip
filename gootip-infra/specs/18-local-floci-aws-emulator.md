@@ -1,6 +1,6 @@
 # SPEC 18 — Run Floci alongside the local Docker stack
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** [SPEC 13](13-shared-local-postgresql.md), [SPEC 16](16-local-auth-container.md), and [SPEC 17](17-local-core-container.md).
 > **Date:** 2026-12-30
 > **Objective:** Add an optional local Floci environment for testing SQS, Lambda, SES v2, and SNS with the existing Gootip Docker stack.
@@ -41,11 +41,36 @@ Implement and verify this spec before starting the CMS email OTP series. Continu
 
 ## Acceptance criteria
 
-- [ ] Floci starts and becomes healthy from the documented opt-in command, with the AWS-compatible API published only on loopback.
-- [ ] Existing PostgreSQL, Auth, and Core Compose files remain unchanged. Starting and stopping Floci leaves the running services, PostgreSQL volume, and current development commands intact.
-- [ ] The smoke test verifies SQS invoking the fixture Lambda, SES v2 capturing the generated message, and failed work moving to the DLQ. The run can be repeated against a fresh emulator without manual resource creation.
-- [ ] SES simulator sends produce the expected delivery, bounce, and complaint events through SNS and SQS. The smoke test uses synthetic data, test credentials, and the local endpoint.
-- [ ] The runbook documents emulator limitations and the three CMS specs have been reviewed after verification and before their implementation starts. Any changes reflect observed local behavior and preserve the AWS dev checks.
+- [x] Floci starts and becomes healthy from the documented opt-in command, with the AWS-compatible API published only on loopback.
+- [x] Existing PostgreSQL, Auth, and Core Compose files remain unchanged. Starting and stopping Floci leaves the running services, PostgreSQL volume, and current development commands intact.
+- [x] The smoke test verifies SQS invoking the fixture Lambda, SES v2 capturing the generated message, and failed work moving to the DLQ. The run can be repeated against a fresh emulator without manual resource creation.
+- [x] SES simulator sends produce the expected delivery, bounce, and complaint events through SNS and SQS. The smoke test uses synthetic data, test credentials, and the local endpoint.
+- [x] The runbook documents emulator limitations and the three CMS specs have been reviewed after verification and before their implementation starts. Any changes reflect observed local behavior and preserve the AWS dev checks.
+
+Verification on Docker Desktop confirmed that Floci 2.7.0 became healthy on
+`127.0.0.1:4566`. PostgreSQL, Auth, and Core kept the same container IDs,
+start times, and health status across Floci startup, recreation, and shutdown.
+The PostgreSQL data volume stayed mounted, and both application health
+endpoints returned HTTP 200 throughout.
+
+Two consecutive smoke runs verified SQS invocation, SES capture, and DLQ
+redrive after two failed receives. The complete smoke test passed after
+recreating Floci with an empty SES mailbox and running with a clean shell
+environment. The feedback queue received delivery, permanent bounce, and
+complaint events with the expected SNS envelope and SES message IDs. The
+complaint send also produced a delivery event with the same message ID.
+[Local Floci runbook](../README.md#local-floci-spec-18).
+
+The full offline infrastructure suite passed, including both Terraform
+validations and the isolated policy checks. The CMS formatting, lint, and
+type checks also passed.
+
+The CMS spec review added Floci checks for Auth's opaque job publication in
+[SPEC 05](../../gootip-front-cms/specs/05-cms-email-otp.md), the packaged
+worker and captured email in [SPEC 06](../../gootip-front-cms/specs/06-cms-otp-email-delivery.md),
+and feedback classification in [SPEC 07](../../gootip-front-cms/specs/07-ses-delivery-feedback.md).
+Real inbox delivery, concurrency, IAM, private connectivity, and SES
+suppression remain part of AWS dev verification.
 
 ## Decisions
 

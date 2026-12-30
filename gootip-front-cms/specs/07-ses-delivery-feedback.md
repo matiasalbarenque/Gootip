@@ -22,22 +22,23 @@ Manage SES, SNS, SQS, and monitoring in `gootip-infra`. Keep the feedback handle
 
 ## Data model
 
-| State | Contract |
-| --- | --- |
-| SES feedback notification | Parse the SNS envelope and validate the event fields required by the handler. Use the SES message ID and the event type to correlate with SPEC 06. |
-| Operational record | Keep event type, bounce category when applicable, SES message ID, and timestamp. Use the SES message ID and event type to group repeated notifications during triage. Avoid logging the raw event or recipient address. |
-| Suppression state | Use SES-managed suppression for `BOUNCE` and `COMPLAINT`. Keep any review or address correction in the operator procedure. |
+| State                     | Contract                                                                                                                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SES feedback notification | Parse the SNS envelope and validate the event fields required by the handler. Use the SES message ID and the event type to correlate with SPEC 06.                                                                      |
+| Operational record        | Keep event type, bounce category when applicable, SES message ID, and timestamp. Use the SES message ID and event type to group repeated notifications during triage. Avoid logging the raw event or recipient address. |
+| Suppression state         | Use SES-managed suppression for `BOUNCE` and `COMPLAINT`. Keep any review or address correction in the operator procedure.                                                                                              |
 
 ## Implementation plan
 
 1. Add the SES configuration set and SNS event destination. Configure the sender from SPEC 06 to use the set and restrict the topic policy to the expected SES source. Verify the dev suppression configuration.
 2. Add a dedicated SQS subscription, DLQ, and Lambda trigger. Scope the queue policy to the expected SNS topic and the worker role to its feedback queue and logging. Keep this flow independent of the send queue.
 3. Implement the TypeScript handler to classify known event types and produce sanitized operational records. Handle temporary bounces as delivery diagnostics. Surface permanent bounces and complaints for review. Use SES-native reputation signals for aggregate rates and alert on feedback worker failures and DLQ activity.
-4. Document triage by SES message ID, mail-server delivery semantics, suppression review, and assisted address recovery. Exercise successful delivery, bounce, and complaint with the SES mailbox simulator in AWS dev. Verify suppression settings separately because simulator traffic does not reproduce account suppression or reputation changes.
+4. Run local end-to-end tests in the [Floci environment](../../gootip-infra/README.md#local-floci-spec-18). Send to the SES mailbox simulator and exercise the handler with the SNS envelopes delivered to SQS. Confirm that a delivery and complaint with the same SES message ID remain distinct and that a replay of either event is safe. Use a separate synthetic transient bounce fixture to test that classification.
+5. Document triage by SES message ID, mail-server delivery semantics, suppression review, and assisted address recovery. Exercise successful delivery, bounce, and complaint with the SES mailbox simulator in AWS dev. Verify suppression settings separately because simulator traffic does not reproduce account suppression or reputation changes.
 
 ## Acceptance criteria
 
-- [ ] A test sent with the CMS configuration set generates the expected SNS and SQS events for successful delivery, bounce, and complaint. The feedback handler classifies each event and can correlate it to the send attempt.
+- [ ] A test sent with the CMS configuration set generates the expected SNS and SQS events for successful delivery, permanent bounce, and complaint in Floci and AWS dev. The feedback handler classifies each event and can correlate it to the send attempt.
 - [ ] An event replay is safe. It cannot send an email, change an account, or revoke a session. Repeated events can be identified by SES message ID and event type.
 - [ ] Permanent bounces and complaints are visible for review. SES suppression is configured for both reasons. Temporary bounces do not create application-level suppression entries.
 - [ ] A malformed or repeatedly failing message reaches the feedback DLQ and the operator can see the alarm. Feedback failure does not interrupt OTP issuance or sending.
@@ -51,9 +52,9 @@ Manage SES, SNS, SQS, and monitoring in `gootip-infra`. Keep the feedback handle
 
 ## Risks
 
-| Risk | Mitigation |
-| --- | --- |
-| Raw feedback exposes recipient information | Scope access to the SNS topic, queues, and DLQ. Use sanitized logs and bounded queue and diagnostic retention. |
+| Risk                                                             | Mitigation                                                                                                                          |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Raw feedback exposes recipient information                       | Scope access to the SNS topic, queues, and DLQ. Use sanitized logs and bounded queue and diagnostic retention.                      |
 | An address is suppressed while still assigned to a staff account | Confirm the event, resolve the destination through approved admin access, and follow assisted recovery to verify a working address. |
 
 ## References

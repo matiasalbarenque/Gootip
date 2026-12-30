@@ -1,7 +1,7 @@
 # SPEC 05 — CMS email verification and SQS publishing
 
 > **Status:** Draft
-> **Depends on:** [CMS SPEC 02](02-better-auth-cms-client.md), [CMS SPEC 04](04-better-auth-silent-session.md), [Infra SPEC 04](../../gootip-infra/specs/04-private-postgres-migrations.md), and [Infra SPEC 08](../../gootip-infra/specs/08-api-traffic-and-shared-auth-rate-limiting.md).
+> **Depends on:** [CMS SPEC 02](02-better-auth-cms-client.md), [CMS SPEC 04](04-better-auth-silent-session.md), [Infra SPEC 04](../../gootip-infra/specs/04-private-postgres-migrations.md), [Infra SPEC 08](../../gootip-infra/specs/08-api-traffic-and-shared-auth-rate-limiting.md), and [Infra SPEC 18](../../gootip-infra/specs/18-local-floci-aws-emulator.md).
 > **Date:** 2026-12-29
 > **Objective:** Require a one-time email code for new staff CMS sessions and publish delivery jobs to Amazon SQS.
 
@@ -28,20 +28,20 @@ This is the first spec in the CMS email verification series. Implementation span
 
 ## Data model
 
-| State | Owner | Lifetime and behavior |
-| --- | --- | --- |
-| `auth.user.twoFactorEnabled` and schema required by Better Auth's `twoFactor` plugin | Auth PostgreSQL schema | Managed through a reviewed migration and staff provisioning. Enable the policy for eligible roles only after their destination addresses are verified. |
-| Pending challenge and OTP in `auth.verification` | Better Auth | Bind the challenge to the account and pending sign-in cookie. Protect OTP values using the plugin's encrypted storage option. Consume on success and invalidate the previous code on resend. |
-| Shared send and verification limits | Auth PostgreSQL | Key IP limits by trusted source and route. Key send limits by internal account ID and failed verification attempts by the pending challenge. Apply atomic updates across Lambda instances. |
-| Verification method on the Auth session and privileged access token | Auth | Record successful email OTP verification on the specific server-side session that passed the challenge. Derive the privileged token claim from verified session state, never from the user role alone. Core verifies the claim on requests that require `editor` or `admin`. |
-| Original OAuth request and PKCE attempt | CMS browser tab | Keep the pending handoff while the verification screen is active. Discard it on cancellation, expiry, or successful callback. Keep the password and OTP out of URLs and browser storage. |
-| `auth.emailOtpDelivery` | Auth PostgreSQL schema | Short-lived delivery record with a random job ID, challenge reference, recipient, encrypted code, expiry, and processing state. Invalidate on resend, successful verification, or challenge expiry. Remove the delivery payload once it is no longer needed. |
-| `CmsOtpEmailRequestedV1` | Standard SQS queue | JSON message with `version: 1`, `type: "cms-otp-email-requested"`, and `jobId`. The job ID resolves to the Auth record. The queue and DLQ contain only the job reference and contract fields. |
+| State                                                                                | Owner                  | Lifetime and behavior                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth.user.twoFactorEnabled` and schema required by Better Auth's `twoFactor` plugin | Auth PostgreSQL schema | Managed through a reviewed migration and staff provisioning. Enable the policy for eligible roles only after their destination addresses are verified.                                                                                                                       |
+| Pending challenge and OTP in `auth.verification`                                     | Better Auth            | Bind the challenge to the account and pending sign-in cookie. Protect OTP values using the plugin's encrypted storage option. Consume on success and invalidate the previous code on resend.                                                                                 |
+| Shared send and verification limits                                                  | Auth PostgreSQL        | Key IP limits by trusted source and route. Key send limits by internal account ID and failed verification attempts by the pending challenge. Apply atomic updates across Lambda instances.                                                                                   |
+| Verification method on the Auth session and privileged access token                  | Auth                   | Record successful email OTP verification on the specific server-side session that passed the challenge. Derive the privileged token claim from verified session state, never from the user role alone. Core verifies the claim on requests that require `editor` or `admin`. |
+| Original OAuth request and PKCE attempt                                              | CMS browser tab        | Keep the pending handoff while the verification screen is active. Discard it on cancellation, expiry, or successful callback. Keep the password and OTP out of URLs and browser storage.                                                                                     |
+| `auth.emailOtpDelivery`                                                              | Auth PostgreSQL schema | Short-lived delivery record with a random job ID, challenge reference, recipient, encrypted code, expiry, and processing state. Invalidate on resend, successful verification, or challenge expiry. Remove the delivery payload once it is no longer needed.                 |
+| `CmsOtpEmailRequestedV1`                                                             | Standard SQS queue     | JSON message with `version: 1`, `type: "cms-otp-email-requested"`, and `jobId`. The job ID resolves to the Auth record. The queue and DLQ contain only the job reference and contract fields.                                                                                |
 
 ## Implementation plan
 
 1. Verify the installed Better Auth and OAuth provider versions against an isolated local database. Exercise the `twoFactorRedirect` response, the send and verify endpoints, and continuation of the signed OAuth request after OTP verification. Confirm hook ordering, actual delivery-failure behavior, and that direct API calls cannot skip the challenge. Record the contract in [Auth README](../../gootip-auth/README.md).
-2. Add the reviewed Better Auth and delivery-record migration and manifest update under `gootip-auth/migrations/`. Wire email OTP, the verified-recipient check, and shared limits from `gootip-auth/src/auth/auth.ts`. Add the local capture and SQS publisher. Persist the delivery record before publishing, reuse its job ID for retries of the same publish attempt, and expire records that outlive their challenge. If publication fails, keep authentication pending and surface a retryable error.
+2. Add the reviewed Better Auth and delivery-record migration and manifest update under `gootip-auth/migrations/`. Wire email OTP, the verified-recipient check, and shared limits from `gootip-auth/src/auth/auth.ts`. Add the deterministic test mailbox for the sign-in suite and the SQS publisher. Exercise actual publication to a Floci standard queue using synthetic accounts and explicit local credentials. Use `http://127.0.0.1:4566` for host Auth and `http://floci:4566` for containerized Auth. Keep the sign-in suite runnable before SPEC 06 adds the email worker. Persist the delivery record before publishing, reuse its job ID for retries of the same publish attempt, and expire records that outlive their challenge. If publication fails, keep authentication pending and surface a retryable error.
 3. Enforce OTP for staff at the Auth session and token boundaries when the feature is enabled. Cover staff creation, role promotion, pre-existing sessions, alternate OAuth clients, and any enabled token or refresh flow. Enforce the verified-session claim in the existing privileged Core guards under `gootip-core/src/config/auth/`. Verify the Auth and Core rollout locally. SPEC 06 owns dev activation once the sender and verified staff test accounts are ready.
 4. Add the second step to `src/pages/login-page.tsx` and update `src/lib/auth-client.ts` and `src/lib/cms-oauth.ts`. Handle invalid or expired codes, blocked sends, and delivery failures. Continue the signed OAuth flow only after verification. Preserve exact callback, issuer, state, and PKCE validation. Reuse the same verified session for CMS SPEC 04 renewal.
 5. Add the queue, DLQ, private SQS endpoint path, and scoped `sqs:SendMessage` permission for the Auth Lambda in `gootip-infra`. Document the recurring endpoint cost before applying a reviewed dev plan. Validate that a test request reaches the queue and that the event schema carries only the opaque job reference.
@@ -56,6 +56,7 @@ This is the first spec in the CMS email verification series. Implementation span
 - [ ] Failure to enqueue a job is observable and leaves the challenge pending with a retry path. Email OTPs, passwords, cookies, and tokens are absent from queue payloads, application logs, metrics, and public test evidence.
 - [ ] Reloading a protected route or renewing an expired Core token reuses a valid verified session. Sign-out or Auth session expiry requires a fresh interactive challenge.
 - [ ] Staff recovery verifies the replacement address, revokes prior access, and restores access only after successful password and OTP verification.
+- [ ] The local Auth SQS producer delivers an opaque `CmsOtpEmailRequestedV1` job to Floci. The test reads the queue to verify that it contains only `version`, `type`, and `jobId`.
 - [ ] Auth publishes a test job to the AWS dev queue through private HTTPS using its own role, with permission scoped to that queue. The local automated suite covers the full sign-in flow using the mail capture path.
 - [ ] Relevant CMS, Auth, Core, migration, and Terraform checks pass. The dev walkthrough captures redacted SQS publication evidence. Staff enforcement in AWS dev is gated on SPEC 06.
 
@@ -69,13 +70,13 @@ This is the first spec in the CMS email verification series. Implementation span
 
 ## Risks
 
-| Risk | Mitigation |
-| --- | --- |
-| Compromised inbox or phishing | Treat email OTP as the first phase and plan TOTP and passkeys in Account Security. [OWASP MFA guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#email) |
-| Authentication is enabled before email delivery is ready | Exercise end-to-end verification locally. Gate AWS dev staff enrollment on SPEC 06. |
-| A publish request times out after SQS accepted it | Reuse the same job ID within the attempt. SPEC 06 handles duplicate delivery of that reference. |
-| Older staff sessions or tokens retain elevated access | Test the cutover across session restoration, token issuance, and Core authorization. Require verification evidence on privileged requests. |
-| Staff lockout during rollout | Verify staff addresses and real dev deliveries before enforcement. Exercise assisted recovery with a test account. |
+| Risk                                                     | Mitigation                                                                                                                                                                                                |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Compromised inbox or phishing                            | Treat email OTP as the first phase and plan TOTP and passkeys in Account Security. [OWASP MFA guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#email) |
+| Authentication is enabled before email delivery is ready | Exercise end-to-end verification locally. Gate AWS dev staff enrollment on SPEC 06.                                                                                                                       |
+| A publish request times out after SQS accepted it        | Reuse the same job ID within the attempt. SPEC 06 handles duplicate delivery of that reference.                                                                                                           |
+| Older staff sessions or tokens retain elevated access    | Test the cutover across session restoration, token issuance, and Core authorization. Require verification evidence on privileged requests.                                                                |
+| Staff lockout during rollout                             | Verify staff addresses and real dev deliveries before enforcement. Exercise assisted recovery with a test account.                                                                                        |
 
 ## References
 
