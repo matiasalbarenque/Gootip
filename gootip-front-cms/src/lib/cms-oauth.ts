@@ -29,6 +29,85 @@ const interactionRequiredSchema = z.enum([
 ]);
 
 const signInResponseSchema = z.object({ url: z.url() });
+const pendingResponseSchema = z.object({
+  twoFactorRedirect: z.literal(true),
+  twoFactorMethods: z.array(z.string()).refine((methods) => methods.includes('otp')),
+});
+let pendingOtp: { state: string; verifier: string; oauthQuery: string; expiresAt: number } | null =
+  null;
+
+export const cancelCmsOtp = () => {
+  pendingOtp = null;
+  sessionStorage.removeItem(FLOW_STORAGE_KEY);
+};
+
+const getPendingOtp = () => {
+  if (!pendingOtp || pendingOtp.expiresAt <= Date.now()) {
+    cancelCmsOtp();
+    throw new Error('Your sign-in attempt expired. Start again.');
+  }
+  return pendingOtp;
+};
+
+const otpRequest = async (path: string, body: Record<string, string>) => {
+  getPendingOtp();
+  const response = await fetch(new URL(`/api/auth/two-factor/${path}`, authConfig.authOrigin), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    credentials: 'include',
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.timeout(10_000),
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!response) throw new Error('Authentication is unavailable. Please try again.');
+  const data = await parseJson(response);
+  if (!response.ok) {
+    const parsed = z
+      .object({ code: z.string().optional(), retryAfter: z.number().optional() })
+      .safeParse(data);
+    const code = parsed.success ? parsed.data.code : undefined;
+    if (
+      code === 'CMS_OTP_CHALLENGE_EXPIRED' ||
+      code === 'CMS_OTP_ATTEMPTS_EXHAUSTED' ||
+      code === 'INVALID_TWO_FACTOR_COOKIE'
+    ) {
+      cancelCmsOtp();
+      throw new Error('Your sign-in attempt expired or has too many incorrect codes. Start again.');
+    }
+    if (code === 'INVALID_CODE') throw new Error('That code is incorrect. Please try again.');
+    if (code === 'OTP_HAS_EXPIRED') throw new Error('That code expired. Request a new code.');
+    if (response.status === 429) throw new Error('Please wait before requesting another code.');
+    if (response.status >= 500) throw new Error('Could not send the code. Please try again.');
+    throw new Error('Could not verify your sign-in. Please try again.');
+  }
+  return data;
+};
+
+export const sendCmsOtp = async () => {
+  const result = await otpRequest('send-otp', {});
+  return z.object({ status: z.literal(true), destination: z.string().min(1) }).parse(result)
+    .destination;
+};
+
+export const verifyCmsOtp = async (code: string) => {
+  const attempt = getPendingOtp();
+  const result = signInResponseSchema.parse(
+    await otpRequest('verify-otp', { code, oauth_query: attempt.oauthQuery }),
+  );
+  const callback = new URL(result.url);
+  validateCallback(callback, attempt.state);
+  sessionStorage.setItem(
+    FLOW_STORAGE_KEY,
+    JSON.stringify({
+      state: attempt.state,
+      verifier: attempt.verifier,
+      expiresAt: attempt.expiresAt,
+    }),
+  );
+  pendingOtp = null;
+  return `${callback.pathname}${callback.search}`;
+};
 
 const tokenResponseSchema = z.object({
   access_token: z.string().min(1),
@@ -131,6 +210,7 @@ const decodeClaims = (accessToken: string) => {
 };
 
 export const beginCmsOAuthSignIn = async (credentials: { email: string; password: string }) => {
+  cancelCmsOtp();
   if (!authConfig.clientId) {
     throw new Error('CMS sign-in is not configured. Register the local OAuth client first.');
   }
@@ -166,6 +246,21 @@ export const beginCmsOAuthSignIn = async (credentials: { email: string; password
     throw new Error('Could not sign in with those credentials.');
   }
 
+  if (pendingResponseSchema.safeParse(data).success) {
+    const signedExpiry = Number(loginUrl.searchParams.get('exp')) * 1000;
+    pendingOtp = {
+      state,
+      verifier,
+      oauthQuery,
+      expiresAt: Math.min(
+        Date.now() + 10 * 60_000,
+        Number.isFinite(signedExpiry) && signedExpiry > 0
+          ? signedExpiry
+          : Date.now() + FLOW_LIFETIME_MS,
+      ),
+    };
+    return null;
+  }
   const signInResult = signInResponseSchema.parse(data);
   const callbackUrl = new URL(signInResult.url);
   validateCallback(callbackUrl, state);
