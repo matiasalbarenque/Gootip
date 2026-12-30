@@ -6,6 +6,7 @@ services:
     environment:
       FLOCI_HOSTNAME: floci
       FLOCI_SERVICES_LAMBDA_DOCKER_NETWORK: gootip-local_default
+      FLOCI_SERVICES_SES_SMTP_HOST: ""
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
