@@ -8,10 +8,14 @@ const ses = new SESv2Client({
 });
 
 exports.handler = async ({ Records }) => {
-  const messageIds = [];
   for (const record of Records) {
-    const { runId } = JSON.parse(record.body);
-    const { MessageId } = await ses.send(
+    const { runId, fail } = JSON.parse(record.body);
+    if (fail) {
+      console.info(`Fixture ${runId} failed at receive ${record.attributes.ApproximateReceiveCount}`);
+      throw new Error("Intentional retryable fixture failure");
+    }
+
+    await ses.send(
       new SendEmailCommand({
         FromEmailAddress: process.env.FLOCI_SMOKE_SENDER,
         Destination: { ToAddresses: ["recipient@example.test"] },
@@ -23,7 +27,5 @@ exports.handler = async ({ Records }) => {
         },
       }),
     );
-    messageIds.push(MessageId);
   }
-  return { messageIds };
 };
