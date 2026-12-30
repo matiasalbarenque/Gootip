@@ -18,6 +18,16 @@ import {
   type CmsOtpPublisher,
 } from './cms-otp-publisher.js';
 import { cmsOtpSchemaPlugin, createCmsOtpPlugin } from './cms-otp.js';
+import {
+  hasStaffOtp,
+  legacyStaffClaims,
+  requireStaffResource,
+  staffOAuthClaims,
+  staffRole,
+  staffSessionFields,
+  staffSessionPolicy,
+  staffSignInPreparation,
+} from './staff-otp-policy.js';
 
 const THIRTY_DAYS_IN_SECONDS = 60 * 60 * 24 * 30;
 
@@ -96,9 +106,12 @@ export const createAuthOptions = (
     enabled: true,
     requireEmailVerification: false,
   },
+  ...(cmsOtp && { session: { additionalFields: staffSessionFields } }),
   plugins: [
+    ...(env.AUTH_CMS_OTP_REQUIRED === 'true' ? [staffSignInPreparation()] : []),
     ...(cmsOtp ? [cmsOtp] : []),
     bearer(),
+    ...(env.AUTH_CMS_OTP_REQUIRED === 'true' ? [staffSessionPolicy()] : []),
     admin({
       defaultRole: 'user',
       roles: { user: userAc, editor: userAc, admin: adminAc },
@@ -109,7 +122,10 @@ export const createAuthOptions = (
         issuer: env.BETTER_AUTH_URL,
         audience: env.JWT_AUDIENCE,
         expirationTime: '15m',
-        definePayload: ({ user }) => ({ role: user.role ?? 'user' }),
+        definePayload: ({ user, session }) =>
+          env.AUTH_CMS_OTP_REQUIRED === 'true'
+            ? legacyStaffClaims(user, session)
+            : { role: user.role ?? 'user' },
       },
       jwks: {
         keyPairConfig: {
@@ -139,9 +155,32 @@ export const createAuthOptions = (
                   env.ADDITIONAL_FRONTEND_URLS.includes(origin) &&
                   url.href === `${origin}/auth/callback`,
               ),
-            clientPrivileges: ({ user }) => user?.role === 'admin',
+            clientPrivileges: ({ user, session }) =>
+              env.AUTH_CMS_OTP_REQUIRED === 'true'
+                ? Boolean(
+                    user &&
+                    staffRole(user.role) === 'admin' &&
+                    hasStaffOtp(user, session),
+                  )
+                : user?.role === 'admin',
             customAccessTokenClaims: ({ user }) => ({
-              role: user?.role ?? 'user',
+              role:
+                env.AUTH_CMS_OTP_REQUIRED === 'true'
+                  ? (staffRole(user?.role) ?? 'user')
+                  : (user?.role ?? 'user'),
+            }),
+            ...(env.AUTH_CMS_OTP_REQUIRED === 'true' && {
+              postLogin: {
+                page: new URL('/login', env.FRONTEND_URL).href,
+                consentReferenceId: () => undefined,
+                shouldRedirect: ({ user, session }) =>
+                  Boolean(staffRole(user.role) && !hasStaffOtp(user, session)),
+              },
+              customTokenResponseFields: ({ user, verificationValue }) => {
+                requireStaffResource(user, verificationValue?.query.resource);
+                return {};
+              },
+              extensions: [staffOAuthClaims],
             }),
           }),
         ]
@@ -166,6 +205,9 @@ export const createAuth = (
           env.AUTH_CMS_OTP_QUEUE_URL,
           env.AUTH_CMS_OTP_SQS_ENDPOINT,
         );
+  if (env.AUTH_CMS_OTP_REQUIRED === 'true' && !publish && cmsOtp !== 'schema') {
+    throw new Error('CMS email OTP enforcement requires a delivery publisher.');
+  }
   const plugin =
     cmsOtp === 'schema'
       ? cmsOtpSchemaPlugin()

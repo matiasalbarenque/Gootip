@@ -7,7 +7,11 @@ export const REQUIRED_ROLES = 'auth:roles';
 
 export const CATALOG_ROLES = Object.values(ROLES);
 export type CatalogRole = (typeof ROLES)[keyof typeof ROLES];
-export type CatalogPrincipal = { subject: string; role?: CatalogRole };
+export type CatalogPrincipal = {
+  subject: string;
+  role?: CatalogRole;
+  emailOtpVerified?: true;
+};
 
 export const Public = () => SetMetadata(PUBLIC_ROUTE, true);
 export const RequireRoles = (...roles: CatalogRole[]) =>

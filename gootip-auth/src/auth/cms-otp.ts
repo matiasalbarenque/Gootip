@@ -16,6 +16,7 @@ import { twoFactor } from 'better-auth/plugins';
 import { type Kysely, sql, type Transaction } from 'kysely';
 
 import type { CmsOtpPublisher } from './cms-otp-publisher.js';
+import { staffRole } from './staff-otp-policy.js';
 
 const MAX_FAILURES = 5;
 const CHALLENGE_COOKIE = 'two_factor';
@@ -69,18 +70,18 @@ const getChallenge = async (db: Transaction<unknown>, identifier: string) => {
 };
 
 const getEligibleAccount = async (db: Transaction<unknown>, userId: string) => {
-  const result = await sql<{ email: string }>`
-    select email from auth."user"
+  const result = await sql<{ email: string; role: string }>`
+    select email, role from auth."user"
     where id = ${userId} and "emailVerified" and "twoFactorEnabled"
-      and role in ('admin', 'editor')
     for no key update
   `.execute(db);
-  if (!result.rows[0]) {
+  const account = result.rows[0];
+  if (!account || !staffRole(account.role)) {
     throw new APIError('FORBIDDEN', {
       code: 'CMS_OTP_VERIFIED_EMAIL_REQUIRED',
     });
   }
-  return result.rows[0];
+  return account;
 };
 
 const getDelivery = async (db: Transaction<unknown>, challenge: Challenge) => {
@@ -310,6 +311,17 @@ export const createCmsOtpPlugin = (
                   returnHeaders: true,
                   returnStatus: false,
                 });
+                const session = ctx.context.newSession?.session;
+                if (!session || session.userId !== challenge.userId) {
+                  throw new APIError('INTERNAL_SERVER_ERROR', {
+                    code: 'CMS_OTP_UNAVAILABLE',
+                  });
+                }
+                await sql`
+                  update auth.session set "emailOtpVerified" = true
+                  where id = ${session.id} and "userId" = ${challenge.userId}
+                `.execute(tx);
+                session.emailOtpVerified = true;
                 await ctx.context.internalAdapter.deleteVerificationByIdentifier(
                   `2fa-attempts-${challenge.identifier}`,
                 );

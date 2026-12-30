@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
+import { ROLES } from '../../helpers/app.js';
 import {
   CatalogPrincipal,
   PUBLIC_ROUTE,
@@ -19,6 +20,9 @@ type AuthorizedRequest = { catalogPrincipal?: CatalogPrincipal };
 
 @Injectable()
 export class AuthGuard implements CanActivate {
+  private readonly requireStaffOtp =
+    process.env.CORE_CMS_OTP_REQUIRED === 'true';
+
   constructor(@Inject(Reflector) private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
@@ -44,6 +48,13 @@ export class AuthGuard implements CanActivate {
       !requiredRoles?.length ||
       !principal.role ||
       !requiredRoles.includes(principal.role)
+    ) {
+      throw new ForbiddenException();
+    }
+    if (
+      this.requireStaffOtp &&
+      principal.role !== ROLES.USER &&
+      !principal.emailOtpVerified
     ) {
       throw new ForbiddenException();
     }

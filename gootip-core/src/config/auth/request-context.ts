@@ -34,7 +34,13 @@ export const normalizePrincipal = (
     ? claimRole
     : undefined;
 
-  return { subject, ...(role ? { role } : {}) };
+  return {
+    subject,
+    ...(role ? { role } : {}),
+    ...(claims?.gootip_email_otp === 'email_otp'
+      ? { emailOtpVerified: true }
+      : {}),
+  };
 };
 
 const isCatalogRole = (role: unknown): role is CatalogRole =>

@@ -45,6 +45,7 @@ const envSchema = z
         .refine((value) => !value.includes('#'))
         .optional(),
     ),
+    AUTH_CMS_OTP_REQUIRED: z.enum(['true', 'false']).default('false'),
     AUTH_CMS_OTP_QUEUE_URL: z.preprocess(
       (value) => (value === '' ? undefined : value),
       z.url().optional(),

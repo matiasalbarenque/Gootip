@@ -32,7 +32,7 @@ const issuer = 'http://localhost:3000';
 const resource = 'urn:gootip:core:local';
 const flociEndpoint = 'http://127.0.0.1:4566';
 
-const browser = (auth: AppAuth, ip: string) => {
+const browser = (auth: AppAuth | (() => AppAuth), ip: string) => {
   const cookies = new Map<string, string>();
   return async (path: string, body?: Record<string, string>) => {
     const headers = new Headers({
@@ -42,7 +42,7 @@ const browser = (auth: AppAuth, ip: string) => {
     });
     headers.set('cookie', Array.from(cookies.values()).join('; '));
     if (body) headers.set('content-type', 'application/json');
-    const response = await auth.handler(
+    const response = await (typeof auth === 'function' ? auth() : auth).handler(
       new Request(`${issuer}/api/auth${path}`, {
         headers,
         method: body ? 'POST' : 'GET',
@@ -58,6 +58,58 @@ const browser = (auth: AppAuth, ip: string) => {
     return response;
   };
 };
+
+const beginOAuth = (clientId: string, scope: string, prompt?: string) => {
+  const verifier = randomBytes(32).toString('base64url');
+  const query = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: CMS_CALLBACK,
+    resource,
+    scope,
+    state: randomUUID(),
+    nonce: randomUUID(),
+    response_type: 'code',
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+  });
+  if (prompt) query.set('prompt', prompt);
+  return { verifier, path: `/oauth2/authorize?${query}` };
+};
+
+const oauthRedirect = async (response: Response) => {
+  expect(response.status).toBe(200);
+  return new URL((await response.json()).url);
+};
+
+const oauthToken = (
+  auth: AppAuth,
+  clientId: string,
+  grant: Record<string, string>,
+) =>
+  auth.handler(
+    new Request(`${issuer}/api/auth/oauth2/token`, {
+      method: 'POST',
+      body: new URLSearchParams({ resource, client_id: clientId, ...grant }),
+    }),
+  );
+
+const exchangeOAuth = (
+  auth: AppAuth,
+  clientId: string,
+  callback: URL,
+  verifier: string,
+) =>
+  oauthToken(auth, clientId, {
+    grant_type: 'authorization_code',
+    redirect_uri: CMS_CALLBACK,
+    code: callback.searchParams.get('code') ?? '',
+    code_verifier: verifier,
+  });
+
+const accessClaims = (accessToken: string) =>
+  JSON.parse(
+    Buffer.from(accessToken.split('.')[1] ?? '', 'base64url').toString('utf8'),
+  ) as { role?: string; gootip_email_otp?: string };
 
 describe.skipIf(!databaseUrl)(
   'CMS email OTP against disposable PostgreSQL',
@@ -82,9 +134,10 @@ describe.skipIf(!databaseUrl)(
     let pool: ReturnType<typeof createPostgresPool>;
     let provisioningAuth: AppAuth;
     let clientId: string;
+    let alternateClientId: string;
 
     const createFixture = async (
-      role: 'admin' | 'editor',
+      role: 'admin' | 'editor' | 'user',
       emailVerified = true,
     ) => {
       const email = `${role}-${randomUUID()}@example.com`;
@@ -93,8 +146,8 @@ describe.skipIf(!databaseUrl)(
         body: { email, password, name: role, role },
       });
       await pool.query(
-        'update auth."user" set "twoFactorEnabled" = true, "emailVerified" = $1 where id = $2',
-        [emailVerified, user.id],
+        'update auth."user" set "twoFactorEnabled" = $1, "emailVerified" = $2 where id = $3',
+        [role !== 'user', emailVerified, user.id],
       );
       return { id: user.id, email, password };
     };
@@ -133,6 +186,14 @@ describe.skipIf(!databaseUrl)(
         new Headers({ authorization: `Bearer ${session.token}` }),
       );
       clientId = client.client_id;
+      alternateClientId = (
+        await registerCmsOAuthClient(
+          provisioningAuth,
+          env,
+          new Headers({ authorization: `Bearer ${session.token}` }),
+          true,
+        )
+      ).client_id;
     });
 
     afterAll(async () => {
@@ -341,6 +402,245 @@ describe.skipIf(!databaseUrl)(
       expect(
         (await request('/two-factor/verify-otp', { code: '000000' })).status,
       ).toBe(401);
+    });
+
+    it('requires fresh verification after promotion and covers alternate OAuth clients and refresh', async () => {
+      const jobs: CmsOtpEmailRequestedV1[] = [];
+      const enforced = createAuth(
+        { ...env, AUTH_CMS_OTP_REQUIRED: 'true' },
+        pool,
+        undefined,
+        async (job) => {
+          jobs.push(job);
+        },
+      );
+      const fixture = await createFixture('user');
+      const credentials = { email: fixture.email, password: fixture.password };
+      let active = provisioningAuth;
+      const request = browser(() => active, '192.0.2.30');
+      const initial = await request('/sign-in/email', credentials);
+      expect(initial.status).toBe(200);
+      const { token: oldSession } = await initial.json();
+      const scope = 'openid profile offline_access';
+      const oldGrant = beginOAuth(alternateClientId, scope);
+      const oldCallback = await oauthRedirect(await request(oldGrant.path));
+      const oldTokens = await exchangeOAuth(
+        provisioningAuth,
+        alternateClientId,
+        oldCallback,
+        oldGrant.verifier,
+      );
+      expect(oldTokens.status).toBe(200);
+      const { refresh_token: oldRefresh } = await oldTokens.json();
+      const pendingGrant = beginOAuth(alternateClientId, scope);
+      const pendingCallback = await oauthRedirect(
+        await request(pendingGrant.path),
+      );
+
+      await pool.query('update auth."user" set role = $1 where id = $2', [
+        'admin',
+        fixture.id,
+      ]);
+      active = enforced;
+      const access = await oauthRedirect(
+        await request(beginOAuth(alternateClientId, scope, 'none').path),
+      );
+      expect(access.searchParams.get('error')).toBe('interaction_required');
+      expect(
+        (
+          await exchangeOAuth(
+            enforced,
+            alternateClientId,
+            pendingCallback,
+            pendingGrant.verifier,
+          )
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await oauthToken(enforced, alternateClientId, {
+            grant_type: 'refresh_token',
+            refresh_token: oldRefresh,
+          })
+        ).status,
+      ).toBe(400);
+      const adminAccess = await enforced.handler(
+        new Request(`${issuer}/api/auth/admin/list-users`, {
+          headers: {
+            authorization: `Bearer ${oldSession}`,
+            origin: CMS_ORIGIN,
+          },
+        }),
+      );
+      expect(adminAccess.status).toBe(403);
+      expect((await request('/get-session')).status).toBe(403);
+
+      const grant = beginOAuth(alternateClientId, scope);
+      const login = await oauthRedirect(await request(grant.path));
+      const oauthQuery = login.search.slice(1);
+      const pending = await request('/sign-in/email', {
+        ...credentials,
+        oauth_query: oauthQuery,
+      });
+      expect(pending.status).toBe(200);
+      expect(await pending.json()).toEqual({
+        twoFactorRedirect: true,
+        twoFactorMethods: ['otp'],
+      });
+      expect(await (await request('/get-session')).json()).toBeNull();
+      expect((await request('/two-factor/send-otp', {})).status).toBe(200);
+      const code = await readMailbox(enforced, jobs[0]!.jobId);
+      const callback = await oauthRedirect(
+        await request('/two-factor/verify-otp', {
+          code,
+          oauth_query: oauthQuery,
+        }),
+      );
+      const issued = await exchangeOAuth(
+        enforced,
+        alternateClientId,
+        callback,
+        grant.verifier,
+      );
+      expect(issued.status).toBe(200);
+      const { access_token: accessToken, refresh_token: refreshToken } =
+        await issued.json();
+      expect(accessClaims(accessToken)).toMatchObject({
+        role: 'admin',
+        gootip_email_otp: 'email_otp',
+      });
+      expect((await request('/get-session')).status).toBe(200);
+      expect((await request('/admin/list-users')).status).toBe(200);
+
+      const silent = beginOAuth(clientId, 'openid profile', 'none');
+      const silentCallback = await oauthRedirect(await request(silent.path));
+      const renewed = await exchangeOAuth(
+        enforced,
+        clientId,
+        silentCallback,
+        silent.verifier,
+      );
+      expect(renewed.status).toBe(200);
+      expect(accessClaims((await renewed.json()).access_token)).toMatchObject({
+        role: 'admin',
+        gootip_email_otp: 'email_otp',
+      });
+      const refreshed = await oauthToken(enforced, alternateClientId, {
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      });
+      expect(refreshed.status).toBe(200);
+      const refreshedTokens = await refreshed.json();
+      expect(accessClaims(refreshedTokens.access_token)).toMatchObject({
+        role: 'admin',
+        gootip_email_otp: 'email_otp',
+      });
+
+      expect((await request('/sign-out', {})).status).toBe(200);
+      expect(
+        (
+          await oauthToken(enforced, alternateClientId, {
+            grant_type: 'refresh_token',
+            refresh_token: refreshedTokens.refresh_token,
+          })
+        ).status,
+      ).toBe(400);
+      const afterSignOut = await oauthRedirect(
+        await request(beginOAuth(clientId, 'openid profile', 'none').path),
+      );
+      expect(afterSignOut.searchParams.get('error')).toBe('login_required');
+    });
+
+    it('challenges new verified staff while keeping ordinary storefront sign-in unchanged', async () => {
+      const enforced = createAuth(
+        { ...env, AUTH_CMS_OTP_REQUIRED: 'true' },
+        pool,
+        undefined,
+        async () => {},
+      );
+      const staff = await createFixture('editor');
+      await pool.query(
+        'update auth."user" set "twoFactorEnabled" = false where id = $1',
+        [staff.id],
+      );
+      const request = browser(enforced, '192.0.2.31');
+      const pending = await request('/sign-in/email', {
+        email: staff.email,
+        password: staff.password,
+      });
+      expect((await pending.json()).twoFactorRedirect).toBe(true);
+
+      const unverified = await createFixture('editor', false);
+      expect(
+        (
+          await request('/sign-in/email', {
+            email: unverified.email,
+            password: unverified.password,
+          })
+        ).status,
+      ).toBe(403);
+
+      const customer = await createFixture('user', false);
+      const storefront = browser(enforced, '192.0.2.32');
+      const signIn = await storefront('/sign-in/email', {
+        email: customer.email,
+        password: customer.password,
+      });
+      expect(signIn.status).toBe(200);
+      expect((await signIn.json()).twoFactorRedirect).toBeUndefined();
+      const grant = beginOAuth(alternateClientId, 'openid profile');
+      const callback = await oauthRedirect(await storefront(grant.path));
+      const tokens = await exchangeOAuth(
+        enforced,
+        alternateClientId,
+        callback,
+        grant.verifier,
+      );
+      expect(tokens.status).toBe(200);
+      expect(accessClaims((await tokens.json()).access_token)).toMatchObject({
+        role: 'user',
+      });
+    });
+
+    it('requires a live verified session on the legacy JWT path', async () => {
+      const legacyEnv = { ...env, AUTH_OAUTH_RESOURCE: undefined };
+      const jobs: CmsOtpEmailRequestedV1[] = [];
+      const legacy = createAuth(legacyEnv, pool);
+      const enforced = createAuth(
+        { ...legacyEnv, AUTH_CMS_OTP_REQUIRED: 'true' },
+        pool,
+        undefined,
+        async (job) => {
+          jobs.push(job);
+        },
+      );
+      const fixture = await createFixture('editor');
+      const credentials = { email: fixture.email, password: fixture.password };
+      let active = legacy;
+      const request = browser(() => active, '192.0.2.33');
+      expect((await request('/sign-in/email', credentials)).status).toBe(200);
+      expect((await request('/token')).status).toBe(200);
+      active = enforced;
+      expect((await request('/token')).status).toBe(403);
+
+      expect((await request('/sign-in/email', credentials)).status).toBe(200);
+      expect((await request('/two-factor/send-otp', {})).status).toBe(200);
+      const code = await readMailbox(enforced, jobs[0]!.jobId);
+      expect((await request('/two-factor/verify-otp', { code })).status).toBe(
+        200,
+      );
+      const token = await request('/token');
+      expect(token.status).toBe(200);
+      expect(accessClaims((await token.json()).token)).toMatchObject({
+        role: 'editor',
+        gootip_email_otp: 'email_otp',
+      });
+
+      await pool.query(
+        'update auth.session set "expiresAt" = now() where "userId" = $1',
+        [fixture.id],
+      );
+      expect((await request('/token')).status).toBe(401);
     });
 
     it.skipIf(process.env.AUTH_CMS_OTP_TEST_FLOCI !== 'true')(

@@ -193,6 +193,15 @@ explicit synthetic credentials. In AWS, Auth uses the runtime's AWS credentials
 and the configured HTTPS queue URL. The sign-in response stays pending when
 publication fails, and retries reuse the stored job ID until it expires.
 
+For local staff enforcement, apply the reviewed Auth migrations through
+`000006`, configure a delivery publisher, and set `AUTH_CMS_OTP_REQUIRED=true`
+in Auth and `CORE_CMS_OTP_REQUIRED=true` in Core. A verified email is required
+before staff can complete sign-in. Auth records OTP proof on the new session
+and issues the `gootip_email_otp: email_otp` claim for privileged Core access.
+Staff OAuth JWTs use a resource indicator. For staff refresh requests send the
+resource explicitly. The storefront `user` flow keeps its existing grants.
+Leave both switches disabled in AWS dev until CMS SPEC 06 verifies delivery.
+
 ## Authentication
 
 Enabled features:

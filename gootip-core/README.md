@@ -472,6 +472,11 @@ The standalone HTTP server can validate tokens when
 settings. The AWS Lambda entry point uses trusted API Gateway authorizer
 context.
 
+Set `CORE_CMS_OTP_REQUIRED=true` together with Auth's `AUTH_CMS_OTP_REQUIRED=true`
+to require email OTP for catalog routes protected by the `editor` or `admin`
+role. Both token sources use the `gootip_email_otp` claim issued by Auth after
+verification. The default is disabled. CMS SPEC 06 owns activation in AWS dev.
+
 Call `app.close()` when the owning process or test is shutting down; Nest's
 TypeORM integration closes the application-scoped pool as part of that
 lifecycle. The Lambda handler intentionally keeps its app and pool cached for
