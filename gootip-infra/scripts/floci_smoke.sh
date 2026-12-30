@@ -53,8 +53,20 @@ function_created=false
 mapping_id=""
 source_url=""
 dlq_url=""
+feedback_url=""
+topic_arn=""
+configuration_set_created=false
 
 cleanup() {
+  if [[ "$configuration_set_created" == true ]]; then
+    local_aws sesv2 delete-configuration-set --configuration-set-name "$run_id" >/dev/null || true
+  fi
+  if [[ -n "$topic_arn" ]]; then
+    local_aws sns delete-topic --topic-arn "$topic_arn" >/dev/null || true
+  fi
+  if [[ -n "$feedback_url" ]]; then
+    local_aws sqs delete-queue --queue-url "$feedback_url" || true
+  fi
   if [[ -n "$mapping_id" ]]; then
     local_aws lambda delete-event-source-mapping --uuid "$mapping_id" >/dev/null || true
   fi
@@ -130,3 +142,57 @@ local_aws sqs send-message --queue-url "$source_url" --message-body "$failure_bo
 wait_for 'the failed SQS message to reach the DLQ' dead_letter_received
 wait_for "Lambda logs showing $receive_limit failed receives" failed_at_receive_limit
 echo "SQS moved the fixture message to the DLQ after $receive_limit failed receives ($run_id)."
+
+topic_arn="$(local_aws sns create-topic --name "$run_id-feedback" | jq -er '.TopicArn')"
+feedback_url="$(create_queue --queue-name "$run_id-feedback")"
+feedback_arn="$(local_aws sqs get-queue-attributes --queue-url "$feedback_url" \
+  --attribute-names QueueArn | jq -er '.Attributes.QueueArn')"
+feedback_attributes="$(jq -nc --arg queue "$feedback_arn" --arg topic "$topic_arn" '
+  {Policy: ({Version: "2012-10-17", Statement: [{
+    Effect: "Allow", Principal: {Service: "sns.amazonaws.com"}, Action: "sqs:SendMessage",
+    Resource: $queue, Condition: {ArnEquals: {"aws:SourceArn": $topic}}
+  }]} | tojson)}')"
+local_aws sqs set-queue-attributes --queue-url "$feedback_url" --attributes "$feedback_attributes"
+local_aws sns subscribe --topic-arn "$topic_arn" --protocol sqs \
+  --notification-endpoint "$feedback_arn" >/dev/null
+
+local_aws sesv2 create-configuration-set --configuration-set-name "$run_id" >/dev/null
+configuration_set_created=true
+event_destination="$(jq -nc --arg topic "$topic_arn" '{
+  Enabled: true, MatchingEventTypes: ["DELIVERY", "BOUNCE", "COMPLAINT"],
+  SnsDestination: {TopicArn: $topic}
+}')"
+local_aws sesv2 create-configuration-set-event-destination --configuration-set-name "$run_id" \
+  --event-destination-name feedback --event-destination "$event_destination" >/dev/null
+
+send_simulator_email() {
+  local scenario="$1"
+  local destination content
+  destination="$(jq -nc --arg address "$scenario@simulator.amazonses.com" '{ToAddresses: [$address]}')"
+  content="$(jq -nc --arg subject "Gootip Floci smoke $run_id $scenario" '{
+    Simple: {Subject: {Data: $subject}, Body: {Text: {Data: "Synthetic feedback test"}}}
+  }')"
+  local_aws sesv2 send-email --from-email-address "$sender" --destination "$destination" \
+    --content "$content" --configuration-set-name "$run_id" | jq -er '.MessageId'
+}
+
+feedback_received() {
+  # Peek so separate polls can see all the messages even if they arrive at different times.
+  local_http "/_aws/sqs/messages?QueueUrl=$feedback_url" | jq -e \
+    --arg topic "$topic_arn" --arg delivery "$delivery_id" --arg bounce "$bounce_id" \
+    --arg complaint "$complaint_id" '
+      [.messages[].Body | fromjson | select(.Type == "Notification" and .TopicArn == $topic) |
+        .Message | fromjson] as $events |
+      any($events[]; .mail.messageId == $delivery and .eventType == "Delivery" and .delivery != null) and
+      any($events[]; .mail.messageId == $bounce and .eventType == "Bounce" and .bounce.bounceType == "Permanent") and
+      any($events[]; .mail.messageId == $complaint and .eventType == "Complaint" and .complaint != null) and
+      any($events[]; .mail.messageId == $complaint and .eventType == "Delivery" and .delivery != null)
+    ' >/dev/null
+}
+
+delivery_id="$(send_simulator_email success)"
+bounce_id="$(send_simulator_email bounce)"
+complaint_id="$(send_simulator_email complaint)"
+wait_for 'the SES simulator events to reach the SNS feedback queue' feedback_received
+echo "SQS received SNS-wrapped SES delivery, permanent bounce, and complaint events ($run_id)."
+echo "Floci also published a delivery event for the complaint simulator message."

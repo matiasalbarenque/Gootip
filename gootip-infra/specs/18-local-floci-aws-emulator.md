@@ -1,6 +1,6 @@
 # SPEC 18 — Run Floci alongside the local Docker stack
 
-> **Status:** Draft
+> **Status:** Approved
 > **Depends on:** [SPEC 13](13-shared-local-postgresql.md), [SPEC 16](16-local-auth-container.md), and [SPEC 17](17-local-core-container.md).
 > **Date:** 2026-12-30
 > **Objective:** Add an optional local Floci environment for testing SQS, Lambda, SES v2, and SNS with the existing Gootip Docker stack.
@@ -24,11 +24,11 @@ Implement and verify this spec before starting the CMS email OTP series. Continu
 
 ## Data model
 
-| State | Owner and lifetime |
-| --- | --- |
-| Local Floci resources | The emulator owns disposable queues, a topic, a function, an SES identity, captured mail, and configuration-set state. The bootstrap recreates these resources on a fresh start. |
-| Smoke test messages | Use synthetic payloads and per-run correlation IDs with fixture names under `gootip-floci-smoke`. Use the documented simulator addresses for SES feedback. |
-| Shared PostgreSQL data | The existing PostgreSQL 18 container owns the application data and volume. Floci setup and smoke tests have no database dependency. |
+| State                  | Owner and lifetime                                                                                                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local Floci resources  | The emulator owns disposable queues, a topic, a function, an SES identity, captured mail, and configuration-set state. The bootstrap recreates these resources on a fresh start. |
+| Smoke test messages    | Use synthetic payloads and per-run correlation IDs with fixture names under `gootip-floci-smoke`. Use the documented simulator addresses for SES feedback.                       |
+| Shared PostgreSQL data | The existing PostgreSQL 18 container owns the application data and volume. Floci setup and smoke tests have no database dependency.                                              |
 
 ## Implementation plan
 
@@ -56,11 +56,11 @@ Implement and verify this spec before starting the CMS email OTP series. Continu
 
 ## Risks
 
-| Risk | Mitigation |
-| --- | --- |
-| Lambda runtime containers cannot resolve the emulator on Docker Desktop | Verify an SDK call from inside the fixture Lambda. Document the tested network and hostname settings. |
-| The Docker socket gives the emulator Docker daemon access | Use the pinned image only in the opt-in local service. Expose the API on loopback and run repository-owned fixtures. |
-| Local delivery or concurrency behavior differs from AWS | Document observed differences and retain AWS dev checks for real inbox delivery, mapping concurrency, IAM, and network access. |
+| Risk                                                                    | Mitigation                                                                                                                     |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Lambda runtime containers cannot resolve the emulator on Docker Desktop | Verify an SDK call from inside the fixture Lambda. Document the tested network and hostname settings.                          |
+| The Docker socket gives the emulator Docker daemon access               | Use the pinned image only in the opt-in local service. Expose the API on loopback and run repository-owned fixtures.           |
+| Local delivery or concurrency behavior differs from AWS                 | Document observed differences and retain AWS dev checks for real inbox delivery, mapping concurrency, IAM, and network access. |
 
 ## References
 

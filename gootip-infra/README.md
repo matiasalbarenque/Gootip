@@ -931,6 +931,26 @@ With Core running, check from the host with Node.
 node -e "fetch('http://core.gootip.localhost:3005/api/health').then(response => { console.log(response.status); process.exitCode = response.ok ? 0 : 1; })"
 ```
 
+## Local Floci (SPEC 18)
+
+### Emulator behavior for email testing
+
+- Floci 2.7.0 captures the synthetic email sent by the SQS-triggered Lambda in
+  `GET /_aws/ses`. The Compose service disables SMTP relay. AWS dev checks still
+  cover real inbox delivery.
+- The SES simulator sends produced SNS envelopes on the feedback queue.
+  `success@simulator.amazonses.com` produced `Delivery`,
+  `bounce@simulator.amazonses.com` produced a permanent `Bounce`, and
+  `complaint@simulator.amazonses.com` produced both `Delivery` and `Complaint`
+  with the same SES message ID. Correlate by message ID and event type and
+  allow both events for a single message. The simulator's permanent bounce
+  covers that classification. A temporary bounce needs a separate fixture.
+  [Floci SES documentation](https://github.com/floci-io/floci/blob/2.7.0/docs/services/ses.md#L443).
+- Floci 2.7.0 serializes invocations within each SQS event source mapping even
+  when a maximum concurrency value is set. Keep AWS dev checks for mapping
+  concurrency, IAM, and private connectivity.
+  [Floci Lambda documentation](https://github.com/floci-io/floci/blob/2.7.0/docs/services/lambda.md#scalingconfig-sqs-only).
+
 ## Core administrative bootstrap (SPEC 14)
 
 SPEC 14 extends the existing private `lambda_db_config` to create and reconcile
