@@ -177,6 +177,22 @@ These results describe an enrolled account on the credential sign-in path.
 SPEC 05 adds the staff policy for existing sessions and privileged token
 issuance across OAuth clients. [Better Auth two-factor plugin](https://better-auth.com/docs/plugins/2fa) · [Better Auth OAuth provider](https://better-auth.com/docs/plugins/oauth-provider)
 
+The [CMS OTP integration suite](test/cms-otp.integration.spec.ts) exercises
+the reviewed migrations and reads published fixture codes from an in-process
+test mailbox. To run it, set `AUTH_CMS_OTP_TEST_DATABASE_URL` to the local
+`gootip_local_admin` URL for a fresh, empty `gootip_test_cms_otp` database,
+then run `pnpm test:integration:cms-otp`. Start [local Floci](../gootip-infra/README.md#local-floci-spec-18)
+and set `AUTH_CMS_OTP_TEST_FLOCI=true` to exercise the actual SQS publisher
+against a temporary standard queue. The queue message contains only `version`,
+`type`, and `jobId`.
+
+For host Auth, set `AUTH_CMS_OTP_QUEUE_URL` and use
+`AUTH_CMS_OTP_SQS_ENDPOINT=http://127.0.0.1:4566` for Floci. For containerized
+Auth, use `AUTH_CMS_OTP_SQS_ENDPOINT=http://floci:4566`. The emulator uses
+explicit synthetic credentials. In AWS, Auth uses the runtime's AWS credentials
+and the configured HTTPS queue URL. The sign-in response stays pending when
+publication fails, and retries reuse the stored job ID until it expires.
+
 ## Authentication
 
 Enabled features:

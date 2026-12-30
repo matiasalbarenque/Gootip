@@ -2,10 +2,10 @@
   "manifest_version": 1,
   "service": "auth",
   "schema": "auth",
-  "commit_sha": "4af1e63b4b9f4798eb48927c1167e5ca115dc26f",
+  "commit_sha": "db61861b0ad4b1d9b0b9e7c621a18064eadd2975",
   "better_auth_version": "1.7.20",
   "generator_version": "1.7.20",
-  "configuration_sha256": "4596079a18837ba61aeec962f89c0525e37bf34c164db51d17cda007681e211a",
+  "configuration_sha256": "020d651972bb9c4833bff531fdba9f0fc6f46f6cce7443c325e76e9e51ee00b9",
   "migrations": [
     {
       "id": "000001",
@@ -26,6 +26,11 @@
       "id": "000004",
       "file": "000004-auth-oauth-provider.sql",
       "sha256": "a39ad90ac974ebede0277a049e0d1d329e64eab8858b56151e9cfc422a99c495"
+    },
+    {
+      "id": "000005",
+      "file": "000005-auth-cms-email-otp.sql",
+      "sha256": "edf954636d99bc28f66f291e3db6587b6d876241ce8019a7843017b41d5a8471"
     }
   ],
   "initial_schema_fingerprint": "861646d4abe55c89afa062fa7ffa688a6499608c462cf8c13e39f4b7591be599",

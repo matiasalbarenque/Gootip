@@ -4,7 +4,7 @@ import { oauthProvider } from '@better-auth/oauth-provider';
 import { betterAuth } from 'better-auth';
 import { admin, bearer, jwt } from 'better-auth/plugins';
 import { adminAc, userAc } from 'better-auth/plugins/admin/access';
-import { PostgresDialect } from 'kysely';
+import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 
 import type { AppEnv } from '../config/env.js';
@@ -13,6 +13,11 @@ import {
   AUTH_CONTAINER_ORIGIN,
   CMS_LOCAL_ORIGINS,
 } from './cms-oauth-client.js';
+import {
+  createCmsOtpSqsPublisher,
+  type CmsOtpPublisher,
+} from './cms-otp-publisher.js';
+import { cmsOtpSchemaPlugin, createCmsOtpPlugin } from './cms-otp.js';
 
 const THIRTY_DAYS_IN_SECONDS = 60 * 60 * 24 * 30;
 
@@ -66,14 +71,25 @@ export interface AuthSigningSecret {
   value: string;
 }
 
-export const createAuthOptions = (env: AppEnv) => ({
+export const createAuthOptions = (
+  env: AppEnv,
+  cmsOtp?:
+    | ReturnType<typeof cmsOtpSchemaPlugin>
+    | ReturnType<typeof createCmsOtpPlugin>,
+) => ({
   baseURL: env.BETTER_AUTH_URL,
   trustedOrigins: [env.FRONTEND_URL, ...env.ADDITIONAL_FRONTEND_URLS],
   ...(env.AUTH_OAUTH_RESOURCE ? { disabledPaths: ['/token'] } : {}),
   rateLimit: {
     enabled: env.AUTH_RATE_LIMIT_ENABLED === 'true',
     storage: 'database' as const,
-    customRules: parseRateLimitRules(env.AUTH_RATE_LIMIT_RULES),
+    customRules: {
+      ...parseRateLimitRules(env.AUTH_RATE_LIMIT_RULES),
+      ...(cmsOtp && {
+        '/two-factor/send-otp': { window: 60, max: 10 },
+        '/two-factor/verify-otp': { window: 60, max: 20 },
+      }),
+    },
   },
   advanced: { ipAddress: { ipAddressHeaders: ['x-gootip-client-ip'] } },
   emailAndPassword: {
@@ -81,6 +97,7 @@ export const createAuthOptions = (env: AppEnv) => ({
     requireEmailVerification: false,
   },
   plugins: [
+    ...(cmsOtp ? [cmsOtp] : []),
     bearer(),
     admin({
       defaultRole: 'user',
@@ -138,17 +155,35 @@ export const createAuth = (
   signingSecrets: AuthSigningSecret[] = [
     { version: 1, value: env.BETTER_AUTH_SECRET },
   ],
-) =>
-  betterAuth({
-    ...createAuthOptions(env),
+  cmsOtp?: CmsOtpPublisher | 'schema',
+) => {
+  const db = new Kysely<unknown>({ dialect: new PostgresDialect({ pool }) });
+  const publish =
+    typeof cmsOtp === 'function'
+      ? cmsOtp
+      : env.AUTH_CMS_OTP_QUEUE_URL &&
+        createCmsOtpSqsPublisher(
+          env.AUTH_CMS_OTP_QUEUE_URL,
+          env.AUTH_CMS_OTP_SQS_ENDPOINT,
+        );
+  const plugin =
+    cmsOtp === 'schema'
+      ? cmsOtpSchemaPlugin()
+      : publish
+        ? createCmsOtpPlugin(db, publish)
+        : undefined;
+
+  return betterAuth({
+    ...createAuthOptions(env, plugin),
     // Keep database initialization outside the metadata-only config factory.
     database: {
-      dialect: new PostgresDialect({ pool }),
+      db,
       type: 'postgres',
       schemaName: 'auth',
     },
     secret: signingSecrets.at(-1)?.value ?? env.BETTER_AUTH_SECRET,
     secrets: signingSecrets,
   });
+};
 
 export type AppAuth = ReturnType<typeof createAuth>;

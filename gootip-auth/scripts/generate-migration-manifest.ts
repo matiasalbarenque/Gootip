@@ -8,6 +8,7 @@ import { getSchema } from 'better-auth/db';
 import { Client } from 'pg';
 
 import { createAuthOptions } from '../src/auth/auth.js';
+import { cmsOtpSchemaPlugin } from '../src/auth/cms-otp.js';
 import { readEnv, type AppEnv } from '../src/config/env.js';
 import { canonicalJson, sha256Hex } from '../src/migration-runner/digest.js';
 import {
@@ -68,10 +69,13 @@ const sslFor = (env: AppEnv) => {
 
 const configurationDigest = (env: AppEnv): string => {
   const schema = getSchema(
-    createAuthOptions({
-      ...env,
-      AUTH_OAUTH_RESOURCE: env.AUTH_OAUTH_RESOURCE ?? 'urn:gootip:core',
-    }) as Parameters<typeof getSchema>[0],
+    createAuthOptions(
+      {
+        ...env,
+        AUTH_OAUTH_RESOURCE: env.AUTH_OAUTH_RESOURCE ?? 'urn:gootip:core',
+      },
+      cmsOtpSchemaPlugin(),
+    ) as Parameters<typeof getSchema>[0],
   );
   const serialized = JSON.parse(
     JSON.stringify(schema, (key, value) =>
