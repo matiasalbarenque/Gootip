@@ -1,6 +1,6 @@
 # SPEC 05 — CMS email verification and SQS publishing
 
-> **Status:** Draft
+> **Status:** Approved
 > **Depends on:** [CMS SPEC 02](02-better-auth-cms-client.md), [CMS SPEC 04](04-better-auth-silent-session.md), [Infra SPEC 04](../../gootip-infra/specs/04-private-postgres-migrations.md), [Infra SPEC 08](../../gootip-infra/specs/08-api-traffic-and-shared-auth-rate-limiting.md), and [Infra SPEC 18](../../gootip-infra/specs/18-local-floci-aws-emulator.md).
 > **Date:** 2026-12-29
 > **Objective:** Require a one-time email code for new staff CMS sessions and publish delivery jobs to Amazon SQS.

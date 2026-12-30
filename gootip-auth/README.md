@@ -143,6 +143,40 @@ registered callback across that routing. [Better Auth cookie guidance](https://b
    `/login`. A local account with role `user` should see the access-denied
    notice after sign-in.
 
+#### CMS email OTP plugin contract
+
+The [CMS SPEC 05](../gootip-front-cms/specs/05-cms-email-otp.md) compatibility
+check used `better-auth` and `@better-auth/oauth-provider` `1.7.20` with a
+synthetic staff account and disposable PostgreSQL. The probe configured
+`twoFactor` before the OAuth provider, a 600-second challenge cookie, and
+six-digit OTPs with a five-minute lifetime and `storeOTP: 'encrypted'`.
+
+1. Start `/oauth2/authorize` with `Accept: application/json` and retain the
+   signed query from the login URL. The signed query has a ten-minute lifetime
+   from OAuth initiation. Send it as `oauth_query` to `POST /sign-in/email`.
+   An enrolled account gets `twoFactorRedirect: true`, an `otp` method, and
+   a pending challenge cookie. The two-factor after hook deletes the initial
+   session and clears `newSession` before downstream hooks run. During the
+   challenge, `/get-session` returns `null` and silent authorization returns
+   `login_required` without an authorization code.
+2. Send `POST /two-factor/send-otp` with the pending cookie. The plugin writes
+   the encrypted OTP before calling `sendOTP`. A rejected asynchronous
+   `sendOTP` callback is logged by the plugin, while the endpoint still
+   returns HTTP 200 with `{ "status": true }` and the challenge stays pending.
+   The SQS integration needs to surface publication failure separately so
+   the CMS can retry and report acceptance only after SQS accepts the job.
+3. Send `POST /two-factor/verify-otp` with the cookie, code, and original
+   `oauth_query`. Both OTP endpoints reject direct requests without a session
+   or pending cookie. An incorrect code leaves the sign-in pending. A correct
+   code creates a session before the OAuth after hook runs. The JSON redirect
+   contains an authorization code at the original callback with the original
+   state and Auth issuer. The original PKCE verifier exchanges that code for an
+   access token.
+
+These results describe an enrolled account on the credential sign-in path.
+SPEC 05 adds the staff policy for existing sessions and privileged token
+issuance across OAuth clients. [Better Auth two-factor plugin](https://better-auth.com/docs/plugins/2fa) · [Better Auth OAuth provider](https://better-auth.com/docs/plugins/oauth-provider)
+
 ## Authentication
 
 Enabled features:
