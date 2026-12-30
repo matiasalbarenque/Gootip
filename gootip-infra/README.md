@@ -816,10 +816,11 @@ connects to the `gootip` database at `postgres:5432` as `auth_runtime`. It
 installs from the frozen lockfile into the `auth_node_modules` volume on
 startup. Edits to imported source files reload through `pnpm dev`.
 
-Follow the Auth logs or stop just Auth while keeping PostgreSQL running.
+Follow the [local API logs](../README.md#follow-local-api-logs) or stop just Auth
+while keeping PostgreSQL running.
 
 ```bash
-docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.auth.yaml logs --follow auth
+./scripts/local_logs.sh auth
 docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.auth.yaml stop auth
 ```
 
@@ -902,12 +903,13 @@ admins.
 
 ### Manage the Core container
 
-Follow the logs or stop just Core while PostgreSQL and Auth keep running.
+Follow the [local API logs](../README.md#follow-local-api-logs) or stop just Core
+while PostgreSQL and Auth keep running.
 After a lockfile change, restart Core to run the frozen install again. After
 editing `gootip-core/.env`, recreate just Core to load the new environment.
 
 ```bash
-docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml logs --follow core
+./scripts/local_logs.sh core
 docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml stop core
 docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml restart core
 docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml up --wait --no-deps --force-recreate core
@@ -933,6 +935,43 @@ node -e "fetch('http://core.gootip.localhost:3005/api/health').then(response => 
 
 ## Local Floci (SPEC 18)
 
+### Start Floci and run the smoke test
+
+Run these commands from `gootip-infra/` with Docker Compose, AWS CLI v2,
+`curl`, `jq`, and `zip` available. Compose reads the existing
+[`local/postgres.env`](#shared-local-postgresql-spec-13) to parse the base
+file. The smoke test itself has no database dependency.
+
+```bash
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.floci.yaml up --wait --no-deps floci
+curl --fail --silent --show-error http://127.0.0.1:4566/_floci/health
+./scripts/floci_smoke.sh
+```
+
+The host uses `http://127.0.0.1:4566`. Lambda containers use
+`http://floci:4566` on `gootip-local_default`. Floci mounts the Docker socket
+to launch the fixture runtime. Docker may pull the public Floci and Node.js 24
+runtime images on the first run. The smoke test uses synthetic data and test
+credentials, and all service requests target the emulator.
+
+Each run creates its own fixture resources. A passing run reports the captured
+SES message ID, the failed SQS message reaching the DLQ after two receives,
+and the three SES feedback types reaching the SNS subscription queue. Floci
+retains captured mail and fixture logs for inspection until it stops.
+
+### Manage just Floci
+
+Use the `floci` service name to follow logs, stop the emulator, or recreate
+its container with fresh emulator state. Compose can report Auth and Core as
+orphans when their overrides are absent. Leave those containers in place and
+use the service-specific commands below.
+
+```bash
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.floci.yaml logs --follow floci
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.floci.yaml stop floci
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.floci.yaml up --wait --no-deps --force-recreate floci
+```
+
 ### Emulator behavior for email testing
 
 - Floci 2.7.0 captures the synthetic email sent by the SQS-triggered Lambda in
@@ -947,8 +986,9 @@ node -e "fetch('http://core.gootip.localhost:3005/api/health').then(response => 
   covers that classification. A temporary bounce needs a separate fixture.
   [Floci SES documentation](https://github.com/floci-io/floci/blob/2.7.0/docs/services/ses.md#L443).
 - Floci 2.7.0 serializes invocations within each SQS event source mapping even
-  when a maximum concurrency value is set. Keep AWS dev checks for mapping
-  concurrency, IAM, and private connectivity.
+  when a maximum concurrency value is set. The local configuration leaves
+  IAM enforcement disabled. Keep AWS dev checks for mapping concurrency, IAM,
+  and private connectivity.
   [Floci Lambda documentation](https://github.com/floci-io/floci/blob/2.7.0/docs/services/lambda.md#scalingconfig-sqs-only).
 
 ## Core administrative bootstrap (SPEC 14)
