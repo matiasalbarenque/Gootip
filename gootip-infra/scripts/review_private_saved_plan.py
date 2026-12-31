@@ -321,8 +321,17 @@ def main() -> int:
         or not review.COMMIT_RE.fullmatch(args.commit)
         or not review.SHA256_RE.fullmatch(args.candidate_sha256)
         or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", args.candidate_version)
-        or not args.candidate_key.startswith(f"releases/dev/candidates/{args.commit}/")
+        or not re.fullmatch(
+            r"releases/dev/candidates/[0-9a-f]{40}/[0-9]+/[0-9a-f]{64}\.json",
+            args.candidate_key,
+        )
         or not args.candidate_key.endswith(f"/{args.candidate_sha256}.json")
+        or (
+            args.phase == "prepare"
+            and not args.candidate_key.startswith(
+                f"releases/dev/candidates/{args.commit}/"
+            )
+        )
     ):
         parser.error("an exact valid plan and candidate identity is required")
 

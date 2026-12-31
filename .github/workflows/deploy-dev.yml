@@ -59,27 +59,20 @@ jobs:
             [[ "${#PLAN_ID}" -le 70 ]]
           fi
           expected_commit="$GITHUB_SHA"
-          if [[ "$MODE" == apply_reviewed_prepare ]]; then
+          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only || "$MODE" == apply_reviewed_activation ]]; then
             expected_commit=36ad8873d9005ac3da0bd3467635c8ab5c01c2e8
-          elif [[ "$MODE" == validate_migrations || "$MODE" == plan_activation_only || "$MODE" == apply_reviewed_activation ]]; then
-            expected_commit=a49616a69cde3dbab6c6713330f93cf6bd2ad22e
           fi
           [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$expected_commit"/* ]]
           [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
           [[ "$CANDIDATE_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$CANDIDATE_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
-          if [[ "$MODE" == apply_reviewed_prepare ]]; then
+          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only || "$MODE" == apply_reviewed_activation ]]; then
             [[ "$CANDIDATE_KEY" == releases/dev/candidates/36ad8873d9005ac3da0bd3467635c8ab5c01c2e8/53007481585/252a9f193d8b80ee9b98a118362131e16fa8aefa16ba028ac307fe3598f9de03.json ]]
             [[ "$CANDIDATE_VERSION_ID" == XnLx3uTu41z7pUKhIBzYwzwvfTTEEAfj ]]
             [[ "$CANDIDATE_SHA256" == 252a9f193d8b80ee9b98a118362131e16fa8aefa16ba028ac307fe3598f9de03 ]]
-            [[ "$PLAN_ID" == cms05-review-53007481585 ]]
-          elif [[ "$MODE" == validate_migrations || "$MODE" == plan_activation_only || "$MODE" == apply_reviewed_activation ]]; then
-            [[ "$CANDIDATE_KEY" == releases/dev/candidates/a49616a69cde3dbab6c6713330f93cf6bd2ad22e/47434083168/4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2.json ]]
-            [[ "$CANDIDATE_VERSION_ID" == Y4zooPwcz9lTJqbMYQhzwWktFdF.xDSB ]]
-            [[ "$CANDIDATE_SHA256" == 4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2 ]]
           fi
-          if [[ "$MODE" == apply_reviewed_activation ]]; then
-            [[ "$PLAN_ID" == spec11-step10-a49616a-retry1 ]]
+          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == apply_reviewed_activation ]]; then
+            [[ "$PLAN_ID" == cms05-review-53007481585 ]]
           fi
           {
             echo "candidate_key=$CANDIDATE_KEY"
@@ -138,7 +131,7 @@ jobs:
             --candidate-key "$CANDIDATE_KEY" \
             --candidate-version-id "$CANDIDATE_VERSION_ID" \
             --candidate-sha256 "$CANDIDATE_SHA256" \
-            --commit a49616a69cde3dbab6c6713330f93cf6bd2ad22e \
+            --commit 36ad8873d9005ac3da0bd3467635c8ab5c01c2e8 \
             --artifact-root "$GITHUB_WORKSPACE"
       - name: Resolve exact prepared deployment aliases and verify code hashes
         shell: bash
@@ -154,7 +147,7 @@ jobs:
           python3 gootip-infra/scripts/validate_migrations.py \
             --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
             --versions "$RUNNER_TEMP/prepared-versions.json" \
-            --run-id "spec11-step9-${GITHUB_RUN_ID}" \
+            --run-id "cms05-validate-${GITHUB_RUN_ID}" \
             --output "$RUNNER_TEMP/migration-validation.json"
 
   resolve-activation-targets:
@@ -197,13 +190,13 @@ jobs:
             --candidate-key "$CANDIDATE_KEY" \
             --candidate-version-id "$CANDIDATE_VERSION_ID" \
             --candidate-sha256 "$CANDIDATE_SHA256" \
-            --commit a49616a69cde3dbab6c6713330f93cf6bd2ad22e \
+            --commit 36ad8873d9005ac3da0bd3467635c8ab5c01c2e8 \
             --artifact-root "$GITHUB_WORKSPACE"
           python3 gootip-infra/scripts/verify_migration_results.py \
             --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
-            --results gootip-infra/releases/dev/evidence/step-9-validation-47442098847.json \
-            --auth-runner-version 4 \
-            --core-runner-version 3
+            --results gootip-infra/releases/dev/evidence/cms05-post-prepare-validation.json \
+            --auth-runner-version 7 \
+            --core-runner-version 5
       - name: Resolve exact candidate API versions
         id: resolve
         shell: bash
@@ -232,7 +225,7 @@ jobs:
       candidate_key: ${{ needs.validate.outputs.candidate_key }}
       candidate_version_id: ${{ needs.validate.outputs.candidate_version_id }}
       candidate_sha256: ${{ needs.validate.outputs.candidate_sha256 }}
-      candidate_commit_sha: a49616a69cde3dbab6c6713330f93cf6bd2ad22e
+      candidate_commit_sha: 36ad8873d9005ac3da0bd3467635c8ab5c01c2e8
       auth_stable_version: ${{ needs.resolve-activation-targets.outputs.auth_api_version }}
       core_stable_version: ${{ needs.resolve-activation-targets.outputs.core_api_version }}
 
@@ -742,17 +735,18 @@ jobs:
       CANDIDATE_KEY: ${{ needs.validate.outputs.candidate_key }}
       CANDIDATE_VERSION_ID: ${{ needs.validate.outputs.candidate_version_id }}
       CANDIDATE_SHA256: ${{ needs.validate.outputs.candidate_sha256 }}
-      PLAN_ID: spec11-step10-a49616a-retry1-activate-47447090199
-      PLAN_COMMIT_SHA: b1e29e75425d1340e36e28b686da513b090ac4d3
-      PLAN_KEY: plans/spec11-step10-a49616a-retry1-activate/47447090199/activate/terraform.tfplan
-      PLAN_VERSION_ID: Zd04rF29GPu0WV7MFoJH03W2zqUsvLsm
-      PLAN_SHA256: 6b7b3a86149516f9f2c98ef7f8771271cb567b95617ec083d19d194da767dd50
-      PLAN_RECORD_KEY: plans/spec11-step10-a49616a-retry1-activate/47447090199/activate/plan-record.json
-      PLAN_RECORD_VERSION_ID: DhPzZsbUD9_0XT9jJqn3USU2GLw.5ogm
-      AUTH_STABLE_VERSION: "1"
-      CORE_STABLE_VERSION: "1"
-      AUTH_RUNNER_VERSION: "4"
-      CORE_RUNNER_VERSION: "3"
+      PLAN_ID: cms05-review-53007481585
+      PLAN_RUN_ID: "53030769570"
+      PLAN_COMMIT_SHA: 85764efe6807a89d20ea53061e82943471f5d8ee
+      PLAN_KEY: plans/cms05-review-53007481585/53030769570/activate/terraform.tfplan
+      PLAN_VERSION_ID: t3h26v_FqyN0ROCOxGVtwKFaD39eo6eh
+      PLAN_SHA256: 99e21ada94d81f49bacb2c1e1532457762179dc908ed03cb525df63ca1f4cfe6
+      PLAN_RECORD_KEY: plans/cms05-review-53007481585/53030769570/activate/plan-record.json
+      PLAN_RECORD_VERSION_ID: 89NRCQeTi5UJny3RfFVBF3sd5zoPBtMk
+      AUTH_STABLE_VERSION: "3"
+      CORE_STABLE_VERSION: "2"
+      AUTH_RUNNER_VERSION: "7"
+      CORE_RUNNER_VERSION: "5"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -771,7 +765,7 @@ jobs:
           role-session-name: reviewed-activation-${{ github.run_id }}
           role-duration-seconds: 3600
           allowed-account-ids: "254234664925"
-      - name: Verify deployment identity and exact prepared candidate
+      - name: Verify deployment identity, active pointer, and prepared stable aliases
         shell: bash
         run: |
           set -euo pipefail
@@ -782,12 +776,20 @@ jobs:
             --candidate-key "$CANDIDATE_KEY" \
             --candidate-version-id "$CANDIDATE_VERSION_ID" \
             --candidate-sha256 "$CANDIDATE_SHA256" \
-            --commit a49616a69cde3dbab6c6713330f93cf6bd2ad22e \
+            --commit 36ad8873d9005ac3da0bd3467635c8ab5c01c2e8 \
             --artifact-root "$GITHUB_WORKSPACE"
-          python3 gootip-infra/scripts/verify_release_state.py preflight \
+          python3 gootip-infra/scripts/verify_release_state.py pointer \
             --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
             --baseline gootip-infra/releases/dev/adopted-baseline.json \
-            --output "$RUNNER_TEMP/activation-preflight.json"
+            --output "$RUNNER_TEMP/activation-pointer.json"
+          python3 gootip-infra/scripts/verify_release_state.py snapshot \
+            --output "$RUNNER_TEMP/stable-before.json"
+          jq -e '
+            .stable_aliases.auth.version == "3"
+            and .stable_aliases.auth.code_sha256 == "fb4808300d2c9bd3a3c7a6af48917d9c17391dfc8f2cf91133eee850679f8080"
+            and .stable_aliases.core.version == "1"
+            and .stable_aliases.core.code_sha256 == "b5a9803c32f59e7f1159544b2cc173955312bea3a6a4f9d44fbc4b1a60ae08e8"
+          ' "$RUNNER_TEMP/stable-before.json" >/dev/null
       - name: Fetch and verify the exact reviewed activation plan
         shell: bash
         run: |
@@ -799,7 +801,8 @@ jobs:
             --plan-sha256 "$PLAN_SHA256" \
             --record-key "$PLAN_RECORD_KEY" \
             --record-version-id "$PLAN_RECORD_VERSION_ID" \
-            --expected-plan-id "$PLAN_ID" \
+            --plan-json-key "plans/$PLAN_ID/$PLAN_RUN_ID/activate/terraform-plan.json" \
+            --expected-plan-id "$PLAN_ID-$PLAN_RUN_ID" \
             --expected-phase activate \
             --expected-commit-sha "$PLAN_COMMIT_SHA" \
             --candidate-key "$CANDIDATE_KEY" \
@@ -808,14 +811,40 @@ jobs:
             --terraform-version 1.17.1 \
             --provider-lock-sha256 "$(sha256sum gootip-infra/.terraform.lock.hcl | cut -d' ' -f1)" \
             --configuration-sha256 "$(python3 gootip-infra/scripts/deployment_plan_review.py configuration-hash --repo-root "$GITHUB_WORKSPACE")" \
-            --approval-reference "environment:dev/run/$GITHUB_RUN_ID/activate" \
+            --approval-reference "environment:dev/run/$GITHUB_RUN_ID/activate-reviewed" \
             --output-dir "$RUNNER_TEMP/verified-activate-plan" \
             --artifact-root "$GITHUB_WORKSPACE" \
             --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           python3 gootip-infra/scripts/check_release_plan_scope.py \
             --plan-json "$RUNNER_TEMP/verified-activate-plan/terraform-plan.json" --phase activate
-          jq -e '[.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != [])] | length == 0' \
-            "$RUNNER_TEMP/verified-activate-plan/terraform-plan.json" >/dev/null
+          jq -e '
+            [.resource_changes[]
+              | select(.change.actions != ["no-op"]
+                  and .change.actions != []
+                  and .change.actions != ["read"])
+              | {address, actions: .change.actions}]
+            | sort_by(.address) == [
+                {address: "aws_lambda_alias.gootip_core_stable[0]", actions: ["update"]}
+              ]
+          ' "$RUNNER_TEMP/verified-activate-plan/terraform-plan.json" >/dev/null
+          jq -e '
+            [.resource_changes[]
+              | select(.address == "aws_lambda_alias.gootip_core_stable[0]")]
+            | length == 1
+              and .[0].change.actions == ["update"]
+              and (.[0].change.before | del(.function_version))
+                == (.[0].change.after | del(.function_version))
+              and .[0].change.before.function_version == "1"
+              and .[0].change.after.function_version == "2"
+          ' "$RUNNER_TEMP/verified-activate-plan/terraform-plan.json" >/dev/null
+          jq -e '
+            [.resource_changes[]
+              | select(.address == "aws_lambda_alias.gootip_auth_stable[0]")]
+            | length == 1
+              and .[0].change.actions == ["no-op"]
+              and .[0].change.before == .[0].change.after
+              and .[0].change.before.function_version == "3"
+          ' "$RUNNER_TEMP/verified-activate-plan/terraform-plan.json" >/dev/null
       - name: Initialize backend and revalidate reviewed state
         shell: bash
         run: |
@@ -865,12 +894,12 @@ jobs:
           python3 gootip-infra/scripts/prepared_release_versions.py \
             --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
             --output "$RUNNER_TEMP/prepared-versions.json"
-          jq -e '.auth.api_version == "1" and .core.api_version == "1" and .auth.runner_version == "4" and .core.runner_version == "3"' \
+          jq -e '.auth.api_version == "3" and .core.api_version == "2" and .auth.runner_version == "7" and .core.runner_version == "5"' \
             "$RUNNER_TEMP/prepared-versions.json" >/dev/null
           python3 gootip-infra/scripts/validate_migrations.py \
             --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
             --versions "$RUNNER_TEMP/prepared-versions.json" \
-            --run-id "spec11-step10-${GITHUB_RUN_ID}" \
+            --run-id "cms05-activate-${GITHUB_RUN_ID}" \
             --output "$RUNNER_TEMP/migration-results.json"
           python3 gootip-infra/scripts/verify_migration_results.py \
             --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
@@ -880,7 +909,7 @@ jobs:
           import json, sys
           from pathlib import Path
           current = json.loads(Path(sys.argv[1]).read_text())
-          reviewed = json.loads(Path("gootip-infra/releases/dev/evidence/step-9-validation-47442098847.json").read_text())
+          reviewed = json.loads(Path("gootip-infra/releases/dev/evidence/cms05-post-prepare-validation.json").read_text())
           for service in ("auth", "core"):
               if current[service]["history_sha256"] != reviewed[service]["history_sha256"]:
                   raise SystemExit("Migration history changed; activation blocked")
@@ -983,7 +1012,7 @@ jobs:
       contents: read
       id-token: write
     with:
-      consumed_prefixes: '["plans/spec11-step10-a49616a-retry1-activate/47447090199/activate/"]'
+      consumed_prefixes: '["plans/cms05-review-53007481585/53030769570/activate/"]'
 
   cleanup-prepare:
     needs: [prepare-plan, prepare]

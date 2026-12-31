@@ -19,7 +19,8 @@ class DeploymentWorkflowContractTests(unittest.TestCase):
         )
         self.assertIn("environment: dev", job)
         self.assertIn("id-token: write", job)
-        self.assertIn("a49616a69cde3dbab6c6713330f93cf6bd2ad22e", job)
+        self.assertIn("36ad8873d9005ac3da0bd3467635c8ab5c01c2e8", job)
+        self.assertIn("cms05-validate-${GITHUB_RUN_ID}", job)
         self.assertIn("prepared_release_versions.py", job)
         self.assertIn("validate_migrations.py", job)
         self.assertNotIn("migration_protocol.py", job)
@@ -38,7 +39,17 @@ class DeploymentWorkflowContractTests(unittest.TestCase):
         self.assertIn("prepared_release_versions.py", section)
         self.assertIn("--api-only", section)
         self.assertIn("phase: activate", section)
-        self.assertIn("candidate_commit_sha: a49616a69cde3dbab6c6713330f93cf6bd2ad22e", section)
+        self.assertIn("36ad8873d9005ac3da0bd3467635c8ab5c01c2e8", section)
+        self.assertIn(
+            "gootip-infra/releases/dev/evidence/cms05-post-prepare-validation.json",
+            section,
+        )
+        self.assertIn("--auth-runner-version 7", section)
+        self.assertIn("--core-runner-version 5", section)
+        self.assertIn(
+            "candidate_commit_sha: 36ad8873d9005ac3da0bd3467635c8ab5c01c2e8",
+            section,
+        )
         self.assertNotIn("migration_protocol.py", section)
         self.assertNotIn("terraform apply", section)
         self.assertNotIn("promote_active_release.py", section)
