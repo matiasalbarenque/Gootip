@@ -503,23 +503,24 @@ jobs:
                   exit 1
                 }
               review_version="$(jq -er .VersionId "$review_upload")"
-              aws s3api head-object \
+              review_verified=false
+              if aws s3api head-object \
                 --bucket "$PLAN_BUCKET" --key "$review_key" \
-                --version-id "$review_version" \
                 --expected-bucket-owner 254234664925 \
                 --region us-east-2 --output json \
-                >"$review_head" 2>"$RUNNER_TEMP/terraform-plan-review-head.log" || {
+                >"$review_head" 2>"$RUNNER_TEMP/terraform-plan-review-head.log" && \
+                [[ "$(jq -r .VersionId "$review_head")" == "$review_version" ]] && \
+                [[ "$(jq -r .ContentLength "$review_head")" == "$(stat -c %s "$plan_json")" ]] && \
+                [[ "$(jq -r .ServerSideEncryption "$review_head")" == AES256 ]]; then
+                review_verified=true
+              else
                   echo "Private plan review data verification failed; details were withheld." >&2
-                  exit 1
-                }
-              [[ "$(jq -r .VersionId "$review_head")" == "$review_version" ]]
-              [[ "$(jq -r .ContentLength "$review_head")" == "$(stat -c %s "$plan_json")" ]]
-              [[ "$(jq -r .ServerSideEncryption "$review_head")" == AES256 ]]
+              fi
               {
                 echo "Private plan review data:"
                 echo "- Key: \`s3://$PLAN_BUCKET/$review_key\`"
                 echo "- VersionId: \`$review_version\`"
-                echo "- Upload and verification result: \`verified\`"
+                echo "- Upload and verification result: \`$review_verified\`"
               } >>"$GITHUB_STEP_SUMMARY"
               readonly diagnostic_key="plans/$PLAN_ID/$GITHUB_RUN_ID/$PLAN_PHASE/terraform-scope-diagnostic.log"
               readonly capture_record="$RUNNER_TEMP/terraform-scope-diagnostic-capture.json"
