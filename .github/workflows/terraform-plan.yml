@@ -111,6 +111,8 @@ jobs:
       AWS_REGION: us-east-2
       TF_IN_AUTOMATION: "true"
       TF_VAR_aws_account_id: "254234664925"
+      TF_VAR_cms_otp_queue_enabled: "true"
+      TF_VAR_cms_otp_producer_enabled: "true"
       TF_VAR_alarm_notification_email: ${{ vars.ALARM_NOTIFICATION_EMAIL }}
       TF_VAR_app_secret_arn: ${{ vars.APP_SECRET_ARN }}
       TF_VAR_application_runtime_boundary_arn: ${{ vars.APPLICATION_RUNTIME_BOUNDARY_ARN }}

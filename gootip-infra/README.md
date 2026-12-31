@@ -2426,3 +2426,56 @@ SQL text/parameters, secret values, or raw sensitive errors. SPEC 07 consumes
 the Lambda log-group ARNs; SPEC 08 refines the RDS connection reserve; SPEC 10
 consumes the API log group and SNS topic handoff and owns public-runtime alarms
 and structured access-log attachment.
+
+## CMS email OTP queue
+
+`cms_otp_queue_enabled` creates a standard SQS queue and dead-letter queue with
+SQS-managed encryption, a private SQS interface endpoint in the selected
+private subnet, and an Auth-only endpoint policy and `sqs:SendMessage` grant.
+The bootstrap runtime boundary must first include the exact queue ARN. The Auth
+Lambda receives the queue URL only when `cms_otp_producer_enabled` is enabled.
+This separates infrastructure creation from the release that configures Auth.
+Staff OTP enforcement remains disabled until CMS SPEC 06 verifies the sender and
+staff addresses. The infrastructure rollout and operator IAM permissions are
+still under review.
+
+The additional interface endpoint incurs an hourly charge per Availability Zone
+and a data-processing charge. At an illustrative $0.01 per hour, one endpoint
+costs approximately $7.30 per 730-hour month before data processing, SQS requests,
+and any cross-AZ transfer. Verify the current Ohio rate before applying a dev
+plan. [AWS PrivateLink pricing](https://aws.amazon.com/privatelink/pricing/)
+
+### AWS dev CMS OTP producer check
+
+1. Confirm the reviewed dev changes are applied and the active Auth Lambda
+   version includes the producer. Verify the queue URL, private DNS on the SQS
+   endpoint, TCP 443 from Auth, and the exact `sqs:SendMessage` grant in the
+   execution role, endpoint policy, and runtime boundary. Apply the reviewed
+   Auth migrations through `000006` and keep staff OTP enforcement disabled.
+2. Use a synthetic staff fixture with a verified address and a two-factor
+   enrollment set through a reviewed fixture procedure. Sign in through the
+   existing Auth route, retain the pending cookie in the private client, and
+   call `POST /api/auth/two-factor/send-otp` through the deployed Auth Lambda.
+   Confirm the request succeeds with a masked destination.
+3. Using an authorized queue reader, correlate the test request with a message
+   on the dev queue. Verify that the JSON body contains exactly `version: 1`,
+   `type: "cms-otp-email-requested"`, and an opaque `jobId`. Record the Lambda
+   version, timestamp, queue name, and a redacted job reference. Keep request
+   credentials, cookies, codes, and email addresses out of the evidence.
+4. Record the result as SQS publication evidence. CMS SPEC 06 records SES
+   acceptance and receipt in a verified inbox before activating staff OTP.
+
+Publication from AWS dev is pending the reviewed rollout and this check.
+[Private connectivity to Amazon SQS](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-internetwork-traffic-privacy.html)
+
+#### Network resource handoff
+
+After the reviewed infrastructure plan has been applied, inspect the
+`cms_otp_endpoint_security_group_id` and `cms_otp_vpc_endpoint_id` outputs in
+the application state and confirm the IDs against the actual VPC, region,
+service name, and expected tags. Record the exact security group and endpoint
+ARNs in the reviewed bootstrap inputs for future maintenance permissions. The
+security group ID is also needed alongside the existing Auth client group ID
+for the two HTTPS rule permissions. Add exact-resource maintenance grants in a
+separate reviewed bootstrap change before narrowing or retiring the operator's
+existing foundation network permissions. No IDs are available before creation.

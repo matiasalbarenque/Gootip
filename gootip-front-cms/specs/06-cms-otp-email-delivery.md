@@ -31,6 +31,35 @@ Keep the OTP delivery handler and its tests in `gootip-auth`. The worker consume
 | SES configuration | Configure the sender, region, stored template name, and an optional configuration-set name. SPEC 07 supplies the configuration set.                                                                   |
 | Send data         | The worker reads the recipient and current code from the server-side delivery record. SES renders the stored template using `TemplateData.otp` as a six-digit string.                                 |
 
+## Producer handoff and dev activation
+
+The SPEC 05 producer sends the following message to the standard queue. The
+DLQ carries the same contract.
+
+```json
+{
+  "version": 1,
+  "type": "cms-otp-email-requested",
+  "jobId": "00000000-0000-4000-8000-000000000000"
+}
+```
+
+Auth stores the recipient, encrypted code, and expiry in
+`auth.emailOtpDelivery`. A retry of the same publication reuses `jobId`. The
+consumer must handle duplicate references and tolerate receiving a reference
+before Auth records the SQS acknowledgment. The worker handoff must resolve
+delivery decryption through a scoped key before rollout. The current producer
+encrypts delivery records with Auth's secret configuration.
+
+Keep `AUTH_CMS_OTP_REQUIRED` and `CORE_CMS_OTP_REQUIRED` disabled in AWS dev
+until the SPEC 05 producer check passes, the regional template and sender are
+ready, and verified `admin` and `editor` pilot accounts can receive and use a
+code through the deployed worker. Record SQS publication, SES acceptance, and
+inbox receipt separately. Rehearse the assisted recovery procedure with a test
+account before the pilot cutover.
+[Producer check](../../gootip-infra/README.md#aws-dev-cms-otp-producer-check) ·
+[Assisted recovery](../../gootip-auth/README.md#recover-staff-access-after-loss-of-an-inbox)
+
 ## Implementation plan
 
 1. Add `gootip-auth/src/emails-delivery/otp/lambda.ts` as the worker entry point. Export a typed SQS `handler` that processes records and returns partial batch failures. Bundle it as `dist/otp-email-lambda.mjs`, package it in `otp-email-lambda.zip`, and configure the AWS handler as `dist/otp-email-lambda.handler`. Pin the AWS SDK dependency and extend release verification to cover the worker. Use the stored template contract from Email Templates SPEC 01 when building the SES request.

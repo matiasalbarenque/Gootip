@@ -107,6 +107,15 @@ data "aws_iam_policy_document" "cicd_role_trust" {
 
 data "aws_iam_policy_document" "cicd_planning_permissions" {
   statement {
+    sid     = "ReadExactCmsOtpQueues"
+    effect  = "Allow"
+    actions = ["sqs:GetQueueAttributes", "sqs:GetQueueUrl", "sqs:ListQueueTags"]
+    resources = [
+      "arn:${data.aws_partition.current.partition}:sqs:${var.aws_region}:${var.aws_account_id}:${var.project}-${var.env}-cms-otp",
+      "arn:${data.aws_partition.current.partition}:sqs:${var.aws_region}:${var.aws_account_id}:${var.project}-${var.env}-cms-otp-dlq",
+    ]
+  }
+  statement {
     sid       = "ListOnlyApplicationStateAndLocks"
     effect    = "Allow"
     actions   = ["s3:ListBucket"]
@@ -554,6 +563,54 @@ data "aws_iam_policy_document" "cicd_publishing_permissions" {
 # PassRole is limited to four exact application/migration roles and Lambda.
 #trivy:ignore:AVD-AWS-0342
 data "aws_iam_policy_document" "cicd_deployment_permissions" {
+  statement {
+    sid     = "CreateTaggedCmsOtpQueues"
+    effect  = "Allow"
+    actions = ["sqs:CreateQueue"]
+    resources = [
+      "arn:${data.aws_partition.current.partition}:sqs:${var.aws_region}:${var.aws_account_id}:${var.project}-${var.env}-cms-otp",
+      "arn:${data.aws_partition.current.partition}:sqs:${var.aws_region}:${var.aws_account_id}:${var.project}-${var.env}-cms-otp-dlq",
+    ]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.aws_region]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/project"
+      values   = [var.project]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/env"
+      values   = [var.env]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/managed_by"
+      values   = ["terraform"]
+    }
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "aws:TagKeys"
+      values   = ["project", "env", "managed_by"]
+    }
+    condition {
+      test     = "Null"
+      variable = "aws:TagKeys"
+      values   = ["false"]
+    }
+  }
+  statement {
+    sid     = "MaintainExactCmsOtpQueues"
+    effect  = "Allow"
+    actions = ["sqs:GetQueueAttributes", "sqs:GetQueueUrl", "sqs:ListQueueTags", "sqs:SetQueueAttributes", "sqs:TagQueue"]
+    resources = [
+      "arn:${data.aws_partition.current.partition}:sqs:${var.aws_region}:${var.aws_account_id}:${var.project}-${var.env}-cms-otp",
+      "arn:${data.aws_partition.current.partition}:sqs:${var.aws_region}:${var.aws_account_id}:${var.project}-${var.env}-cms-otp-dlq",
+    ]
+  }
   # UpdateAlias authorizes the parent function, so IAM covers all its aliases.
   statement {
     sid       = "PublishAndActivateExactApiVersions"

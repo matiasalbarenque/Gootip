@@ -202,6 +202,49 @@ Staff OAuth JWTs use a resource indicator. For staff refresh requests send the
 resource explicitly. The storefront `user` flow keeps its existing grants.
 Leave both switches disabled in AWS dev until CMS SPEC 06 verifies delivery.
 
+#### Walk through CMS email OTP locally
+
+1. Start [local Floci](../gootip-infra/README.md#local-floci-spec-18) and use a
+   fresh, empty `gootip_test_cms_otp` database on loopback. Set
+   `AUTH_CMS_OTP_TEST_DATABASE_URL` in the private terminal as described above.
+   The suite applies the reviewed Auth migrations and creates synthetic users.
+2. From `gootip-auth/`, run the suite with the Floci case enabled.
+
+   ```bash
+   AUTH_CMS_OTP_TEST_FLOCI=true pnpm test:integration:cms-otp
+   ```
+
+3. The suite retrieves fixture codes from the test mailbox in process and
+   submits them to Auth. Check that password-only staff access stays pending,
+   a verified session can renew silently, and sign-out or expiry requires a
+   fresh sign-in. The Floci case reads the temporary queue and checks that
+   only the opaque event fields were published.
+4. For a browser walkthrough, use the [local CMS OAuth setup](#local-cms-oauth-client)
+   and the local enforcement settings above. Use synthetic `admin` and `editor`
+   accounts with verified addresses and a delivery path that gives those
+   fixtures access to their codes. The in-process mailbox in this suite is
+   scoped to the test runner. The browser walkthrough with actual email capture
+   depends on the worker in CMS SPEC 06.
+
+#### Recover staff access after loss of an inbox
+
+1. An authorized administrator verifies the user's identity through an
+   independent channel and confirms the replacement address with the user.
+2. Update the address and verify ownership through the existing administrative
+   workflow or a reviewed operator procedure. Pause recovery if ownership
+   cannot be verified.
+3. Revoke all existing Auth sessions and OAuth grants for the account. Include
+   refresh tokens and confirm an old session cannot renew access. Account for
+   the remaining lifetime of previously issued access JWTs before treating
+   access as fully cut over.
+4. Have the user complete a new password and email OTP sign-in. Confirm the new
+   inbox receives the code and the resulting session can access the CMS with
+   the expected role. Record the recovery outcome without copying credentials,
+   verification codes, or tokens into the support record.
+
+For the AWS dev producer check, follow the
+[infrastructure runbook](../gootip-infra/README.md#aws-dev-cms-otp-producer-check).
+
 ## Authentication
 
 Enabled features:
