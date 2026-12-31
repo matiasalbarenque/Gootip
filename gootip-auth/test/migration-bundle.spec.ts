@@ -53,6 +53,8 @@ describe('loadMigrationBundle', () => {
       '000002',
       '000003',
       '000004',
+      '000005',
+      '000006',
     ]);
     expect(result.bundle.manifestSha256).toBe(
       sha256Hex(readFileSync(join(committedDirectory, 'manifest.json'))),
@@ -62,6 +64,8 @@ describe('loadMigrationBundle', () => {
       '000002-auth-rate-limit.sql',
       '000003-auth-admin-roles.sql',
       '000004-auth-oauth-provider.sql',
+      '000005-auth-cms-email-otp.sql',
+      '000006-auth-cms-otp-session.sql',
     ]);
     expect(result.bundle.sql.get('000001-initial-auth.sql')).toContain(
       'create table "auth"."user"',

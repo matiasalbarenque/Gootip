@@ -23,7 +23,7 @@ resource "aws_lambda_function" "gootip_auth" {
   }
 
   environment {
-    variables = {
+    variables = merge({
       POSTGRES_DB_HOST        = aws_db_instance.main.address
       POSTGRES_DB_PORT        = "5432"
       POSTGRES_DB_NAME        = var.rds_db_name
@@ -38,7 +38,10 @@ resource "aws_lambda_function" "gootip_auth" {
       AUTH_PG_POOL_MAX        = tostring(var.auth_pg_pool_max)
       AUTH_RATE_LIMIT_ENABLED = tostring(var.auth_rate_limit_enabled)
       AUTH_RATE_LIMIT_RULES   = var.auth_rate_limit_rules
-    }
+      }, var.cms_otp_producer_enabled ? {
+      AUTH_CMS_OTP_QUEUE_URL = aws_sqs_queue.cms_otp[0].url
+      AUTH_CMS_OTP_REQUIRED  = "false"
+    } : {})
   }
 
   tags = {
@@ -53,6 +56,8 @@ resource "aws_lambda_function" "gootip_auth" {
     aws_iam_role_policy_attachment.secrets_read[0],
     aws_iam_role_policy_attachment.lambda_logs["auth"],
     aws_iam_role_policy_attachment.lambda_vpc_scoped["auth"],
+    aws_iam_role_policy_attachment.cms_otp_send,
+    aws_vpc_endpoint.cms_otp_sqs,
   ]
 
   lifecycle {

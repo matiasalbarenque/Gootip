@@ -92,6 +92,48 @@ const tokenResponse = (overrides: Partial<typeof claims> = {}) => {
 };
 
 describe('CMS OAuth sign-in', () => {
+  it('keeps the signed request in memory until OTP verification succeeds', async () => {
+    const authorization = mockAuthorization();
+    fetchHttp.mockResolvedValueOnce(
+      Response.json({ twoFactorRedirect: true, twoFactorMethods: ['otp'] }),
+    );
+    fetchHttp.mockResolvedValueOnce(
+      Response.json({ status: true, destination: 'e***@example.test' }),
+    );
+    fetchHttp.mockImplementationOnce(async () => Response.json({ url: authorization.callback() }));
+    const { beginCmsOAuthSignIn, sendCmsOtp, verifyCmsOtp } = await import('../src/lib/cms-oauth');
+
+    expect(await beginCmsOAuthSignIn(credentials)).toBeNull();
+    expect(storage.size).toBe(0);
+    expect(await sendCmsOtp()).toBe('e***@example.test');
+    expect(await verifyCmsOtp('123456')).toBe(authorization.callback().slice(cmsOrigin.length));
+    expect(await readRequest(3).json()).toEqual({
+      code: '123456',
+      oauth_query: authorization.signedQuery(),
+    });
+    expect(storage.has(flowKey)).toBe(true);
+    expect(storage.get(flowKey)).not.toContain('123456');
+  });
+
+  it('keeps the pending challenge retryable after a delivery failure', async () => {
+    mockAuthorization();
+    fetchHttp.mockResolvedValueOnce(
+      Response.json({ twoFactorRedirect: true, twoFactorMethods: ['otp'] }),
+    );
+    fetchHttp.mockResolvedValueOnce(
+      Response.json({ code: 'CMS_OTP_DELIVERY_RETRY' }, { status: 503 }),
+    );
+    fetchHttp.mockResolvedValueOnce(
+      Response.json({ status: true, destination: 'e***@example.test' }),
+    );
+    const { beginCmsOAuthSignIn, sendCmsOtp, cancelCmsOtp } = await import('../src/lib/cms-oauth');
+    await beginCmsOAuthSignIn(credentials);
+    await expect(sendCmsOtp()).rejects.toThrow('Could not send the code');
+    await expect(sendCmsOtp()).resolves.toBe('e***@example.test');
+    cancelCmsOtp();
+    await expect(sendCmsOtp()).rejects.toThrow('expired');
+  });
+
   it('posts the original signed query and saves matching PKCE data before returning the callback', async () => {
     const authorization = mockAuthorization();
     fetchHttp.mockImplementationOnce(async () => {

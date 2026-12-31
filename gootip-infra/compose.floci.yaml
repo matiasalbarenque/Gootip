@@ -1,0 +1,17 @@
+services:
+  floci:
+    image: floci/floci:2.7.0
+    ports:
+      - "127.0.0.1:4566:4566"
+    environment:
+      FLOCI_HOSTNAME: floci
+      FLOCI_SERVICES_LAMBDA_DOCKER_NETWORK: gootip-local_default
+      FLOCI_SERVICES_SES_SMTP_HOST: ""
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      # The image's probe checks /_floci/init for readiness.
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 5s
+      timeout: 3s
+      retries: 12

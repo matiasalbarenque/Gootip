@@ -133,6 +133,24 @@ describe('local JWT authentication', () => {
     });
   });
 
+  it('accepts the email OTP method only from a valid signed access token', async () => {
+    const verified = await sign({ gootip_email_otp: 'email_otp' });
+    await expect(authenticate(`Bearer ${verified}`)).resolves.toMatchObject({
+      emailOtpVerified: true,
+    });
+    const otherFactor = await sign({ gootip_email_otp: true });
+    await expect(
+      authenticate(`Bearer ${otherFactor}`),
+    ).resolves.not.toHaveProperty('emailOtpVerified');
+    const invalidSignature = await sign(
+      { gootip_email_otp: 'email_otp' },
+      otherSigningKey,
+    );
+    await expect(
+      authenticate(`Bearer ${invalidSignature}`),
+    ).resolves.toBeUndefined();
+  });
+
   it('leaves requests unauthenticated if Auth cannot serve keys', async () => {
     fetchKeys.mockResolvedValueOnce(new Response(null, { status: 503 }));
     const token = await sign({});

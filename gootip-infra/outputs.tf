@@ -57,3 +57,17 @@ output "operational_alarms_topic_arn" {
   description = "SNS topic ARN for current operational alarm notifications and SPEC 10 handoff."
   value       = aws_sns_topic.operational_alarms.arn
 }
+output "cms_otp_queue_url" {
+  description = "Private CMS OTP delivery queue URL when enabled."
+  value       = var.cms_otp_queue_enabled ? aws_sqs_queue.cms_otp[0].url : null
+}
+
+output "cms_otp_endpoint_security_group_id" {
+  description = "CMS OTP endpoint security group ID when enabled."
+  value       = var.cms_otp_queue_enabled ? aws_security_group.cms_otp_endpoint[0].id : null
+}
+
+output "cms_otp_vpc_endpoint_id" {
+  description = "CMS OTP SQS interface endpoint ID when enabled."
+  value       = var.cms_otp_queue_enabled ? aws_vpc_endpoint.cms_otp_sqs[0].id : null
+}

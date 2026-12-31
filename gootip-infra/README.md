@@ -816,10 +816,11 @@ connects to the `gootip` database at `postgres:5432` as `auth_runtime`. It
 installs from the frozen lockfile into the `auth_node_modules` volume on
 startup. Edits to imported source files reload through `pnpm dev`.
 
-Follow the Auth logs or stop just Auth while keeping PostgreSQL running.
+Follow the [local API logs](../README.md#follow-local-api-logs) or stop just Auth
+while keeping PostgreSQL running.
 
 ```bash
-docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.auth.yaml logs --follow auth
+./scripts/local_logs.sh auth
 docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.auth.yaml stop auth
 ```
 
@@ -902,12 +903,13 @@ admins.
 
 ### Manage the Core container
 
-Follow the logs or stop just Core while PostgreSQL and Auth keep running.
+Follow the [local API logs](../README.md#follow-local-api-logs) or stop just Core
+while PostgreSQL and Auth keep running.
 After a lockfile change, restart Core to run the frozen install again. After
 editing `gootip-core/.env`, recreate just Core to load the new environment.
 
 ```bash
-docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml logs --follow core
+./scripts/local_logs.sh core
 docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml stop core
 docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml restart core
 docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.core.yaml up --wait --no-deps --force-recreate core
@@ -930,6 +932,64 @@ With Core running, check from the host with Node.
 ```bash
 node -e "fetch('http://core.gootip.localhost:3005/api/health').then(response => { console.log(response.status); process.exitCode = response.ok ? 0 : 1; })"
 ```
+
+## Local Floci (SPEC 18)
+
+### Start Floci and run the smoke test
+
+Run these commands from `gootip-infra/` with Docker Compose, AWS CLI v2,
+`curl`, `jq`, and `zip` available. Compose reads the existing
+[`local/postgres.env`](#shared-local-postgresql-spec-13) to parse the base
+file. The smoke test itself has no database dependency.
+
+```bash
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.floci.yaml up --wait --no-deps floci
+curl --fail --silent --show-error http://127.0.0.1:4566/_floci/health
+./scripts/floci_smoke.sh
+```
+
+The host uses `http://127.0.0.1:4566`. Lambda containers use
+`http://floci:4566` on `gootip-local_default`. Floci mounts the Docker socket
+to launch the fixture runtime. Docker may pull the public Floci and Node.js 24
+runtime images on the first run. The smoke test uses synthetic data and test
+credentials, and all service requests target the emulator.
+
+Each run creates its own fixture resources. A passing run reports the captured
+SES message ID, the failed SQS message reaching the DLQ after two receives,
+and the three SES feedback types reaching the SNS subscription queue. Floci
+retains captured mail and fixture logs for inspection until it stops.
+
+### Manage just Floci
+
+Use the `floci` service name to follow logs, stop the emulator, or recreate
+its container with fresh emulator state. Compose can report Auth and Core as
+orphans when their overrides are absent. Leave those containers in place and
+use the service-specific commands below.
+
+```bash
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.floci.yaml logs --follow floci
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.floci.yaml stop floci
+docker compose --env-file local/postgres.env -f compose.local.yaml -f compose.floci.yaml up --wait --no-deps --force-recreate floci
+```
+
+### Emulator behavior for email testing
+
+- Floci 2.7.0 captures the synthetic email sent by the SQS-triggered Lambda in
+  `GET /_aws/ses`. The Compose service disables SMTP relay. AWS dev checks still
+  cover real inbox delivery.
+- The SES simulator sends produced SNS envelopes on the feedback queue.
+  `success@simulator.amazonses.com` produced `Delivery`,
+  `bounce@simulator.amazonses.com` produced a permanent `Bounce`, and
+  `complaint@simulator.amazonses.com` produced both `Delivery` and `Complaint`
+  with the same SES message ID. Correlate by message ID and event type and
+  allow both events for a single message. The simulator's permanent bounce
+  covers that classification. A temporary bounce needs a separate fixture.
+  [Floci SES documentation](https://github.com/floci-io/floci/blob/2.7.0/docs/services/ses.md#L443).
+- Floci 2.7.0 serializes invocations within each SQS event source mapping even
+  when a maximum concurrency value is set. The local configuration leaves
+  IAM enforcement disabled. Keep AWS dev checks for mapping concurrency, IAM,
+  and private connectivity.
+  [Floci Lambda documentation](https://github.com/floci-io/floci/blob/2.7.0/docs/services/lambda.md#scalingconfig-sqs-only).
 
 ## Core administrative bootstrap (SPEC 14)
 
@@ -2366,3 +2426,56 @@ SQL text/parameters, secret values, or raw sensitive errors. SPEC 07 consumes
 the Lambda log-group ARNs; SPEC 08 refines the RDS connection reserve; SPEC 10
 consumes the API log group and SNS topic handoff and owns public-runtime alarms
 and structured access-log attachment.
+
+## CMS email OTP queue
+
+`cms_otp_queue_enabled` creates a standard SQS queue and dead-letter queue with
+SQS-managed encryption, a private SQS interface endpoint in the selected
+private subnet, and an Auth-only endpoint policy and `sqs:SendMessage` grant.
+The bootstrap runtime boundary must first include the exact queue ARN. The Auth
+Lambda receives the queue URL only when `cms_otp_producer_enabled` is enabled.
+This separates infrastructure creation from the release that configures Auth.
+Staff OTP enforcement remains disabled until CMS SPEC 06 verifies the sender and
+staff addresses. The infrastructure rollout and operator IAM permissions are
+still under review.
+
+The additional interface endpoint incurs an hourly charge per Availability Zone
+and a data-processing charge. At an illustrative $0.01 per hour, one endpoint
+costs approximately $7.30 per 730-hour month before data processing, SQS requests,
+and any cross-AZ transfer. Verify the current Ohio rate before applying a dev
+plan. [AWS PrivateLink pricing](https://aws.amazon.com/privatelink/pricing/)
+
+### AWS dev CMS OTP producer check
+
+1. Confirm the reviewed dev changes are applied and the active Auth Lambda
+   version includes the producer. Verify the queue URL, private DNS on the SQS
+   endpoint, TCP 443 from Auth, and the exact `sqs:SendMessage` grant in the
+   execution role, endpoint policy, and runtime boundary. Apply the reviewed
+   Auth migrations through `000006` and keep staff OTP enforcement disabled.
+2. Use a synthetic staff fixture with a verified address and a two-factor
+   enrollment set through a reviewed fixture procedure. Sign in through the
+   existing Auth route, retain the pending cookie in the private client, and
+   call `POST /api/auth/two-factor/send-otp` through the deployed Auth Lambda.
+   Confirm the request succeeds with a masked destination.
+3. Using an authorized queue reader, correlate the test request with a message
+   on the dev queue. Verify that the JSON body contains exactly `version: 1`,
+   `type: "cms-otp-email-requested"`, and an opaque `jobId`. Record the Lambda
+   version, timestamp, queue name, and a redacted job reference. Keep request
+   credentials, cookies, codes, and email addresses out of the evidence.
+4. Record the result as SQS publication evidence. CMS SPEC 06 records SES
+   acceptance and receipt in a verified inbox before activating staff OTP.
+
+Publication from AWS dev is pending the reviewed rollout and this check.
+[Private connectivity to Amazon SQS](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-internetwork-traffic-privacy.html)
+
+#### Network resource handoff
+
+After the reviewed infrastructure plan has been applied, inspect the
+`cms_otp_endpoint_security_group_id` and `cms_otp_vpc_endpoint_id` outputs in
+the application state and confirm the IDs against the actual VPC, region,
+service name, and expected tags. Record the exact security group and endpoint
+ARNs in the reviewed bootstrap inputs for future maintenance permissions. The
+security group ID is also needed alongside the existing Auth client group ID
+for the two HTTPS rule permissions. Add exact-resource maintenance grants in a
+separate reviewed bootstrap change before narrowing or retiring the operator's
+existing foundation network permissions. No IDs are available before creation.

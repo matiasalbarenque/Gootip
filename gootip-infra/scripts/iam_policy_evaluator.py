@@ -103,7 +103,7 @@ class IsolatedRoot:
 BOOTSTRAP_CORE_STATE = IsolatedRoot(
     name="bootstrap",
     source_root=BOOTSTRAP_ROOT,
-    source_files=("iam.tf", "cicd.tf", "secrets.tf", "state.tf", "variables.tf"),
+    source_files=("iam.tf", "cicd.tf", "cms_otp_producer.tf", "secrets.tf", "state.tf", "variables.tf"),
     variables={
         "deployment_application_client_security_group_id": "sg-0123456789abcdef0",
         "deployment_db_tunnel_ami_id": "ami-0123456789abcdef0",
@@ -119,6 +119,9 @@ BOOTSTRAP_CORE_STATE = IsolatedRoot(
 # after apply. They satisfy each root's variable validations and never leave the
 # isolated temporary directory.
 FIXTURE_ACCOUNT_ID = "123456789012"
+FIXTURE_CMS_OTP_SEND_POLICY_ARN = (
+    f"arn:aws:iam::{FIXTURE_ACCOUNT_ID}:policy/gootip/bootstrap/gootip-dev-cms-otp-send"
+)
 FIXTURE_APPLICATION_SECRET_ARN = (
     f"arn:aws:secretsmanager:us-east-2:{FIXTURE_ACCOUNT_ID}:secret:gootip-auth-dev-AbC123"
 )
@@ -152,7 +155,7 @@ FIXTURE_DB_OPERATOR_SECRET_ARN = (
 BOOTSTRAP_MAXIMUM = IsolatedRoot(
     name="bootstrap-maximum",
     source_root=BOOTSTRAP_ROOT,
-    source_files=("iam.tf", "cicd.tf", "secrets.tf", "state.tf", "variables.tf"),
+    source_files=BOOTSTRAP_CORE_STATE.source_files,
     variables={
         "deployment_application_client_security_group_id": "sg-0123456789abcdef0",
         "deployment_db_tunnel_ami_id": "ami-0123456789abcdef0",
@@ -171,6 +174,7 @@ BOOTSTRAP_MAXIMUM = IsolatedRoot(
     },
     substitutions={
         "aws_secretsmanager_secret.application[0].arn": json.dumps(FIXTURE_APPLICATION_SECRET_ARN),
+        "aws_iam_policy.cms_otp_send[0].arn": json.dumps(FIXTURE_CMS_OTP_SEND_POLICY_ARN),
     },
 )
 
@@ -180,7 +184,7 @@ BOOTSTRAP_MAXIMUM = IsolatedRoot(
 BOOTSTRAP_STANDING = IsolatedRoot(
     name="bootstrap-standing",
     source_root=BOOTSTRAP_ROOT,
-    source_files=("iam.tf", "cicd.tf", "secrets.tf", "state.tf", "variables.tf"),
+    source_files=BOOTSTRAP_CORE_STATE.source_files,
     variables={
         "deployment_application_client_security_group_id": "sg-0123456789abcdef0",
         "deployment_db_tunnel_ami_id": "ami-0123456789abcdef0",
@@ -196,9 +200,14 @@ BOOTSTRAP_STANDING = IsolatedRoot(
         "db_operator_secret_arn": FIXTURE_DB_OPERATOR_SECRET_ARN,
         "secrets_manager_kms_key_arn": FIXTURE_SECRETS_MANAGER_KMS_KEY_ARN,
     },
-    substitutions={
-        "aws_secretsmanager_secret.application[0].arn": json.dumps(FIXTURE_APPLICATION_SECRET_ARN),
-    },
+    substitutions=BOOTSTRAP_MAXIMUM.substitutions,
+)
+
+# Check the OTP preparation grant separately from the standing policy split.
+BOOTSTRAP_CMS_OTP_PRODUCER = replace(
+    BOOTSTRAP_MAXIMUM,
+    name="bootstrap-cms-otp-producer",
+    variables={**BOOTSTRAP_MAXIMUM.variables, "cms_otp_producer_policy_preparation_enabled": "true"},
 )
 
 # Render the optional human credential-operation roles separately so their
@@ -395,7 +404,7 @@ def render_plans(isolated_roots: list[IsolatedRoot]) -> dict[str, dict[str, Any]
                 ],
                 cwd=directory,
                 check=True,
-                env=plugin_cache_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                env=plugin_cache_env(), stdout=subprocess.DEVNULL,
             )
             for root in roots:
                 _run_terraform_plan(directory, root.variables, initialize=False)
@@ -449,7 +458,7 @@ def _run_terraform_plan(directory: Path, variables: Mapping[str, str], *, initia
             ],
             cwd=directory,
             check=True,
-            env=plugin_cache_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            env=plugin_cache_env(), stdout=subprocess.DEVNULL,
         )
     command = ["terraform", "plan", "-refresh=false", "-out=policy.tfplan"]
     command.extend(f"-var={name}={value}" for name, value in variables.items())
@@ -458,7 +467,6 @@ def _run_terraform_plan(directory: Path, variables: Mapping[str, str], *, initia
         cwd=directory,
         check=True,
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
     )
 
 

@@ -17,6 +17,7 @@ export const validEnv: AppEnv = {
   POSTGRES_DB_NAME: 'gootip',
   AUTH_PG_POOL_MAX: 2,
   AUTH_RATE_LIMIT_ENABLED: 'true',
+  AUTH_CMS_OTP_REQUIRED: 'false',
   AUTH_RATE_LIMIT_RULES:
     '/sign-in/*:10:3,/sign-up/*:10:3,/request-password-reset:60:3,/forget-password/*:60:3',
   POSTGRES_DB_USER: 'user',

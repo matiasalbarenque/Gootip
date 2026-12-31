@@ -671,6 +671,12 @@ data "aws_iam_policy_document" "application_runtime_boundary" {
   # This boundary is attached only after the later exact-secret and runtime-role
   # handoff. Until then it blocks every listed escalation and control-plane path.
   statement {
+    sid       = "AllowCmsOtpQueueSend"
+    effect    = "Allow"
+    actions   = ["sqs:SendMessage"]
+    resources = ["arn:${data.aws_partition.current.partition}:sqs:${var.aws_region}:${var.aws_account_id}:${var.project}-${var.env}-cms-otp"]
+  }
+  statement {
     sid    = "DenyIamAndStsEscalation"
     effect = "Deny"
     actions = [
@@ -4048,6 +4054,17 @@ data "aws_iam_policy_document" "bootstrap_role_policy_lifecycle" {
 # returns the retained core to its final shape.
 data "aws_iam_policy_document" "bootstrap_policy_admin_permissions" {
   source_policy_documents = [data.aws_iam_policy_document.bootstrap_role_policy_lifecycle.json]
+
+  dynamic "statement" {
+    for_each = var.cms_otp_producer_policy_preparation_enabled ? [local.cms_otp_send_policy_arn] : []
+
+    content {
+      sid       = "PrepareExactCmsOtpSendPolicy"
+      effect    = "Allow"
+      actions   = ["iam:CreatePolicy", "iam:GetPolicy", "iam:GetPolicyVersion", "iam:TagPolicy"]
+      resources = [statement.value]
+    }
+  }
 
   statement {
     sid     = "ManageExactSplitPolicyTags"

@@ -684,3 +684,25 @@ variable "monthly_cost_budget_actual_threshold_percent" {
     error_message = "monthly_cost_budget_actual_threshold_percent must be greater than 0 and at most 100."
   }
 }
+
+variable "cms_otp_queue_enabled" {
+  description = "Create the private CMS email OTP queue and SQS interface endpoint."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.cms_otp_queue_enabled || var.application_runtime_deployment_enabled
+    error_message = "The CMS OTP queue requires the Auth runtime to be enabled."
+  }
+}
+
+variable "cms_otp_producer_enabled" {
+  description = "Configure Auth to publish CMS OTP jobs to the provisioned queue."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.cms_otp_producer_enabled || var.cms_otp_queue_enabled
+    error_message = "The CMS OTP producer requires the queue infrastructure."
+  }
+}

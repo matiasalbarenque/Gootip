@@ -4,7 +4,7 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthGuard } from '../src/config/auth/auth.guard.js';
 import {
@@ -38,6 +38,7 @@ const createReflector = (isPublic = false, roles?: string[]) =>
   }) as unknown as Reflector;
 
 describe('AuthGuard', () => {
+  afterEach(() => vi.unstubAllEnvs());
   it('allows public routes without a principal', () => {
     const guard = new AuthGuard(createReflector(true));
 
@@ -72,6 +73,7 @@ describe('AuthGuard', () => {
   it.each([ROLES.EDITOR, ROLES.ADMIN])(
     'allows %s for declared roles',
     (role) => {
+      vi.stubEnv('CORE_CMS_OTP_REQUIRED', 'false');
       const guard = new AuthGuard(
         createReflector(false, [ROLES.EDITOR, ROLES.ADMIN]),
       );
@@ -79,6 +81,35 @@ describe('AuthGuard', () => {
       expect(
         guard.canActivate(createContext({ subject: 'member-1', role })),
       ).toBe(true);
+    },
+  );
+
+  it.each([ROLES.EDITOR, ROLES.ADMIN])(
+    'requires verified email OTP for %s when enabled',
+    (role) => {
+      vi.stubEnv('CORE_CMS_OTP_REQUIRED', 'true');
+      const guard = new AuthGuard(
+        createReflector(false, [ROLES.EDITOR, ROLES.ADMIN]),
+      );
+      const principal = { subject: 'member-1', role };
+
+      expect(() => guard.canActivate(createContext(principal))).toThrow(
+        ForbiddenException,
+      );
+      expect(
+        guard.canActivate(
+          createContext({ ...principal, emailOtpVerified: true }),
+        ),
+      ).toBe(true);
+      expect(() =>
+        guard.canActivate(
+          createContext({
+            subject: 'customer',
+            role: ROLES.USER,
+            emailOtpVerified: true,
+          }),
+        ),
+      ).toThrow(ForbiddenException);
     },
   );
 });

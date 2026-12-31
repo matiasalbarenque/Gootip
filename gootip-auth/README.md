@@ -143,6 +143,108 @@ registered callback across that routing. [Better Auth cookie guidance](https://b
    `/login`. A local account with role `user` should see the access-denied
    notice after sign-in.
 
+#### CMS email OTP plugin contract
+
+The [CMS SPEC 05](../gootip-front-cms/specs/05-cms-email-otp.md) compatibility
+check used `better-auth` and `@better-auth/oauth-provider` `1.7.20` with a
+synthetic staff account and disposable PostgreSQL. The probe configured
+`twoFactor` before the OAuth provider, a 600-second challenge cookie, and
+six-digit OTPs with a five-minute lifetime and `storeOTP: 'encrypted'`.
+
+1. Start `/oauth2/authorize` with `Accept: application/json` and retain the
+   signed query from the login URL. The signed query has a ten-minute lifetime
+   from OAuth initiation. Send it as `oauth_query` to `POST /sign-in/email`.
+   An enrolled account gets `twoFactorRedirect: true`, an `otp` method, and
+   a pending challenge cookie. The two-factor after hook deletes the initial
+   session and clears `newSession` before downstream hooks run. During the
+   challenge, `/get-session` returns `null` and silent authorization returns
+   `login_required` without an authorization code.
+2. Send `POST /two-factor/send-otp` with the pending cookie. The plugin writes
+   the encrypted OTP before calling `sendOTP`. A rejected asynchronous
+   `sendOTP` callback is logged by the plugin, while the endpoint still
+   returns HTTP 200 with `{ "status": true }` and the challenge stays pending.
+   The SQS integration needs to surface publication failure separately so
+   the CMS can retry and report acceptance only after SQS accepts the job.
+3. Send `POST /two-factor/verify-otp` with the cookie, code, and original
+   `oauth_query`. Both OTP endpoints reject direct requests without a session
+   or pending cookie. An incorrect code leaves the sign-in pending. A correct
+   code creates a session before the OAuth after hook runs. The JSON redirect
+   contains an authorization code at the original callback with the original
+   state and Auth issuer. The original PKCE verifier exchanges that code for an
+   access token.
+
+These results describe an enrolled account on the credential sign-in path.
+SPEC 05 adds the staff policy for existing sessions and privileged token
+issuance across OAuth clients. [Better Auth two-factor plugin](https://better-auth.com/docs/plugins/2fa) · [Better Auth OAuth provider](https://better-auth.com/docs/plugins/oauth-provider)
+
+The [CMS OTP integration suite](test/cms-otp.integration.spec.ts) exercises
+the reviewed migrations and reads published fixture codes from an in-process
+test mailbox. To run it, set `AUTH_CMS_OTP_TEST_DATABASE_URL` to the local
+`gootip_local_admin` URL for a fresh, empty `gootip_test_cms_otp` database,
+then run `pnpm test:integration:cms-otp`. Start [local Floci](../gootip-infra/README.md#local-floci-spec-18)
+and set `AUTH_CMS_OTP_TEST_FLOCI=true` to exercise the actual SQS publisher
+against a temporary standard queue. The queue message contains only `version`,
+`type`, and `jobId`.
+
+For host Auth, set `AUTH_CMS_OTP_QUEUE_URL` and use
+`AUTH_CMS_OTP_SQS_ENDPOINT=http://127.0.0.1:4566` for Floci. For containerized
+Auth, use `AUTH_CMS_OTP_SQS_ENDPOINT=http://floci:4566`. The emulator uses
+explicit synthetic credentials. In AWS, Auth uses the runtime's AWS credentials
+and the configured HTTPS queue URL. The sign-in response stays pending when
+publication fails, and retries reuse the stored job ID until it expires.
+
+For local staff enforcement, apply the reviewed Auth migrations through
+`000006`, configure a delivery publisher, and set `AUTH_CMS_OTP_REQUIRED=true`
+in Auth and `CORE_CMS_OTP_REQUIRED=true` in Core. A verified email is required
+before staff can complete sign-in. Auth records OTP proof on the new session
+and issues the `gootip_email_otp: email_otp` claim for privileged Core access.
+Staff OAuth JWTs use a resource indicator. For staff refresh requests send the
+resource explicitly. The storefront `user` flow keeps its existing grants.
+Leave both switches disabled in AWS dev until CMS SPEC 06 verifies delivery.
+
+#### Walk through CMS email OTP locally
+
+1. Start [local Floci](../gootip-infra/README.md#local-floci-spec-18) and use a
+   fresh, empty `gootip_test_cms_otp` database on loopback. Set
+   `AUTH_CMS_OTP_TEST_DATABASE_URL` in the private terminal as described above.
+   The suite applies the reviewed Auth migrations and creates synthetic users.
+2. From `gootip-auth/`, run the suite with the Floci case enabled.
+
+   ```bash
+   AUTH_CMS_OTP_TEST_FLOCI=true pnpm test:integration:cms-otp
+   ```
+
+3. The suite retrieves fixture codes from the test mailbox in process and
+   submits them to Auth. Check that password-only staff access stays pending,
+   a verified session can renew silently, and sign-out or expiry requires a
+   fresh sign-in. The Floci case reads the temporary queue and checks that
+   only the opaque event fields were published.
+4. For a browser walkthrough, use the [local CMS OAuth setup](#local-cms-oauth-client)
+   and the local enforcement settings above. Use synthetic `admin` and `editor`
+   accounts with verified addresses and a delivery path that gives those
+   fixtures access to their codes. The in-process mailbox in this suite is
+   scoped to the test runner. The browser walkthrough with actual email capture
+   depends on the worker in CMS SPEC 06.
+
+#### Recover staff access after loss of an inbox
+
+1. An authorized administrator verifies the user's identity through an
+   independent channel and confirms the replacement address with the user.
+2. Update the address and verify ownership through the existing administrative
+   workflow or a reviewed operator procedure. Pause recovery if ownership
+   cannot be verified.
+3. Revoke all existing Auth sessions and OAuth grants for the account. Include
+   refresh tokens and confirm an old session cannot renew access. Account for
+   the remaining lifetime of previously issued access JWTs before treating
+   access as fully cut over.
+4. Have the user complete a new password and email OTP sign-in. Confirm the new
+   inbox receives the code and the resulting session can access the CMS with
+   the expected role. Record the recovery outcome without copying credentials,
+   verification codes, or tokens into the support record.
+
+For the AWS dev producer check, follow the
+[infrastructure runbook](../gootip-infra/README.md#aws-dev-cms-otp-producer-check).
+
 ## Authentication
 
 Enabled features:

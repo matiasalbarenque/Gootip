@@ -200,3 +200,38 @@ run "core_activation_uses_jwt_and_independent_private_runtime" {
     error_message = "Core must have exact secret access, private destination-only egress, native logs, and runtime alarms."
   }
 }
+
+run "cms_otp_queue_uses_private_scoped_producer" {
+  command = plan
+
+  variables {
+    aws_account_id                               = "123456789012"
+    rds_final_snapshot_identifier                = "gootip-dev-final"
+    alarm_notification_email                     = "operator@example.com"
+    rds_max_connections                          = 81
+    monthly_cost_budget_usd                      = 10
+    monthly_cost_budget_actual_threshold_percent = 80
+    application_runtime_deployment_enabled       = true
+    cms_otp_queue_enabled                        = true
+    app_secret_arn                               = "arn:aws:secretsmanager:us-east-2:123456789012:secret:gootip-auth-dev-AbCd12"
+    auth_runtime_secret_arn                      = "arn:aws:secretsmanager:us-east-2:123456789012:secret:gootip-dev-auth-runtime-AbCd12"
+    application_runtime_boundary_arn             = "arn:aws:iam::123456789012:policy/gootip/bootstrap/GootipApplicationRuntimeBoundary"
+    better_auth_url                              = "https://auth.example.test"
+  }
+
+  assert {
+    condition = (
+      aws_sqs_queue.cms_otp[0].name == "gootip-dev-cms-otp" &&
+      aws_sqs_queue.cms_otp[0].sqs_managed_sse_enabled &&
+      aws_sqs_queue.cms_otp_dead_letter[0].sqs_managed_sse_enabled &&
+      aws_vpc_endpoint.cms_otp_sqs[0].private_dns_enabled &&
+      aws_vpc_endpoint.cms_otp_sqs[0].service_name == "com.amazonaws.us-east-2.sqs" &&
+      aws_vpc_security_group_ingress_rule.cms_otp_from_auth[0].from_port == 443 &&
+      aws_vpc_security_group_egress_rule.auth_to_cms_otp[0].to_port == 443 &&
+      length(aws_iam_role_policy_attachment.cms_otp_send) == 0 &&
+      !contains(keys(aws_lambda_function.gootip_auth[0].environment[0].variables), "AUTH_CMS_OTP_QUEUE_URL") &&
+      !contains(keys(aws_lambda_function.gootip_auth[0].environment[0].variables), "AUTH_CMS_OTP_REQUIRED")
+    )
+    error_message = "CMS OTP requires encrypted queues, private HTTPS, scoped Auth access, and disabled staff enforcement."
+  }
+}

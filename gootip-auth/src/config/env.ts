@@ -45,6 +45,15 @@ const envSchema = z
         .refine((value) => !value.includes('#'))
         .optional(),
     ),
+    AUTH_CMS_OTP_REQUIRED: z.enum(['true', 'false']).default('false'),
+    AUTH_CMS_OTP_QUEUE_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.url().optional(),
+    ),
+    AUTH_CMS_OTP_SQS_ENDPOINT: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.enum(['http://127.0.0.1:4566', 'http://floci:4566']).optional(),
+    ),
     FRONTEND_URL: z.url(),
     ADDITIONAL_FRONTEND_URLS: additionalFrontendURLsSchema,
     SECRET_ARN: optionalNonEmptyString,
@@ -59,6 +68,27 @@ const envSchema = z
     message: 'DB_RUNTIME_SECRET_ARN must be set when SECRET_ARN is set.',
     path: ['DB_RUNTIME_SECRET_ARN'],
   })
+  .refine(
+    (env) =>
+      !env.AUTH_CMS_OTP_SQS_ENDPOINT ||
+      (env.AUTH_CMS_OTP_QUEUE_URL && !env.SECRET_ARN),
+    {
+      message:
+        'The local SQS endpoint requires a queue URL and is unavailable in Lambda.',
+      path: ['AUTH_CMS_OTP_SQS_ENDPOINT'],
+    },
+  )
+  .refine(
+    (env) =>
+      !env.AUTH_CMS_OTP_QUEUE_URL ||
+      env.AUTH_CMS_OTP_SQS_ENDPOINT ||
+      env.AUTH_CMS_OTP_QUEUE_URL.startsWith('https://'),
+    {
+      message:
+        'The CMS OTP queue URL must use HTTPS outside the local emulator.',
+      path: ['AUTH_CMS_OTP_QUEUE_URL'],
+    },
+  )
   .refine(
     (env) => env.POSTGRES_SSL_MODE !== 'verify-full' || env.POSTGRES_CA_PATH,
     {
