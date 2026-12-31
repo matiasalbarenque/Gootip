@@ -1,6 +1,6 @@
 # SPEC 05 — CMS email verification and SQS publishing
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** [CMS SPEC 02](02-better-auth-cms-client.md), [CMS SPEC 04](04-better-auth-silent-session.md), [Infra SPEC 04](../../gootip-infra/specs/04-private-postgres-migrations.md), [Infra SPEC 08](../../gootip-infra/specs/08-api-traffic-and-shared-auth-rate-limiting.md), and [Infra SPEC 18](../../gootip-infra/specs/18-local-floci-aws-emulator.md).
 > **Date:** 2026-12-29
 > **Objective:** Require a one-time email code for new staff CMS sessions and publish delivery jobs to Amazon SQS.
@@ -59,6 +59,17 @@ This is the first spec in the CMS email verification series. Implementation span
 - [ ] The local Auth SQS producer delivers an opaque `CmsOtpEmailRequestedV1` job to Floci. The test reads the queue to verify that it contains only `version`, `type`, and `jobId`.
 - [ ] Auth publishes a test job to the AWS dev queue through private HTTPS using its own role, with permission scoped to that queue. The local automated suite covers the full sign-in flow using the mail capture path.
 - [ ] Relevant CMS, Auth, Core, migration, and Terraform checks pass. The dev walkthrough captures redacted SQS publication evidence. Staff enforcement in AWS dev is gated on SPEC 06.
+
+## Dev release verification
+
+The synthetic dev sign-in verified that the delivery record and the SQS message
+shared the same opaque job ID. The reviewed activation confirmed Auth stable
+version 3 and Core stable version 2, validated both migration histories without
+applying SQL, and passed the authenticated Core smoke using the storefront OAuth
+flow. The workflow promoted the release after verification, and an independent
+AWS read confirmed the active record matches both aliases. Staff OTP remains
+disabled in dev until SPEC 06 verifies email delivery.
+[Dev activation run](https://github.com/matiasalbarenque/Gootip/actions/runs/53037884978)
 
 ## Decisions
 
