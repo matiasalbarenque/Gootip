@@ -108,6 +108,95 @@ class PrivateSavedPlanReviewTests(unittest.TestCase):
                 run.call_args.kwargs["cwd"], repo.resolve() / "gootip-infra"
             )
 
+    def test_activation_review_accepts_main_plan_commit_and_candidate_commit(self):
+        plan_commit = "8" * 40
+        candidate_commit = "9" * 40
+        candidate_sha = "a" * 64
+        candidate_key = (
+            f"releases/dev/candidates/{candidate_commit}/53007481585/"
+            f"{candidate_sha}.json"
+        )
+        args = [
+            "review",
+            "--run-id",
+            "53030769570",
+            "--plan-name",
+            "cms05-review-53007481585",
+            "--phase",
+            "activate",
+            "--commit",
+            plan_commit,
+            "--candidate-key",
+            candidate_key,
+            "--candidate-version",
+            "XnLx3uTu41z7pUKhIBzYwzwvfTTEEAfj",
+            "--candidate-sha256",
+            candidate_sha,
+            "--repo-root",
+            ".",
+        ]
+        plan = {"terraform_version": "1.17.1"}
+        now = datetime.now(UTC)
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            args[args.index("--repo-root") + 1] = str(repo)
+            (repo / "gootip-infra").mkdir()
+            lock = repo / "gootip-infra/.terraform.lock.hcl"
+            lock.write_text("provider lock fixture")
+            record = {
+                "configuration_sha256": "configuration",
+                "provider_lock_sha256": private_plan.sha256(lock),
+                "created_at": now.isoformat(),
+                "expires_at": (now + timedelta(hours=1)).isoformat(),
+                "terraform_version": "1.17.1",
+            }
+
+            def read_object(key, destination):
+                if destination.name == "terraform.tfplan":
+                    destination.write_bytes(b"private plan")
+                else:
+                    destination.write_text(
+                        json.dumps(
+                            record if destination.name == "plan-record.json" else plan
+                        )
+                    )
+                return "version", "a" * 64
+
+            with (
+                mock.patch.object(sys, "argv", args),
+                mock.patch.object(
+                    private_plan, "read_exact_object", side_effect=read_object
+                ),
+                mock.patch.object(private_plan, "verify_artifact_links"),
+                mock.patch.object(
+                    private_plan.review,
+                    "configuration_sha256",
+                    return_value="configuration",
+                ),
+                mock.patch.object(private_plan.review, "verify_plan"),
+                mock.patch.object(
+                    private_plan, "safe_summary", return_value="review complete"
+                ),
+                mock.patch.object(
+                    private_plan.subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess([], 0, json.dumps(plan)),
+                ),
+                mock.patch("builtins.print"),
+            ):
+                self.assertEqual(private_plan.main(), 0)
+
+    def test_prepare_review_rejects_candidate_commit_different_from_plan_commit(self):
+        args = review_arguments(".")
+        args[args.index(EXPECTED.commit)] = "8" * 40
+        with (
+            mock.patch.object(sys, "argv", args),
+            mock.patch("builtins.print"),
+            redirect_stderr(StringIO()),
+            self.assertRaises(SystemExit),
+        ):
+            private_plan.main()
+
     def test_current_object_read_uses_getobject_and_retains_version_and_hash(self):
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / "terraform.tfplan"

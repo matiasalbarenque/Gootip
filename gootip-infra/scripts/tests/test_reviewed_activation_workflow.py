@@ -11,18 +11,40 @@ class ReviewedActivationWorkflowTests(unittest.TestCase):
         self.assertIn("environment: dev", job)
         self.assertIn("inputs.mode == 'apply_reviewed_activation'", job)
         self.assertIn("needs: validate", job)
-        self.assertIn("Zd04rF29GPu0WV7MFoJH03W2zqUsvLsm", job)
-        self.assertIn("DhPzZsbUD9_0XT9jJqn3USU2GLw.5ogm", job)
+        self.assertIn('PLAN_ID: cms05-review-53007481585', job)
+        self.assertIn('PLAN_RUN_ID: "53030769570"', job)
+        self.assertIn("t3h26v_FqyN0ROCOxGVtwKFaD39eo6eh", job)
+        self.assertIn("89NRCQeTi5UJny3RfFVBF3sd5zoPBtMk", job)
         self.assertIn(
-            "6b7b3a86149516f9f2c98ef7f8771271cb567b95617ec083d19d194da767dd50", job
+            "99e21ada94d81f49bacb2c1e1532457762179dc908ed03cb525df63ca1f4cfe6", job
         )
         self.assertIn('--expected-commit-sha "$PLAN_COMMIT_SHA"', job)
-        self.assertIn("b1e29e75425d1340e36e28b686da513b090ac4d3", job)
-        self.assertIn("a49616a69cde3dbab6c6713330f93cf6bd2ad22e", job)
+        self.assertIn("85764efe6807a89d20ea53061e82943471f5d8ee", job)
+        self.assertIn("36ad8873d9005ac3da0bd3467635c8ab5c01c2e8", job)
+        self.assertIn('AUTH_STABLE_VERSION: "3"', job)
+        self.assertIn('CORE_STABLE_VERSION: "2"', job)
+        self.assertIn('AUTH_RUNNER_VERSION: "7"', job)
+        self.assertIn('CORE_RUNNER_VERSION: "5"', job)
+        self.assertIn("verify_release_state.py pointer", job)
+        self.assertIn("verify_release_state.py snapshot", job)
+        self.assertNotIn("verify_release_state.py preflight", job)
+        self.assertIn(
+            "gootip-infra/releases/dev/evidence/cms05-post-prepare-validation.json",
+            job,
+        )
+        self.assertIn(
+            'address: "aws_lambda_alias.gootip_core_stable[0]", actions: ["update"]',
+            job,
+        )
+        self.assertIn(".change.before.function_version == \"1\"", job)
+        self.assertIn(".change.after.function_version == \"2\"", job)
+        self.assertIn(
+            ".change.before.function_version == \"3\"",
+            job,
+        )
         self.assertNotIn("migration_protocol.py", job)
         self.assertNotIn("terraform -chdir=gootip-infra plan", job)
         self.assertIn("--expected-state-serial", job)
-        self.assertIn("| length == 0", job)
         for name in ("prepare-plan", "prepare", "activate-plan", "activate"):
             self.assertIn("inputs.mode == 'full_deploy'", job_section(name))
 
