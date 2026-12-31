@@ -174,10 +174,19 @@ jobs:
             [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
             if [[ "$CANDIDATE_COMMIT_SHA" != "$GITHUB_SHA" ]]; then
               [[ "$PLAN_PHASE" == activate ]]
-              [[ "$CANDIDATE_COMMIT_SHA" == a49616a69cde3dbab6c6713330f93cf6bd2ad22e ]]
-              [[ "$CANDIDATE_KEY" == releases/dev/candidates/a49616a69cde3dbab6c6713330f93cf6bd2ad22e/47434083168/4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2.json ]]
-              [[ "$CANDIDATE_VERSION_ID" == Y4zooPwcz9lTJqbMYQhzwWktFdF.xDSB ]]
-              [[ "$CANDIDATE_SHA256" == 4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2 ]]
+              if [[ "$CANDIDATE_COMMIT_SHA" == a49616a69cde3dbab6c6713330f93cf6bd2ad22e ]]; then
+                [[ "$CANDIDATE_KEY" == releases/dev/candidates/a49616a69cde3dbab6c6713330f93cf6bd2ad22e/47434083168/4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2.json ]]
+                [[ "$CANDIDATE_VERSION_ID" == Y4zooPwcz9lTJqbMYQhzwWktFdF.xDSB ]]
+                [[ "$CANDIDATE_SHA256" == 4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2 ]]
+              elif [[ "$CANDIDATE_COMMIT_SHA" == 36ad8873d9005ac3da0bd3467635c8ab5c01c2e8 ]]; then
+                [[ "$CANDIDATE_KEY" == releases/dev/candidates/36ad8873d9005ac3da0bd3467635c8ab5c01c2e8/53007481585/252a9f193d8b80ee9b98a118362131e16fa8aefa16ba028ac307fe3598f9de03.json ]]
+                [[ "$CANDIDATE_VERSION_ID" == XnLx3uTu41z7pUKhIBzYwzwvfTTEEAfj ]]
+                [[ "$CANDIDATE_SHA256" == 252a9f193d8b80ee9b98a118362131e16fa8aefa16ba028ac307fe3598f9de03 ]]
+                [[ "$INPUT_AUTH_STABLE_VERSION" == 3 ]]
+                [[ "$INPUT_CORE_STABLE_VERSION" == 2 ]]
+              else
+                false
+              fi
             fi
           fi
           if [[ "$PLAN_PHASE" == activate ]]; then

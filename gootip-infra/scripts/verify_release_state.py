@@ -106,6 +106,44 @@ def snapshot_stable_aliases() -> dict:
     }
 
 
+def verify_active_pointer_precondition(
+    candidate: dict,
+    baseline: dict,
+    baseline_sha256: str,
+    active: dict | None,
+    active_version_id: str | None,
+    active_etag: str | None,
+    active_sha256: str | None,
+) -> dict:
+    if candidate.get("record_type") != "candidate_release":
+        raise ReleaseStateError("input is not a candidate release")
+    if candidate.get("adopted_baseline_sha256") != baseline_sha256:
+        raise ReleaseStateError("candidate references a different adopted baseline")
+    if active is None:
+        if (
+            candidate.get("previous_active_record_version_id") is not None
+            or candidate.get("previous_active_record_etag") is not None
+            or candidate.get("previous_active_record_sha256") is not None
+        ):
+            raise ReleaseStateError(
+                "candidate was published against a different active pointer"
+            )
+    elif (
+        candidate.get("previous_active_record_version_id") != active_version_id
+        or candidate.get("previous_active_record_etag") != active_etag
+        or candidate.get("previous_active_record_sha256") != active_sha256
+    ):
+        raise ReleaseStateError(
+            "candidate was published against a stale active pointer"
+        )
+    return {
+        "active_record_version_id": active_version_id,
+        "active_record_etag": active_etag,
+        "active_record_sha256": active_sha256,
+        "baseline_sha256": baseline_sha256,
+    }
+
+
 def verify_candidate_precondition(
     candidate: dict,
     baseline: dict,
@@ -220,6 +258,10 @@ def main() -> int:
     preflight.add_argument("--candidate", type=Path, required=True)
     preflight.add_argument("--baseline", type=Path, required=True)
     preflight.add_argument("--output", type=Path, required=True)
+    pointer = sub.add_parser("pointer")
+    pointer.add_argument("--candidate", type=Path, required=True)
+    pointer.add_argument("--baseline", type=Path, required=True)
+    pointer.add_argument("--output", type=Path, required=True)
     aliases = sub.add_parser("aliases")
     aliases.add_argument("--candidate", type=Path, required=True)
     aliases.add_argument("--expected-auth-version", required=True)
@@ -234,7 +276,20 @@ def main() -> int:
             args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
             return 0
         candidate = json.loads(args.candidate.read_text())
-        if args.command == "preflight":
+        if args.command == "pointer":
+            baseline, baseline_sha = publisher.read_adopted_baseline(args.baseline)
+            active, active_version, active_etag, active_sha = read_active_pointer()
+            result = verify_active_pointer_precondition(
+                candidate,
+                baseline,
+                baseline_sha,
+                active,
+                active_version,
+                active_etag,
+                active_sha,
+            )
+            args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        elif args.command == "preflight":
             baseline, baseline_sha = publisher.read_adopted_baseline(args.baseline)
             active, active_version, active_etag, active_sha = read_active_pointer()
             result = verify_candidate_precondition(

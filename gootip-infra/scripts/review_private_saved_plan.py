@@ -75,7 +75,7 @@ def verify_artifact_links(
         raise ValueError("saved plan artifacts are not linked by the review record")
     if (
         record.get("plan_id") != f"{expected.plan_name}-{expected.run_id}"
-        or record.get("phase") != "prepare"
+        or record.get("phase") != getattr(expected, "phase", "prepare")
         or record.get("commit_sha") != expected.commit
         or record.get("candidate_record_key") != expected.candidate_key
         or record.get("candidate_record_version") != expected.candidate_version
@@ -139,7 +139,11 @@ def safe_summary(
     plan: dict[str, Any],
     record: dict[str, Any],
     object_proofs: dict[str, tuple[str, str]],
+    *,
+    phase: str = "prepare",
 ) -> str:
+    if phase not in {"prepare", "activate"}:
+        raise ValueError("unsupported saved plan review phase")
     changes = []
     by_address = {
         item.get("address"): item.get("change", {})
@@ -156,53 +160,94 @@ def safe_summary(
             f"{', '.join(f'`{field}`' for field in fields) or 'none'}."
         )
 
-    unchanged_aliases = []
-    for address in sorted(STABLE_ALIASES):
-        change = by_address.get(address)
-        if (
-            not isinstance(change, dict)
-            or change.get("actions") != ["no-op"]
-            or change.get("before") != change.get("after")
-        ):
-            raise ValueError("stable alias preservation could not be verified")
-        unchanged_aliases.append(f"`{address}`")
-
-    unchanged_applications = []
-    code_publications = []
-    for address in sorted(APPLICATION_FUNCTIONS):
-        change = by_address.get(address)
-        if not isinstance(change, dict):
-            raise ValueError(
-                "stable application preservation could not be verified"
+    scope_lines: list[str] = []
+    if phase == "activate":
+        stable_aliases = []
+        for address in sorted(STABLE_ALIASES):
+            change = by_address.get(address)
+            if not isinstance(change, dict):
+                raise ValueError("stable alias activation could not be verified")
+            if (
+                change.get("actions") == ["no-op"]
+                and change.get("before") == change.get("after")
+            ):
+                stable_aliases.append(f"`{address}` unchanged")
+                continue
+            fields = modified_fields(change.get("before"), change.get("after"))
+            if (
+                change.get("actions") != ["update"]
+                or fields != ["function_version"]
+            ):
+                raise ValueError("stable alias activation exceeds version update")
+            stable_aliases.append(
+                f"`{address}` update (modified fields: `function_version`)"
             )
-        if (
-            change.get("actions") == ["no-op"]
-            and change.get("before") == change.get("after")
-        ):
+        for address, change in by_address.items():
+            actions = change.get("actions", [])
+            if actions in ([], ["no-op"], ["read"]):
+                continue
+            if address not in STABLE_ALIASES:
+                raise ValueError("activation plan exceeds stable alias scope")
+        unchanged_applications = []
+        for address in sorted(APPLICATION_FUNCTIONS):
+            change = by_address.get(address)
+            if (
+                not isinstance(change, dict)
+                or change.get("actions") != ["no-op"]
+                or change.get("before") != change.get("after")
+            ):
+                raise ValueError(
+                    "application functions must remain unchanged during activation"
+                )
             unchanged_applications.append(f"`{address}`")
-            continue
-        fields = set(modified_fields(change.get("before"), change.get("after")))
-        if (
-            change.get("actions") != ["update"]
-            or not fields
-            or "source_code_hash" not in fields
-            or not fields <= APPLICATION_CODE_PUBLICATION_FIELDS
-        ):
-            raise ValueError(
-                "stable application update exceeds code publication"
-            )
-        code_publications.append(
-            f"`{address}` (modified fields: "
-            + ", ".join(f"`{field}`" for field in sorted(fields))
-            + ")"
-        )
+        scope_lines = [
+            "- Stable alias activation: " + "; ".join(stable_aliases) + ".",
+            "- Application functions unchanged: "
+            + ", ".join(unchanged_applications)
+            + ".",
+        ]
+    else:
+        unchanged_aliases = []
+        for address in sorted(STABLE_ALIASES):
+            change = by_address.get(address)
+            if (
+                not isinstance(change, dict)
+                or change.get("actions") != ["no-op"]
+                or change.get("before") != change.get("after")
+            ):
+                raise ValueError("stable alias preservation could not be verified")
+            unchanged_aliases.append(f"`{address}`")
 
-    return "\n".join(
-        [
-            f"- Binary SHA-256: `{record['plan_sha256']}`",
-            f"- Expires: `{record['expires_at']}`",
-            "- Terraform actions:",
-            *(changes or ["- none"]),
+        unchanged_applications = []
+        code_publications = []
+        for address in sorted(APPLICATION_FUNCTIONS):
+            change = by_address.get(address)
+            if not isinstance(change, dict):
+                raise ValueError(
+                    "stable application preservation could not be verified"
+                )
+            if (
+                change.get("actions") == ["no-op"]
+                and change.get("before") == change.get("after")
+            ):
+                unchanged_applications.append(f"`{address}`")
+                continue
+            fields = set(modified_fields(change.get("before"), change.get("after")))
+            if (
+                change.get("actions") != ["update"]
+                or not fields
+                or "source_code_hash" not in fields
+                or not fields <= APPLICATION_CODE_PUBLICATION_FIELDS
+            ):
+                raise ValueError(
+                    "stable application update exceeds code publication"
+                )
+            code_publications.append(
+                f"`{address}` (modified fields: "
+                + ", ".join(f"`{field}`" for field in sorted(fields))
+                + ")"
+            )
+        scope_lines = [
             "- Stable aliases unchanged: " + ", ".join(unchanged_aliases) + ".",
             *(
                 [
@@ -222,6 +267,15 @@ def safe_summary(
                 if unchanged_applications
                 else []
             ),
+        ]
+
+    return "\n".join(
+        [
+            f"- Binary SHA-256: `{record['plan_sha256']}`",
+            f"- Expires: `{record['expires_at']}`",
+            "- Terraform actions:",
+            *(changes or ["- none"]),
+            *scope_lines,
             (
                 f"- Candidate: `{record['candidate_record_key']}`; VersionId "
                 f"`{record['candidate_record_version']}`; SHA-256 "
@@ -253,6 +307,9 @@ def main() -> int:
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--repo-root", type=Path, required=True)
     parser.add_argument("--plan-name", required=True)
+    parser.add_argument(
+        "--phase", choices=("prepare", "activate"), default="prepare"
+    )
     parser.add_argument("--commit", required=True)
     parser.add_argument("--candidate-key", required=True)
     parser.add_argument("--candidate-version", required=True)
@@ -270,7 +327,7 @@ def main() -> int:
         parser.error("an exact valid plan and candidate identity is required")
 
     plan_id = f"{args.plan_name}-{args.run_id}"
-    prefix = f"plans/{args.plan_name}/{args.run_id}/prepare"
+    prefix = f"plans/{args.plan_name}/{args.run_id}/{args.phase}"
     plan_key = f"{prefix}/terraform.tfplan"
     json_key = f"{prefix}/terraform-plan.json"
     record_key = f"{prefix}/plan-record.json"
@@ -337,7 +394,7 @@ def main() -> int:
                     plan_file=plan_file,
                     record=record_file,
                     expected_plan_id=plan_id,
-                    expected_phase="prepare",
+                    expected_phase=args.phase,
                     expected_commit_sha=args.commit,
                     expected_account_id="254234664925",
                     expected_region="us-east-2",
@@ -378,6 +435,7 @@ def main() -> int:
                         "json": (json_version, json_sha),
                         "record": (record_version, record_sha),
                     },
+                    phase=args.phase,
                 )
             )
     except subprocess.CalledProcessError as error:
