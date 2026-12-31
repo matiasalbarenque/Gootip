@@ -690,6 +690,8 @@ describe.skipIf(adminUrl === '')('migration runner integration', () => {
         );
         expect(await relationNames(migrator.client)).toEqual([
           'account',
+          'emailOtpDelivery',
+          'emailOtpSend',
           'gootip_schema_migrations',
           'jwks',
           'oauthAccessToken',
@@ -701,6 +703,7 @@ describe.skipIf(adminUrl === '')('migration runner integration', () => {
           'oauthResource',
           'rateLimit',
           'session',
+          'twoFactor',
           'user',
           'verification',
         ]);

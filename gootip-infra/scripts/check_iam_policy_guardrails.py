@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from iam_policy_evaluator import (
     APPLICATION_MAXIMUM,
+    BOOTSTRAP_CMS_OTP_PRODUCER,
     BOOTSTRAP_CREDENTIAL_OPERATIONS,
     BOOTSTRAP_DIAGNOSTICS,
     BOOTSTRAP_MAXIMUM,
@@ -38,6 +39,7 @@ from iam_policy_evaluator import (
     BOOTSTRAP_STANDING,
     BOOTSTRAP_TRANSITION,
     FIXTURE_ACCOUNT_ID,
+    FIXTURE_CMS_OTP_SEND_POLICY_ARN,
     IsolatedRoot,
     iter_resources,
     normalized_statement,
@@ -84,6 +86,8 @@ INLINE_POLICY_RESOURCE_TYPES = (
 )
 ROLE_ATTACHMENT_TYPES = ("aws_iam_role_policy_attachment", "aws_iam_policy_attachment")
 CREDENTIAL_LIFECYCLE_INLINE_ADDRESS = "aws_iam_role_policy.credential_role_lifecycle"
+CMS_OTP_SEND_POLICY_ADDRESS = "aws_iam_policy.cms_otp_send"
+CMS_OTP_ATTACHMENT_INLINE_ADDRESS = "aws_iam_role_policy.cms_otp_producer_attachment"
 CREDENTIAL_LIFECYCLE_POLICY_NAME = "GootipCredentialRoleLifecycle"
 CREDENTIAL_OPERATION_POLICY_ADDRESSES = {
     "aws_iam_policy.credential_operator_permissions",
@@ -489,6 +493,8 @@ class Report:
             # These count-gated policies are checked together in their dedicated
             # credential-operations render, not expected in every other fixture.
             unrendered -= CREDENTIAL_OPERATION_POLICY_ADDRESSES
+        if name != BOOTSTRAP_CMS_OTP_PRODUCER.name:
+            unrendered.discard(CMS_OTP_SEND_POLICY_ADDRESS)
         for address in sorted(unrendered):
             self.failures.append(f"UNRENDERED_POLICY {address}")
         for address in sorted(rendered_declarations - declared):
@@ -503,6 +509,14 @@ class Report:
             for resource in iter_resources(plan):
                 if normalize_address(resource.get("address", "")) == CREDENTIAL_LIFECYCLE_INLINE_ADDRESS:
                     self._check_credential_lifecycle_inline(resource)
+        elif name == BOOTSTRAP_CMS_OTP_PRODUCER.name:
+            if inline_addresses != {CMS_OTP_ATTACHMENT_INLINE_ADDRESS}:
+                self.failures.append(
+                    f"CMS_OTP_ATTACHMENT_INLINE_COVERAGE actual={sorted(inline_addresses)}"
+                )
+            for resource in iter_resources(plan):
+                if normalize_address(resource.get("address", "")) == CMS_OTP_ATTACHMENT_INLINE_ADDRESS:
+                    self._check_cms_otp_attachment_inline(resource)
         else:
             for address in sorted(inline_addresses):
                 self.failures.append(f"INLINE_POLICY {address}")
@@ -711,6 +725,25 @@ class Report:
             )
         self._check_sids(address, CREDENTIAL_LIFECYCLE_POLICY_NAME, document)
 
+    def _check_cms_otp_attachment_inline(self, resource: Mapping[str, Any]) -> None:
+        values = resource.get("values", {})
+        policy_text = values.get("policy")
+        if not isinstance(policy_text, str):
+            self.failures.append(f"UNKNOWN_INLINE_POLICY {CMS_OTP_ATTACHMENT_INLINE_ADDRESS}")
+            return
+        statements = json.loads(policy_text).get("Statement", [])
+        expected = {
+            "Sid": "AttachOnlyCmsOtpSendPolicyToAuth",
+            "Effect": "Allow",
+            "Action": ["iam:AttachRolePolicy", "iam:DetachRolePolicy"],
+            "Resource": f"arn:aws:iam::{FIXTURE_ACCOUNT_ID}:role/gootip/application/gootip-auth-dev-lambda",
+            "Condition": {"ArnEquals": {"iam:PolicyARN": FIXTURE_CMS_OTP_SEND_POLICY_ARN}},
+        }
+        if values.get("role") != "GootipTerraformDeploy" or [
+            normalized_statement(statement) for statement in statements
+        ] != [normalized_statement(expected)]:
+            self.failures.append(f"CMS_OTP_ATTACHMENT_SCOPE_FAILURE {CMS_OTP_ATTACHMENT_INLINE_ADDRESS}")
+
     def check_stale_reviews(self) -> None:
         for key in sorted(set(REVIEWED_WILDCARDS) - self.observed_wildcards, key=str):
             name, sid, field = key
@@ -772,6 +805,7 @@ def main() -> int:
     report = Report()
     report.evaluate_root(BOOTSTRAP_MAXIMUM)
     report.evaluate_root(BOOTSTRAP_CREDENTIAL_OPERATIONS)
+    report.evaluate_root(BOOTSTRAP_CMS_OTP_PRODUCER)
     report.evaluate_root(APPLICATION_MAXIMUM)
     report.evaluate_diagnostics_inventory(render_plan(BOOTSTRAP_DIAGNOSTICS))
     report.check_transition_core(render_plan(BOOTSTRAP_TRANSITION))

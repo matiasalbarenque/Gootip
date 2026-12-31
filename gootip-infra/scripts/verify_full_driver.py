@@ -26,11 +26,12 @@ def load(name, path):
 checker = load("guardrail_checker", HERE / "check_iam_policy_guardrails.py")
 comparator = load("policy_comparator", HERE.parent / "bootstrap/scripts/compare_bootstrap_policy_split.py")
 roots = [evaluator.BOOTSTRAP_MAXIMUM, evaluator.BOOTSTRAP_CREDENTIAL_OPERATIONS,
+         evaluator.BOOTSTRAP_CMS_OTP_PRODUCER,
          evaluator.BOOTSTRAP_STANDING,
          evaluator.BOOTSTRAP_DIAGNOSTICS, evaluator.BOOTSTRAP_TRANSITION,
          evaluator.BOOTSTRAP_ROLE_SECRET_MAXIMUM, evaluator.APPLICATION_MAXIMUM]
 plans = evaluator.render_plans(roots)
-print("Rendered 7 unique configurations with 2 isolated Terraform initializations")
+print(f"Rendered {len(plans)} isolated Terraform configurations")
 policy_tests.IsolationTests("assert_application_plan").assert_application_plan(
     plans[evaluator.APPLICATION_MAXIMUM.name]
 )
