@@ -397,6 +397,118 @@ class PrivateSavedPlanReviewTests(unittest.TestCase):
                 plan, self.summary_record(), self.summary_proofs()
             )
 
+    def test_activation_summary_allows_only_stable_alias_version_updates(self):
+        plan = self.stable_plan(
+            {
+                "actions": ["no-op"],
+                "before": {"version": "2"},
+                "after": {"version": "2"},
+            }
+        )
+        plan["resource_changes"][3]["change"] = {
+            "actions": ["update"],
+            "before": {"function_version": "1"},
+            "after": {"function_version": "2"},
+        }
+        summary = private_plan.safe_summary(
+            plan, self.summary_record(), self.summary_proofs(), phase="activate"
+        )
+        self.assertIn("Stable alias activation", summary)
+        self.assertIn(
+            "`aws_lambda_alias.gootip_core_stable[0]` update "
+            "(modified fields: `function_version`)",
+            summary,
+        )
+        self.assertIn(
+            "`aws_lambda_alias.gootip_auth_stable[0]` unchanged", summary
+        )
+        self.assertIn("Application functions unchanged", summary)
+
+    def test_activation_summary_rejects_application_or_non_alias_changes(self):
+        plan = self.stable_plan(
+            {
+                "actions": ["no-op"],
+                "before": {"version": "2"},
+                "after": {"version": "2"},
+            }
+        )
+        plan["resource_changes"][3]["change"] = {
+            "actions": ["update"],
+            "before": {"function_version": "1"},
+            "after": {"function_version": "2"},
+        }
+        changed_application = {
+            **plan,
+            "resource_changes": [
+                *plan["resource_changes"][:1],
+                {
+                    "address": "aws_lambda_function.gootip_auth[0]",
+                    "change": {
+                        "actions": ["update"],
+                        "before": {"version": "1"},
+                        "after": {"version": "2"},
+                    },
+                },
+                *plan["resource_changes"][2:],
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "exceeds stable alias scope"):
+            private_plan.safe_summary(
+                changed_application,
+                self.summary_record(),
+                self.summary_proofs(),
+                phase="activate",
+            )
+        changed_alias = {
+            **plan,
+            "resource_changes": [
+                *plan["resource_changes"][:3],
+                {
+                    "address": "aws_lambda_alias.gootip_core_stable[0]",
+                    "change": {
+                        "actions": ["update"],
+                        "before": {"function_version": "1", "description": "old"},
+                        "after": {"function_version": "2", "description": "new"},
+                    },
+                },
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "exceeds version update"):
+            private_plan.safe_summary(
+                changed_alias,
+                self.summary_record(),
+                self.summary_proofs(),
+                phase="activate",
+            )
+
+    def test_review_record_phase_must_match_requested_phase(self):
+        record = {
+            "plan_id": f"{EXPECTED.plan_name}-{EXPECTED.run_id}",
+            "phase": "prepare",
+            "commit_sha": EXPECTED.commit,
+            "plan_object_key": "plans/x/prepare/terraform.tfplan",
+            "plan_object_version": "binary-version",
+            "plan_sha256": "a" * 64,
+            "plan_json_object_key": "plans/x/prepare/terraform-plan.json",
+            "plan_json_object_version": "json-version",
+            "plan_json_sha256": "b" * 64,
+            "candidate_record_key": EXPECTED.candidate_key,
+            "candidate_record_version": EXPECTED.candidate_version,
+            "candidate_record_sha256": EXPECTED.candidate_sha256,
+        }
+        activation_expected = Namespace(**vars(EXPECTED), phase="activate")
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            private_plan.verify_artifact_links(
+                record,
+                "plans/x/prepare/terraform.tfplan",
+                "binary-version",
+                "a" * 64,
+                "plans/x/prepare/terraform-plan.json",
+                "json-version",
+                "b" * 64,
+                activation_expected,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

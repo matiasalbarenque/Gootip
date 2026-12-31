@@ -18,13 +18,19 @@ on:
         required: false
         type: string
       plan_run_id:
-        description: Authorized saved prepare-plan run (review_saved_plan only)
+        description: Authorized saved plan run (review_saved_plan only)
         required: false
         type: string
       plan_name:
         description: Exact operator plan reference, without the run suffix
         required: false
         type: string
+      plan_phase:
+        description: Phase of the saved plan (review_saved_plan only)
+        required: false
+        default: prepare
+        type: choice
+        options: [prepare, activate]
       plan_commit:
         description: Exact commit used by the successful plan run
         required: false
@@ -131,12 +137,13 @@ jobs:
           fi
           echo "Diagnostic content was processed in the job and was not emitted." \
             >>"$GITHUB_STEP_SUMMARY"
-      - name: Verify planning identity and review the exact saved prepare plan
+      - name: Verify planning identity and review the exact saved plan
         if: inputs.mode == 'review_saved_plan'
         shell: bash
         env:
           PLAN_RUN_ID: ${{ inputs.plan_run_id }}
           PLAN_NAME: ${{ inputs.plan_name }}
+          PLAN_PHASE: ${{ inputs.plan_phase }}
           PLAN_COMMIT: ${{ inputs.plan_commit }}
           CANDIDATE_KEY: ${{ inputs.candidate_key }}
           CANDIDATE_VERSION: ${{ inputs.candidate_version }}
@@ -149,7 +156,8 @@ jobs:
           [[ "$(jq -r .Arn <<<"$identity")" == arn:aws:sts::254234664925:assumed-role/gootip-ci-planning/* ]]
           python3 gootip-infra/scripts/review_private_saved_plan.py \
             --run-id "$PLAN_RUN_ID" \
-            --plan-name "$PLAN_NAME" --commit "$PLAN_COMMIT" \
+            --plan-name "$PLAN_NAME" --phase "$PLAN_PHASE" \
+            --commit "$PLAN_COMMIT" \
             --candidate-key "$CANDIDATE_KEY" \
             --candidate-version "$CANDIDATE_VERSION" \
             --candidate-sha256 "$CANDIDATE_SHA256" \

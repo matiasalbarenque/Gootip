@@ -48,6 +48,26 @@ class DeploymentWorkflowContractTests(unittest.TestCase):
         self.assertIn('releases/dev/candidates/"$CANDIDATE_COMMIT_SHA"/*', planner)
         self.assertIn('[[ "$CANDIDATE_KEY" == releases/dev/candidates/a49616a69cde3dbab6c6713330f93cf6bd2ad22e/', planner)
 
+    def test_cms05_activation_plan_candidate_and_stable_targets_are_pinned(self):
+        planner = (WORKFLOW.parents[0] / "terraform-plan.yml").read_text()
+        activation = planner.split('if [[ "$CANDIDATE_COMMIT_SHA" != "$GITHUB_SHA" ]]', 1)[1]
+        activation = activation.split("          fi\n          if [[ \"$PLAN_PHASE\" == activate ]]", 1)[0]
+        self.assertIn(
+            'elif [[ "$CANDIDATE_COMMIT_SHA" == 36ad8873d9005ac3da0bd3467635c8ab5c01c2e8 ]]',
+            activation,
+        )
+        self.assertIn(
+            "releases/dev/candidates/36ad8873d9005ac3da0bd3467635c8ab5c01c2e8/53007481585/252a9f193d8b80ee9b98a118362131e16fa8aefa16ba028ac307fe3598f9de03.json",
+            activation,
+        )
+        self.assertIn('[[ "$CANDIDATE_VERSION_ID" == XnLx3uTu41z7pUKhIBzYwzwvfTTEEAfj ]]', activation)
+        self.assertIn(
+            '[[ "$CANDIDATE_SHA256" == 252a9f193d8b80ee9b98a118362131e16fa8aefa16ba028ac307fe3598f9de03 ]]',
+            activation,
+        )
+        self.assertIn('[[ "$INPUT_AUTH_STABLE_VERSION" == 3 ]]', activation)
+        self.assertIn('[[ "$INPUT_CORE_STABLE_VERSION" == 2 ]]', activation)
+
     def test_two_approval_gates_are_serialized_and_promotion_is_last(self):
         source = WORKFLOW.read_text()
         prepare = source.index("  prepare:\n")

@@ -1,0 +1,24 @@
+{
+  "auth": {
+    "commit_sha": "36ad8873d9005ac3da0bd3467635c8ab5c01c2e8",
+    "evidence_type": "validate_only",
+    "history_sha256": "1ee262f18c8ddce94c3f2a8f83cd9021c1c2933c84b4206357bedbcd60cac56f",
+    "manifest_sha256": "9af21c6b6fbd7f07d44bfc122e6cca7316ded3d5906b60c3941634dffe9cc4cc",
+    "operation": "validate",
+    "pending": [],
+    "run_id": "cms05-post-prepare-1798747205-auth-validate",
+    "runner_version": "7",
+    "status": "succeeded"
+  },
+  "core": {
+    "commit_sha": "36ad8873d9005ac3da0bd3467635c8ab5c01c2e8",
+    "evidence_type": "validate_only",
+    "history_sha256": "a3e7a7a527589968494e0157e4dec733ab549cb4295fd657e582f2a962983032",
+    "manifest_sha256": "216e4e6bec0afebed14deaee78cf94bba3e485bb4353e4c11717c737bec1893c",
+    "operation": "validate",
+    "pending": [],
+    "run_id": "cms05-post-prepare-1798747205-core-validate",
+    "runner_version": "5",
+    "status": "succeeded"
+  }
+}

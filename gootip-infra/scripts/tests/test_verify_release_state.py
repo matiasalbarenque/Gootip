@@ -177,6 +177,73 @@ class VerifyReleaseStateTests(unittest.TestCase):
             ):
                 state.read_active_pointer()
 
+    def test_pointer_precondition_checks_previous_pointer_without_live_aliases(self):
+        candidate = {
+            **self.candidate,
+            "previous_active_record_version_id": "old-version",
+            "previous_active_record_etag": '"old-etag"',
+            "previous_active_record_sha256": "a" * 64,
+        }
+        result = state.verify_active_pointer_precondition(
+            candidate,
+            self.baseline,
+            self.baseline_sha,
+            {"record_type": "active_release"},
+            "old-version",
+            '"old-etag"',
+            "a" * 64,
+        )
+        self.assertEqual(result["active_record_version_id"], "old-version")
+        self.assertEqual(result["active_record_etag"], '"old-etag"')
+        self.assertEqual(result["baseline_sha256"], self.baseline_sha)
+        with self.assertRaisesRegex(state.ReleaseStateError, "stale active pointer"):
+            state.verify_active_pointer_precondition(
+                candidate,
+                self.baseline,
+                self.baseline_sha,
+                {"record_type": "active_release"},
+                "new-version",
+                '"new-etag"',
+                "b" * 64,
+            )
+        with self.assertRaisesRegex(state.ReleaseStateError, "different active pointer"):
+            state.verify_active_pointer_precondition(
+                candidate,
+                self.baseline,
+                self.baseline_sha,
+                None,
+                None,
+                None,
+                None,
+            )
+        with self.assertRaisesRegex(state.ReleaseStateError, "different adopted baseline"):
+            state.verify_active_pointer_precondition(
+                candidate,
+                self.baseline,
+                "other-baseline",
+                {"record_type": "active_release"},
+                "old-version",
+                '"old-etag"',
+                "a" * 64,
+            )
+        no_pointer = {
+            **self.candidate,
+            "previous_active_record_version_id": None,
+            "previous_active_record_etag": None,
+            "previous_active_record_sha256": None,
+        }
+        self.assertIsNone(
+            state.verify_active_pointer_precondition(
+                no_pointer,
+                self.baseline,
+                self.baseline_sha,
+                None,
+                None,
+                None,
+                None,
+            )["active_record_version_id"]
+        )
+
     @patch("verify_release_state.alias_snapshot")
     def test_pointer_mismatch_and_alias_drift_fail_closed(self, read_alias):
         active = {
