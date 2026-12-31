@@ -16,11 +16,20 @@ from typing import Any
 import deployment_plan_review as review
 
 BUCKET = "gootip-deployment-artifacts-254234664925"
-STABLE_RESOURCES = {
-    "aws_lambda_function.gootip_auth[0]",
-    "aws_lambda_function.gootip_core[0]",
+STABLE_ALIASES = {
     "aws_lambda_alias.gootip_auth_stable[0]",
     "aws_lambda_alias.gootip_core_stable[0]",
+}
+APPLICATION_FUNCTIONS = {
+    "aws_lambda_function.gootip_auth[0]",
+    "aws_lambda_function.gootip_core[0]",
+}
+APPLICATION_CODE_PUBLICATION_FIELDS = {
+    "last_modified",
+    "qualified_arn",
+    "qualified_invoke_arn",
+    "source_code_hash",
+    "version",
 }
 
 
@@ -147,18 +156,46 @@ def safe_summary(
             f"{', '.join(f'`{field}`' for field in fields) or 'none'}."
         )
 
-    unchanged = []
-    for address in sorted(STABLE_RESOURCES):
+    unchanged_aliases = []
+    for address in sorted(STABLE_ALIASES):
         change = by_address.get(address)
         if (
             not isinstance(change, dict)
             or change.get("actions") != ["no-op"]
             or change.get("before") != change.get("after")
         ):
+            raise ValueError("stable alias preservation could not be verified")
+        unchanged_aliases.append(f"`{address}`")
+
+    unchanged_applications = []
+    code_publications = []
+    for address in sorted(APPLICATION_FUNCTIONS):
+        change = by_address.get(address)
+        if not isinstance(change, dict):
             raise ValueError(
-                "stable application or alias preservation could not be verified"
+                "stable application preservation could not be verified"
             )
-        unchanged.append(f"`{address}`")
+        if (
+            change.get("actions") == ["no-op"]
+            and change.get("before") == change.get("after")
+        ):
+            unchanged_applications.append(f"`{address}`")
+            continue
+        fields = set(modified_fields(change.get("before"), change.get("after")))
+        if (
+            change.get("actions") != ["update"]
+            or not fields
+            or "source_code_hash" not in fields
+            or not fields <= APPLICATION_CODE_PUBLICATION_FIELDS
+        ):
+            raise ValueError(
+                "stable application update exceeds code publication"
+            )
+        code_publications.append(
+            f"`{address}` (modified fields: "
+            + ", ".join(f"`{field}`" for field in sorted(fields))
+            + ")"
+        )
 
     return "\n".join(
         [
@@ -166,9 +203,25 @@ def safe_summary(
             f"- Expires: `{record['expires_at']}`",
             "- Terraform actions:",
             *(changes or ["- none"]),
-            "- Applications and stable aliases unchanged: "
-            + ", ".join(unchanged)
-            + ".",
+            "- Stable aliases unchanged: " + ", ".join(unchanged_aliases) + ".",
+            *(
+                [
+                    "- Application code publication only: "
+                    + "; ".join(code_publications)
+                    + "."
+                ]
+                if code_publications
+                else []
+            ),
+            *(
+                [
+                    "- Application functions unchanged: "
+                    + ", ".join(unchanged_applications)
+                    + "."
+                ]
+                if unchanged_applications
+                else []
+            ),
             (
                 f"- Candidate: `{record['candidate_record_key']}`; VersionId "
                 f"`{record['candidate_record_version']}`; SHA-256 "

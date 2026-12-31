@@ -98,6 +98,14 @@ def alias_snapshot(service: str) -> dict:
     return {"version": version, "code_sha256": code_sha256}
 
 
+def snapshot_stable_aliases() -> dict:
+    return {
+        "stable_aliases": {
+            service: alias_snapshot(service) for service in ("auth", "core")
+        }
+    }
+
+
 def verify_candidate_precondition(
     candidate: dict,
     baseline: dict,
@@ -216,9 +224,15 @@ def main() -> int:
     aliases.add_argument("--candidate", type=Path, required=True)
     aliases.add_argument("--expected-auth-version", required=True)
     aliases.add_argument("--expected-core-version", required=True)
+    snapshot = sub.add_parser("snapshot")
+    snapshot.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         verify_role()
+        if args.command == "snapshot":
+            result = snapshot_stable_aliases()
+            args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+            return 0
         candidate = json.loads(args.candidate.read_text())
         if args.command == "preflight":
             baseline, baseline_sha = publisher.read_adopted_baseline(args.baseline)

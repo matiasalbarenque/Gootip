@@ -275,6 +275,127 @@ class PrivateSavedPlanReviewTests(unittest.TestCase):
         self.assertIn("`description`, `environment.variables.TOKEN`", summary)
         self.assertNotIn("secret", summary)
         self.assertIn("aws_lambda_alias.gootip_core_stable[0]", summary)
+        self.assertIn("Application functions unchanged", summary)
+
+    def summary_record(self) -> dict:
+        return {
+            "plan_sha256": "f" * 64,
+            "expires_at": "2026-12-05T19:21:07Z",
+            "candidate_record_key": "candidate-key",
+            "candidate_record_version": "candidate-version",
+            "candidate_record_sha256": "e" * 64,
+            "configuration_sha256": "c" * 64,
+            "provider_lock_sha256": "d" * 64,
+            "state_lineage": "lineage",
+            "state_serial": 107,
+            "state_object_version": "state-version",
+        }
+
+    def summary_proofs(self) -> dict:
+        return {
+            "binary": ("binary-version", "a" * 64),
+            "json": ("json-version", "b" * 64),
+            "record": ("record-version", "c" * 64),
+        }
+
+    def stable_plan(self, core_change: dict) -> dict:
+        stable = {
+            "actions": ["no-op"],
+            "before": {"version": "1"},
+            "after": {"version": "1"},
+        }
+        return {
+            "resource_changes": [
+                {"address": "aws_lambda_function.gootip_auth[0]", "change": stable},
+                {"address": "aws_lambda_function.gootip_core[0]", "change": core_change},
+                {
+                    "address": "aws_lambda_alias.gootip_auth_stable[0]",
+                    "change": stable,
+                },
+                {
+                    "address": "aws_lambda_alias.gootip_core_stable[0]",
+                    "change": stable,
+                },
+            ]
+        }
+
+    def test_application_code_publication_is_allowed_when_stable_aliases_are_pinned(
+        self,
+    ):
+        summary = private_plan.safe_summary(
+            self.stable_plan(
+                {
+                    "actions": ["update"],
+                    "before": {
+                        "environment": {"variables": {"FLAG": "false"}},
+                        "source_code_hash": "old-hash",
+                        "version": "1",
+                    },
+                    "after": {
+                        "environment": {"variables": {"FLAG": "false"}},
+                        "source_code_hash": "new-hash",
+                        "version": "2",
+                    },
+                }
+            ),
+            self.summary_record(),
+            self.summary_proofs(),
+        )
+        self.assertIn("Application code publication only", summary)
+        self.assertIn("`source_code_hash`, `version`", summary)
+        self.assertIn("Stable aliases unchanged", summary)
+
+    def test_application_configuration_change_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "exceeds code publication"):
+            private_plan.safe_summary(
+                self.stable_plan(
+                    {
+                        "actions": ["update"],
+                        "before": {
+                            "environment": {"variables": {"FLAG": "false"}},
+                            "source_code_hash": "old-hash",
+                        },
+                        "after": {
+                            "environment": {"variables": {"FLAG": "true"}},
+                            "source_code_hash": "new-hash",
+                        },
+                    }
+                ),
+                self.summary_record(),
+                self.summary_proofs(),
+            )
+
+    def test_application_update_requires_source_code_publication(self):
+        with self.assertRaisesRegex(ValueError, "exceeds code publication"):
+            private_plan.safe_summary(
+                self.stable_plan(
+                    {
+                        "actions": ["update"],
+                        "before": {"description": "old"},
+                        "after": {"description": "new"},
+                    }
+                ),
+                self.summary_record(),
+                self.summary_proofs(),
+            )
+
+    def test_stable_alias_change_is_rejected(self):
+        plan = self.stable_plan(
+            {
+                "actions": ["no-op"],
+                "before": {"version": "1"},
+                "after": {"version": "1"},
+            }
+        )
+        plan["resource_changes"][3]["change"] = {
+            "actions": ["update"],
+            "before": {"function_version": "1"},
+            "after": {"function_version": "2"},
+        }
+        with self.assertRaisesRegex(ValueError, "stable alias preservation"):
+            private_plan.safe_summary(
+                plan, self.summary_record(), self.summary_proofs()
+            )
 
 
 if __name__ == "__main__":
