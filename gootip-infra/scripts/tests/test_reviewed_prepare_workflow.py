@@ -65,23 +65,47 @@ class ReviewedPrepareWorkflowTests(unittest.TestCase):
         self.assertNotIn("reviewed_record_", inputs)
         self.assertNotIn("reviewed_supplement_", inputs)
         job = job_section("prepare-reviewed")
-        self.assertIn('PLAN_RUN_ID: "47434952649"', job)
+        self.assertIn('PLAN_RUN_ID: "53008155401"', job)
         self.assertIn(
-            'PLAN_VERSION_ID: "fi356CJ_PgbnMXnjiso6kU.vKuEyQP8u"',
+            'PLAN_VERSION_ID: "A5.GdXT9uXNt78TiQmjyrSA6wPUYDCSt"',
             job,
         )
         self.assertIn(
-            'PLAN_SHA256: "5d7e784d26313592880d096a81ac316d6e26ec10e3bb2060b1ed62d19b853e09"',
+            'PLAN_SHA256: "a0e27266a1ab836769acc406ec9e782cf9e3ebd39aa82f3e85dad32e5d54569c"',
             job,
         )
         self.assertIn(
-            'PLAN_COMMIT_SHA: "a49616a69cde3dbab6c6713330f93cf6bd2ad22e"',
+            'PLAN_COMMIT_SHA: "36ad8873d9005ac3da0bd3467635c8ab5c01c2e8"',
             job,
         )
         self.assertIn("head-object", job)
         self.assertIn("--expected-state-lineage", job)
         self.assertIn("--expected-state-serial", job)
-        self.assertIn("lambda get-alias", job)
+        self.assertIn("verify_release_state.py snapshot", job)
+        self.assertIn("prepared_release_versions.py", job)
+        self.assertIn('AUTH_CMS_OTP_REQUIRED', job)
+        self.assertIn('CORE_CMS_OTP_REQUIRED', job)
+        self.assertIn("del(.last_modified, .qualified_arn, .qualified_invoke_arn, .source_code_hash, .version)", job)
+
+    def test_reviewed_prepare_only_accepts_the_exact_cms05_candidate_and_plan(self):
+        validate = job_section("validate")
+        self.assertIn(
+            "releases/dev/candidates/36ad8873d9005ac3da0bd3467635c8ab5c01c2e8/53007481585/252a9f193d8b80ee9b98a118362131e16fa8aefa16ba028ac307fe3598f9de03.json",
+            validate,
+        )
+        self.assertIn("XnLx3uTu41z7pUKhIBzYwzwvfTTEEAfj", validate)
+        self.assertIn("252a9f193d8b80ee9b98a118362131e16fa8aefa16ba028ac307fe3598f9de03", validate)
+        self.assertIn('[[ "$PLAN_ID" == cms05-review-53007481585 ]]', validate)
+        job = job_section("prepare-reviewed")
+        for address in (
+            "aws_lambda_alias.auth_migrations_deployment[0]",
+            "aws_lambda_alias.core_migrations_deployment[0]",
+            "aws_lambda_function.auth_migrations[0]",
+            "aws_lambda_function.core_migrations[0]",
+            "aws_lambda_function.gootip_core[0]",
+        ):
+            self.assertIn(f'{{address: "{address}", actions: ["update"]}}', job)
+        self.assertIn('plans/cms05-review-53007481585/53008155401/prepare/', WORKFLOW.split("  cleanup-reviewed-prepare:", 1)[1])
 
     def test_reusable_plan_callers_grant_only_the_called_workflow_permissions(self):
         for job_name in ("prepare-plan", "activate-plan"):

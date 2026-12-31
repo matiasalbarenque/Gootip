@@ -106,6 +106,16 @@ class VerifyReleaseStateTests(unittest.TestCase):
         self.assertEqual(evidence["stable_aliases"], self.aliases)
         self.assertIsNone(evidence["active_record_version_id"])
 
+    @patch("verify_release_state.alias_snapshot")
+    def test_snapshot_retains_exact_stable_alias_versions_and_hashes(
+        self, read_alias
+    ):
+        read_alias.side_effect = self.aliases.__getitem__
+        self.assertEqual(
+            state.snapshot_stable_aliases(),
+            {"stable_aliases": self.aliases},
+        )
+
     def test_present_active_pointer_is_read_and_validated(self):
         active = {
             "schema_version": 1,

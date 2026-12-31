@@ -59,20 +59,24 @@ jobs:
             [[ "${#PLAN_ID}" -le 70 ]]
           fi
           expected_commit="$GITHUB_SHA"
-          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only || "$MODE" == apply_reviewed_activation ]]; then
+          if [[ "$MODE" == apply_reviewed_prepare ]]; then
+            expected_commit=36ad8873d9005ac3da0bd3467635c8ab5c01c2e8
+          elif [[ "$MODE" == validate_migrations || "$MODE" == plan_activation_only || "$MODE" == apply_reviewed_activation ]]; then
             expected_commit=a49616a69cde3dbab6c6713330f93cf6bd2ad22e
           fi
           [[ "$CANDIDATE_KEY" == releases/dev/candidates/"$expected_commit"/* ]]
           [[ "$CANDIDATE_KEY" == */"$CANDIDATE_SHA256".json ]]
           [[ "$CANDIDATE_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$CANDIDATE_VERSION_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]]
-          if [[ "$MODE" == apply_reviewed_prepare || "$MODE" == validate_migrations || "$MODE" == plan_activation_only || "$MODE" == apply_reviewed_activation ]]; then
+          if [[ "$MODE" == apply_reviewed_prepare ]]; then
+            [[ "$CANDIDATE_KEY" == releases/dev/candidates/36ad8873d9005ac3da0bd3467635c8ab5c01c2e8/53007481585/252a9f193d8b80ee9b98a118362131e16fa8aefa16ba028ac307fe3598f9de03.json ]]
+            [[ "$CANDIDATE_VERSION_ID" == XnLx3uTu41z7pUKhIBzYwzwvfTTEEAfj ]]
+            [[ "$CANDIDATE_SHA256" == 252a9f193d8b80ee9b98a118362131e16fa8aefa16ba028ac307fe3598f9de03 ]]
+            [[ "$PLAN_ID" == cms05-review-53007481585 ]]
+          elif [[ "$MODE" == validate_migrations || "$MODE" == plan_activation_only || "$MODE" == apply_reviewed_activation ]]; then
             [[ "$CANDIDATE_KEY" == releases/dev/candidates/a49616a69cde3dbab6c6713330f93cf6bd2ad22e/47434083168/4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2.json ]]
             [[ "$CANDIDATE_VERSION_ID" == Y4zooPwcz9lTJqbMYQhzwWktFdF.xDSB ]]
             [[ "$CANDIDATE_SHA256" == 4066eae09c763148be7e4eda29f446f574ef985c5b8a9b5ed5e9da1694b595f2 ]]
-          fi
-          if [[ "$MODE" == apply_reviewed_prepare ]]; then
-            [[ "$PLAN_ID" == spec11-prepare-a49616a-1 ]]
           fi
           if [[ "$MODE" == apply_reviewed_activation ]]; then
             [[ "$PLAN_ID" == spec11-step10-a49616a-retry1 ]]
@@ -383,10 +387,10 @@ jobs:
       CANDIDATE_VERSION_ID: ${{ needs.validate.outputs.candidate_version_id }}
       CANDIDATE_SHA256: ${{ needs.validate.outputs.candidate_sha256 }}
       PLAN_ID: ${{ inputs.plan_id }}
-      PLAN_RUN_ID: "47434952649"
-      PLAN_COMMIT_SHA: "a49616a69cde3dbab6c6713330f93cf6bd2ad22e"
-      PLAN_VERSION_ID: "fi356CJ_PgbnMXnjiso6kU.vKuEyQP8u"
-      PLAN_SHA256: "5d7e784d26313592880d096a81ac316d6e26ec10e3bb2060b1ed62d19b853e09"
+      PLAN_RUN_ID: "53008155401"
+      PLAN_COMMIT_SHA: "36ad8873d9005ac3da0bd3467635c8ab5c01c2e8"
+      PLAN_VERSION_ID: "A5.GdXT9uXNt78TiQmjyrSA6wPUYDCSt"
+      PLAN_SHA256: "a0e27266a1ab836769acc406ec9e782cf9e3ebd39aa82f3e85dad32e5d54569c"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -418,10 +422,14 @@ jobs:
             --candidate-sha256 "$CANDIDATE_SHA256" \
             --commit "$PLAN_COMMIT_SHA" \
             --artifact-root "$GITHUB_WORKSPACE"
-          python3 gootip-infra/scripts/verify_release_state.py preflight \
-            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
-            --baseline gootip-infra/releases/dev/adopted-baseline.json \
+          python3 gootip-infra/scripts/verify_release_state.py snapshot \
             --output "$RUNNER_TEMP/stable-before.json"
+          jq -e '
+            .stable_aliases.auth.version == "3"
+            and .stable_aliases.auth.code_sha256 == "fb4808300d2c9bd3a3c7a6af48917d9c17391dfc8f2cf91133eee850679f8080"
+            and .stable_aliases.core.version == "1"
+            and .stable_aliases.core.code_sha256 == "b5a9803c32f59e7f1159544b2cc173955312bea3a6a4f9d44fbc4b1a60ae08e8"
+          ' "$RUNNER_TEMP/stable-before.json" >/dev/null
       - name: Fetch and verify the exact approved prepare plan
         shell: bash
         run: |
@@ -465,9 +473,23 @@ jobs:
                   and .change.actions != ["read"])
               | {address, actions: .change.actions}]
             | sort_by(.address) == [
+                {address: "aws_lambda_alias.auth_migrations_deployment[0]", actions: ["update"]},
                 {address: "aws_lambda_alias.core_migrations_deployment[0]", actions: ["update"]},
-                {address: "aws_lambda_function.core_migrations[0]", actions: ["update"]}
+                {address: "aws_lambda_function.auth_migrations[0]", actions: ["update"]},
+                {address: "aws_lambda_function.core_migrations[0]", actions: ["update"]},
+                {address: "aws_lambda_function.gootip_core[0]", actions: ["update"]}
               ]
+          ' "$RUNNER_TEMP/verified-prepare-plan/terraform-plan.json" >/dev/null
+          jq -e '
+            [.resource_changes[]
+              | select(.address == "aws_lambda_function.gootip_core[0]")]
+            | length == 1
+              and .[0].change.actions == ["update"]
+              and (.[0].change.before
+                | del(.last_modified, .qualified_arn, .qualified_invoke_arn, .source_code_hash, .version))
+                == (.[0].change.after
+                | del(.last_modified, .qualified_arn, .qualified_invoke_arn, .source_code_hash, .version))
+              and .[0].change.before.source_code_hash != .[0].change.after.source_code_hash
           ' "$RUNNER_TEMP/verified-prepare-plan/terraform-plan.json" >/dev/null
       - name: Initialize backend and revalidate reviewed state
         shell: bash
@@ -521,29 +543,30 @@ jobs:
             --stage apply --log-file "$RUNNER_TEMP/terraform-apply.log" -- \
             terraform -chdir=gootip-infra apply -input=false -no-color \
               "$RUNNER_TEMP/verified-prepare-plan/terraform.tfplan"
-      - name: Verify the prepared Core migration runner and preserve stable applications
+      - name: Verify prepared versions and preserve stable serving applications
         shell: bash
         run: |
           set -euo pipefail
           python3 gootip-infra/scripts/prepared_release_versions.py \
             --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
             --output "$RUNNER_TEMP/prepared-versions.json"
-          core_runner_version="$(jq -er '.core.runner_version' "$RUNNER_TEMP/prepared-versions.json")"
-          core_alias="$(aws lambda get-alias \
-            --function-name gootip-dev-core-migrations --name deployment \
-            --region us-east-2 --output json)"
-          [[ "$(jq -r .FunctionVersion <<<"$core_alias")" == "$core_runner_version" ]]
-          [[ "$(jq -r '.RoutingConfig.AdditionalVersionWeights // {} | length' <<<"$core_alias")" == 0 ]]
-          core_runner="$(aws lambda get-function-configuration \
-            --function-name gootip-dev-core-migrations \
-            --qualifier "$core_runner_version" --region us-east-2 --output json)"
-          [[ "$(jq -r .Version <<<"$core_runner")" == "$core_runner_version" ]]
-          [[ "$(jq -r .LastUpdateStatus <<<"$core_runner")" == Successful ]]
-          python3 gootip-infra/scripts/verify_release_state.py preflight \
-            --candidate "$GITHUB_WORKSPACE/candidate_release.json" \
-            --baseline gootip-infra/releases/dev/adopted-baseline.json \
+          jq -e '
+            .auth.api_version == "3"
+            and .core.api_version == "2"
+            and .auth.runner_version == "7"
+            and .core.runner_version == "5"
+          ' "$RUNNER_TEMP/prepared-versions.json" >/dev/null
+          python3 gootip-infra/scripts/verify_release_state.py snapshot \
             --output "$RUNNER_TEMP/stable-after.json"
           cmp "$RUNNER_TEMP/stable-before.json" "$RUNNER_TEMP/stable-after.json"
+          auth_config="$(aws lambda get-function-configuration \
+            --function-name gootip-auth-dev --qualifier 3 \
+            --region us-east-2 --output json)"
+          [[ "$(jq -r '.Environment.Variables.AUTH_CMS_OTP_REQUIRED' <<<"$auth_config")" == "false" ]]
+          core_config="$(aws lambda get-function-configuration \
+            --function-name gootip-core-dev --qualifier 2 \
+            --region us-east-2 --output json)"
+          [[ "$(jq -r '.Environment.Variables.CORE_CMS_OTP_REQUIRED // "unset"' <<<"$core_config")" != "true" ]]
   activate-plan:
     needs: [validate, prepare]
     if: inputs.mode == 'full_deploy'
@@ -950,7 +973,7 @@ jobs:
       contents: read
       id-token: write
     with:
-      consumed_prefixes: '["plans/spec11-prepare-a49616a-1/47434952649/prepare/"]'
+      consumed_prefixes: '["plans/cms05-review-53007481585/53008155401/prepare/"]'
 
   cleanup-reviewed-activation:
     needs: activate-reviewed
