@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
+import base64
+import hashlib
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
+from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import dev_authenticated_smoke as smoke
@@ -17,37 +20,84 @@ class AuthenticatedSmokeTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.session = Path(self.temp.name) / "session.json"
         self.client = Mock(origin="https://api.example", frontend="https://app.example")
+        self.oauth = {
+            "client_id": "fixture-client",
+            "client_secret": "fixture:secret",
+            "resource": "urn:gootip:core:dev",
+        }
 
     def test_auth_uses_private_session_and_revokes_it(self):
-        self.client.request.side_effect = [
-            {"token": "private-session", "user": {"role": "editor"}},
-            {"token": "private.jwt.token"},
-            {"success": True},
-        ]
+        def respond(method, path, expected, body=None, token=None, **kwargs):
+            if path.startswith("/api/auth/oauth2/authorize?"):
+                self.query = parse_qs(urlsplit(path).query)
+                self.assertEqual(self.query["resource"], [self.oauth["resource"]])
+                self.assertEqual(self.query["code_challenge_method"], ["S256"])
+                return {"url": "https://app.example/login?signed=query"}
+            if path == "/api/auth/sign-in/email":
+                self.assertEqual(body["oauth_query"], "signed=query")
+                return {
+                    "session_token": "private-session",
+                    "url": "https://app.example/api/auth/callback?code=fixture&state="
+                    + self.query["state"][0],
+                }
+            if path == "/api/auth/get-session":
+                self.assertEqual(token, "private-session")
+                return {"user": {"role": "editor"}}
+            if path == "/api/auth/oauth2/token":
+                self.assertEqual(body["code"], "fixture")
+                digest = hashlib.sha256(body["code_verifier"].encode()).digest()
+                self.assertEqual(
+                    self.query["code_challenge"],
+                    [base64.urlsafe_b64encode(digest).decode().rstrip("=")],
+                )
+                self.assertEqual(
+                    base64.b64decode(kwargs["oauth_basic"]).decode(),
+                    "fixture-client:fixture%3Asecret",
+                )
+                return {"access_token": "private.jwt.token"}
+            self.assertEqual((path, token), ("/api/auth/sign-out", "private-session"))
+            return {"success": True}
+
+        self.client.request.side_effect = respond
         smoke.authenticate(
-            self.client, "private-email", "private-password", self.session
+            self.client, "private-email", "private-password", self.session, **self.oauth
         )
         self.assertEqual(self.session.stat().st_mode & 0o777, 0o600)
         session = json.loads(self.session.read_text())
         self.assertEqual(session["jwt"], "private.jwt.token")
         smoke.revoke(self.client, session, self.session)
         self.assertFalse(self.session.exists())
-        self.assertEqual(self.client.request.call_count, 3)
+        self.assertEqual(self.client.request.call_count, 5)
 
     def test_missing_credentials_make_no_requests(self):
         with self.assertRaisesRegex(smoke.SmokeError, "required before apply"):
-            smoke.authenticate(self.client, "", "", self.session)
+            smoke.authenticate(self.client, "", "", self.session, **self.oauth)
         self.client.request.assert_not_called()
 
     def test_non_editor_stops_before_jwt_but_preserves_session_for_cleanup(self):
-        self.client.request.return_value = {
-            "token": "private",
-            "user": {"role": "user"},
-        }
+        self.client.request.side_effect = [
+            {"url": "https://app.example/login?signed=query"},
+            {"session_token": "private"},
+            {"user": {"role": "user"}},
+        ]
         with self.assertRaisesRegex(smoke.SmokeError, "editor or admin"):
-            smoke.authenticate(self.client, "email", "password", self.session)
+            smoke.authenticate(self.client, "email", "password", self.session, **self.oauth)
         self.assertTrue(self.session.exists())
-        self.assertEqual(self.client.request.call_count, 1)
+        self.assertEqual(self.client.request.call_count, 3)
+
+    def test_wrong_callback_state_keeps_session_for_cleanup_without_exchanging_code(self):
+        self.client.request.side_effect = [
+            {"url": "https://app.example/login?signed=query"},
+            {
+                "session_token": "private",
+                "url": "https://app.example/api/auth/callback?code=fixture&state=wrong",
+            },
+            {"user": {"role": "editor"}},
+        ]
+        with self.assertRaisesRegex(smoke.SmokeError, "callback state"):
+            smoke.authenticate(self.client, "email", "password", self.session, **self.oauth)
+        self.assertTrue(self.session.exists())
+        self.assertEqual(self.client.request.call_count, 3)
 
     def exercise(self, *, fail_read=False):
         self.product_id = "10000000-0000-4000-8000-000000000001"

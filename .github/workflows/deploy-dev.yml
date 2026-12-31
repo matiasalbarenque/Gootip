@@ -919,11 +919,16 @@ jobs:
         env:
           DEV_SMOKE_EMAIL: ${{ secrets.DEV_SMOKE_EMAIL }}
           DEV_SMOKE_PASSWORD: ${{ secrets.DEV_SMOKE_PASSWORD }}
+          DEV_SMOKE_OAUTH_CLIENT_ID: ${{ vars.DEV_SMOKE_OAUTH_CLIENT_ID }}
+          DEV_SMOKE_OAUTH_CLIENT_SECRET: ${{ secrets.DEV_SMOKE_OAUTH_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           frontend_origin="$(aws lambda get-function-configuration \
             --function-name gootip-auth-dev --qualifier stable --region us-east-2 \
             --query Environment.Variables.FRONTEND_URL --output text)"
+          export DEV_SMOKE_OAUTH_RESOURCE="$(aws lambda get-function-configuration \
+            --function-name gootip-auth-dev --qualifier stable --region us-east-2 \
+            --query Environment.Variables.AUTH_OAUTH_RESOURCE --output text)"
           python3 gootip-infra/scripts/dev_authenticated_smoke.py authenticate \
             --session-file "$RUNNER_TEMP/dev-smoke-session.json" \
             --origin https://nzdgsp46z3.execute-api.us-east-2.amazonaws.com \

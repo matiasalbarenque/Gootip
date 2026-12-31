@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import json
 import os
+import secrets
 import ssl
 import sys
 import urllib.error
@@ -44,23 +47,37 @@ class Client:
             urllib.request.HTTPSHandler(context=ssl.create_default_context()),
         )
 
-    def request(self, method, path, expected, body=None, token=None):
+    def request(
+        self, method, path, expected, body=None, token=None, *, oauth_basic=None
+    ):
         headers = {"Accept": "application/json", "Origin": self.frontend}
+        if expected == 302:
+            headers["Accept"] = "text/html"
+        data = None
         if body is not None:
             headers["Content-Type"] = "application/json"
+            data = json.dumps(body).encode()
         if token:
             headers["Authorization"] = "Bearer " + token
+        if oauth_basic:
+            headers["Authorization"] = "Basic " + oauth_basic
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+            data = urllib.parse.urlencode(body).encode()
         request = urllib.request.Request(
             self.origin + path,
             method=method,
             headers=headers,
-            data=json.dumps(body).encode() if body is not None else None,
+            data=data,
         )
         try:
             with self.opener.open(request, timeout=15) as response:
-                status, payload = response.status, response.read()
+                status, payload, response_headers = (
+                    response.status, response.read(), response.headers
+                )
         except urllib.error.HTTPError as error:
-            status, payload = error.code, error.read()
+            status, payload, response_headers = (
+                error.code, error.read(), error.headers
+            )
             error.close()
         except OSError as error:
             raise SmokeError(
@@ -72,10 +89,15 @@ class Client:
             )
         if status >= 400:
             return {}
+        if status == 302:
+            return {"url": response_headers.get("Location")}
         try:
-            return json.loads(payload)
+            result = json.loads(payload)
         except json.JSONDecodeError as error:
             raise SmokeError("API returned invalid JSON; response withheld") from error
+        if path == "/api/auth/sign-in/email" and isinstance(result, dict):
+            result["session_token"] = response_headers.get("set-auth-token")
+        return result
 
 
 def save_session(path: Path, session: dict) -> None:
@@ -86,15 +108,49 @@ def save_session(path: Path, session: dict) -> None:
         json.dump(session, destination)
 
 
-def authenticate(client: Client, email: str, password: str, session_file: Path) -> None:
+def redirect_query(url: str, expected: str) -> str:
+    parsed = urllib.parse.urlsplit(url or "")
+    if parsed._replace(query="").geturl() != expected or parsed.fragment:
+        raise SmokeError("OAuth redirect did not match the expected endpoint")
+    return parsed.query
+
+
+def authenticate(
+    client: Client, email: str, password: str, session_file: Path,
+    *, client_id: str, client_secret: str, resource: str,
+) -> None:
     if not email or not password:
         raise SmokeError(
             "DEV_SMOKE_EMAIL and DEV_SMOKE_PASSWORD are required before apply"
         )
+    if not client_id or not client_secret or resource != "urn:gootip:core:dev":
+        raise SmokeError("Dev storefront OAuth credentials and resource are required")
+    callback = client.frontend + "/api/auth/callback"
+    verifier = secrets.token_urlsafe(32)
+    state = secrets.token_urlsafe(32)
+    challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(verifier.encode()).digest()
+    ).decode().rstrip("=")
+    query = urllib.parse.urlencode({
+        "client_id": client_id,
+        "redirect_uri": callback,
+        "resource": resource,
+        "response_type": "code",
+        "scope": "openid",
+        "nonce": secrets.token_urlsafe(32),
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    })
+    start = client.request("GET", "/api/auth/oauth2/authorize?" + query, 302)
+    login_query = redirect_query(start.get("url"), client.frontend + "/login")
+    if not login_query:
+        raise SmokeError("OAuth login redirect did not carry an authorization request")
     response = client.request(
-        "POST", "/api/auth/sign-in/email", 200, {"email": email, "password": password}
+        "POST", "/api/auth/sign-in/email", 200,
+        {"email": email, "password": password, "oauth_query": login_query},
     )
-    session_token = response.get("token")
+    session_token = response.get("session_token") or response.get("token")
     if not isinstance(session_token, str) or not session_token:
         raise SmokeError("Auth did not issue a session token")
     session = {
@@ -103,12 +159,25 @@ def authenticate(client: Client, email: str, password: str, session_file: Path) 
         "session_token": session_token,
     }
     save_session(session_file, session)
-    if not {"editor", "admin"}.intersection(
-        str(response.get("user", {}).get("role", "")).split(",")
+    session_state = client.request("GET", "/api/auth/get-session", 200, token=session_token)
+    if not isinstance(session_state, dict) or not {"editor", "admin"}.intersection(
+        str((session_state.get("user") or {}).get("role", "")).split(",")
     ):
         raise SmokeError("the smoke account requires editor or admin role")
-    response = client.request("GET", "/api/auth/token", 200, token=session_token)
-    jwt = response.get("token")
+    redirect = urllib.parse.parse_qs(redirect_query(response.get("url"), callback))
+    codes = redirect.get("code", [])
+    if redirect.get("state") != [state] or len(codes) != 1 or "error" in redirect:
+        raise SmokeError("OAuth callback state or code was invalid")
+    basic = base64.b64encode(
+        ":".join(urllib.parse.quote_plus(value) for value in (client_id, client_secret)).encode()
+    ).decode()
+    response = client.request(
+        "POST", "/api/auth/oauth2/token", 200,
+        {"grant_type": "authorization_code", "code": codes[0],
+         "redirect_uri": callback, "code_verifier": verifier},
+        oauth_basic=basic,
+    )
+    jwt = response.get("access_token")
     if not isinstance(jwt, str) or len(jwt.split(".")) != 3:
         raise SmokeError("Auth did not issue the expected JWT")
     save_session(session_file, {**session, "jwt": jwt})
@@ -187,6 +256,9 @@ def main() -> int:
                 os.environ.get("DEV_SMOKE_EMAIL", ""),
                 os.environ.get("DEV_SMOKE_PASSWORD", ""),
                 args.session_file,
+                client_id=os.environ.get("DEV_SMOKE_OAUTH_CLIENT_ID", ""),
+                client_secret=os.environ.get("DEV_SMOKE_OAUTH_CLIENT_SECRET", ""),
+                resource=os.environ.get("DEV_SMOKE_OAUTH_RESOURCE", ""),
             )
             print(
                 "Database-backed Auth login and JWT issuance verified; session kept only in a private runner file."
