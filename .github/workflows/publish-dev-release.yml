@@ -50,10 +50,14 @@ jobs:
           cache-dependency-path: |
             gootip-auth/pnpm-lock.yaml
             gootip-core/pnpm-lock.yaml
+            gootip-email-templates/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
         working-directory: gootip-auth
       - run: pnpm install --frozen-lockfile
         working-directory: gootip-core
+      - name: Build the SES template release input
+        working-directory: gootip-email-templates
+        run: pnpm install --frozen-lockfile && pnpm build
       - name: Build the four release archives
         env:
           MIGRATION_COMMIT_SHA: ${{ github.sha }}
@@ -88,10 +92,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release-bundle/gootip-auth" \
             "$RUNNER_TEMP/release-bundle/gootip-core" \
             "$RUNNER_TEMP/release-bundle/gootip-core/dist/migrations" \
+            "$RUNNER_TEMP/release-bundle/gootip-email-templates/dist/auth" \
             "$RUNNER_TEMP/release-bundle/gootip-infra"
           cp gootip-auth/lambda.zip gootip-auth/migration-lambda.zip "$RUNNER_TEMP/release-bundle/gootip-auth/"
           cp gootip-core/lambda.zip gootip-core/migration-lambda.zip "$RUNNER_TEMP/release-bundle/gootip-core/"
           cp gootip-core/dist/migrations/manifest.json "$RUNNER_TEMP/release-bundle/gootip-core/dist/migrations/"
+          cp gootip-email-templates/dist/auth/cms-sign-in-code.json "$RUNNER_TEMP/release-bundle/gootip-email-templates/dist/auth/"
           cp gootip-infra/rds-ca-layer.zip "$RUNNER_TEMP/release-bundle/gootip-infra/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -5,7 +5,7 @@ description: Apply gootip-email-templates conventions when creating or reviewing
 
 # Gootip Email Templates Project Conventions
 
-Use these conventions within `gootip-email-templates`. Read the [Maizzle skill](../maizzle/SKILL.md) for framework behavior and email client compatibility. Use `src/emails/auth/otp-code.vue` and `src/components/layout/gootip-email-layout.vue` as references for template composition.
+Use these conventions within `gootip-email-templates`. Read the [Maizzle skill](../maizzle/SKILL.md) for framework behavior and email client compatibility. Use `src/emails/auth/cms-sign-in-code.vue` and `src/components/layout/gootip-email-layout.vue` as references for template composition.
 
 ## File placement and naming
 
@@ -16,7 +16,7 @@ Use these conventions within `gootip-email-templates`. Read the [Maizzle skill](
 ## Vue and TypeScript
 
 - Use `<script setup lang="ts">` for Vue scripts and arrow functions for custom TypeScript helpers. Use `defineProps<T>()` for component props.
-- Define named types in `src/typings/` when a template or component has its own props or data contract. Mirror the path relative to `src/` and import types with `import type`. For example, `src/typings/emails/auth/otp-code.ts` holds types for `src/emails/auth/otp-code.vue`. Use the same pattern for `src/components/` and `src/modules/`.
+- Define named types in `src/typings/` when a template or component has its own props or data contract. Mirror the path relative to `src/` and import types with `import type`. For example, `src/typings/emails/auth/cms-sign-in-code.ts` holds types for `src/emails/auth/cms-sign-in-code.vue`. Use the same pattern for `src/components/` and `src/modules/`.
 - Keep SES template data and Vue presentation props distinct. Represent OTP values as strings so leading zeros survive. Use precise types and narrow `unknown` at the boundary where external data is read.
 - Use Maizzle's `definePreviewProps()` with synthetic values for local previews. Use `Raw` to preserve SES placeholders in build output. Generate Maizzle's editor declarations with `pnpm postinstall` when needed and keep `.maizzle/` out of Git.
 

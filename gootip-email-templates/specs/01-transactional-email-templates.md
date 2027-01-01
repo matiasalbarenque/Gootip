@@ -28,7 +28,7 @@ Paths are relative to `gootip-email-templates`.
 src/
   emails/
     auth/
-      otp-code.vue
+      cms-sign-in-code.vue
     notifications/                 (future)
   components/
     layout/
@@ -48,13 +48,13 @@ Configure Maizzle's `content` to discover email entry points under `src/emails/a
 
 | Artifact or setting | Contract |
 | --- | --- |
-| `src/emails/auth/otp-code.vue` | Auth's Maizzle entry point for the OTP email. Composes the shared layout and emits a literal `{{otp}}` placeholder for SES. |
+| `src/emails/auth/cms-sign-in-code.vue` | Auth's Maizzle entry point for the OTP email. Composes the shared layout and emits a literal `{{otp}}` placeholder for SES. |
 | `dist/auth/cms-sign-in-code.json` | Generated deployment artifact using SES v2's `TemplateName` and `TemplateContent` fields. Contains the subject, HTML, and text. |
 | `cms-sign-in-code` | Regional SES stored template name. Both bodies expect `TemplateData.otp` as a six-digit string, including codes with leading zeros. Preview values are synthetic and stay out of the deployed artifact. |
 
 ## Implementation plan
 
-1. Add the package manifest, lockfile, and Maizzle configuration. Create `src/components/layout/gootip-email-layout.vue` and compose it in `src/emails/auth/otp-code.vue`. Add a local preview and use Maizzle's `Raw` component where needed to preserve the literal placeholder.
+1. Add the package manifest, lockfile, and Maizzle configuration. Create `src/components/layout/gootip-email-layout.vue` and compose it in `src/emails/auth/cms-sign-in-code.vue`. Add a local preview and use Maizzle's `Raw` component where needed to preserve the literal placeholder.
 2. Build the deterministic SES artifact at `dist/auth/cms-sign-in-code.json` with both body variants. Add a focused check for the expected subject, placeholder, and expiry guidance. Validate the artifact twice from the same inputs as part of the existing release verification. Include the generated artifact in the reviewed release inputs.
 3. Register the generated template in Floci using the local endpoint. Exercise `TestRenderEmailTemplate` with synthetic replacement data and check both MIME parts, including a code with a leading zero.
 4. Add SES v2 template publication to the reviewed AWS dev deployment workflow. Use a deployment identity with scoped publication permissions. Verify a synthetic render after publication and document the template name, region, artifact source, and update procedure for downstream consumers.
