@@ -28,10 +28,26 @@ the following from this package directory with AWS CLI v2 and Python 3.
 
 ```bash
 pnpm build
-python3 scripts/verify-floci-template.py
+python3 scripts/verify-ses-template.py
 ```
 
 The script registers the JSON artifact in the local emulator, compares it with
 the stored template, and checks that both MIME parts contain the synthetic code
 `012345`. If a template with the same name already exists, the script checks its
 content before rendering.
+
+## Publish to SES dev
+
+The `Publish dev release candidate` workflow builds the template from `main`
+and includes it in `verified-dev-release-inputs`. The `publish-ses-template`
+job uses the `dev` environment and compares the downloaded JSON with a fresh
+build of the same commit before obtaining AWS credentials.
+
+Apply the reviewed bootstrap IAM change before the first publication. The dev
+deployment role can create, read, update, and test-render only the
+`cms-sign-in-code` template in `us-east-2`. After publication, the job compares
+the stored content and checks both MIME parts using synthetic template data.
+
+To update the template, review a change to its source on `main` and dispatch the
+same workflow. Keep `otp` compatible with existing consumers. For a change to
+the variable contract, publish a new template name before switching consumers.

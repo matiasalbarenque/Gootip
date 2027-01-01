@@ -564,6 +564,18 @@ data "aws_iam_policy_document" "cicd_publishing_permissions" {
 #trivy:ignore:AVD-AWS-0342
 data "aws_iam_policy_document" "cicd_deployment_permissions" {
   statement {
+    sid    = "PublishAndRenderCmsSignInCodeTemplate"
+    effect = "Allow"
+    actions = [
+      "ses:CreateEmailTemplate",
+      "ses:GetEmailTemplate",
+      "ses:TestRenderEmailTemplate",
+      "ses:UpdateEmailTemplate",
+    ]
+    resources = ["arn:${data.aws_partition.current.partition}:ses:${var.aws_region}:${var.aws_account_id}:template/cms-sign-in-code"]
+  }
+
+  statement {
     sid     = "CreateTaggedCmsOtpQueues"
     effect  = "Allow"
     actions = ["sqs:CreateQueue"]
