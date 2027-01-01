@@ -203,7 +203,7 @@ jobs:
           pnpm build
           cmp dist/auth/cms-sign-in-code.json \
             "$RUNNER_TEMP/release-bundle/gootip-email-templates/dist/auth/cms-sign-in-code.json"
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871c61ecfbc08e # v6.3.2
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           aws-region: us-east-2
           role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/deployment/gootip-ci-deployment
