@@ -1,9 +1,9 @@
 import { defineConfig } from '@maizzle/framework';
 
 export default defineConfig({
-  content: ['emails/auth/**/*.vue'],
+  content: ['src/emails/auth/**/*.vue'],
   components: {
-    source: [{ path: 'components/layout', prefix: '', pathPrefix: false }],
+    source: [{ path: 'src/components/layout', prefix: '', pathPrefix: false }],
   },
   output: {
     path: 'dist',

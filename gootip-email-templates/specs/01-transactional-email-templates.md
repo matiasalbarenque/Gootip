@@ -25,35 +25,36 @@
 Paths are relative to `gootip-email-templates`.
 
 ```text
-emails/
-  auth/
-    otp-code.vue
-  notifications/                 (future)
-components/
-  layout/
-    gootip-email-layout.vue
-modules/
-  auth/                          (when an Auth component needs reuse)
-  notifications/                 (future, when needed)
+src/
+  emails/
+    auth/
+      otp-code.vue
+    notifications/                 (future)
+  components/
+    layout/
+      gootip-email-layout.vue
+  modules/
+    auth/                          (when an Auth component needs reuse)
+    notifications/                 (future, when needed)
 ```
 
-Follow the CMS convention of composing entry points from shared components and keeping domain-specific components in feature modules. Put every email entry point in its own domain under `emails/`. Use kebab-case file and directory names and PascalCase Vue component names.
+Follow the CMS convention of composing entry points from shared components and keeping domain-specific components in feature modules. Put every email entry point in its own domain under `src/emails/`. Use kebab-case file and directory names and PascalCase Vue component names.
 
-`GootipEmailLayout` owns the shared branding, typography, and footer. Compose it with Maizzle's email primitives and expose a Vue slot for the message body. Keep the sign-in copy, expiry guidance, and SES placeholder in the Auth template. Import custom Vue components explicitly. Auth and Notifications can both import shared components from `components/`. Each domain can import its own modules, and shared components have no domain dependencies.
+`GootipEmailLayout` owns the shared branding, typography, and footer. Compose it with Maizzle's email primitives and expose a Vue slot for the message body. Keep the sign-in copy, expiry guidance, and SES placeholder in the Auth template. Import custom Vue components explicitly. Auth and Notifications can both import shared components from `src/components/`. Each domain can import its own modules, and shared components have no domain dependencies.
 
-Configure Maizzle's `content` to discover email entry points under `emails/auth/`. Extend discovery to `emails/notifications/` when the first Notifications template is added. Keep `components/` and `modules/` outside template discovery so they render only through the emails that compose them.
+Configure Maizzle's `content` to discover email entry points under `src/emails/auth/`. Extend discovery to `src/emails/notifications/` when the first Notifications template is added. Keep `src/components/` and `src/modules/` outside template discovery so they render only through the emails that compose them.
 
 ## Data model
 
 | Artifact or setting | Contract |
 | --- | --- |
-| `emails/auth/otp-code.vue` | Auth's Maizzle entry point for the OTP email. Composes the shared layout and emits a literal `{{otp}}` placeholder for SES. |
+| `src/emails/auth/otp-code.vue` | Auth's Maizzle entry point for the OTP email. Composes the shared layout and emits a literal `{{otp}}` placeholder for SES. |
 | `dist/auth/cms-sign-in-code.json` | Generated deployment artifact using SES v2's `TemplateName` and `TemplateContent` fields. Contains the subject, HTML, and text. |
 | `cms-sign-in-code` | Regional SES stored template name. Both bodies expect `TemplateData.otp` as a six-digit string, including codes with leading zeros. Preview values are synthetic and stay out of the deployed artifact. |
 
 ## Implementation plan
 
-1. Add the package manifest, lockfile, and Maizzle configuration. Create `components/layout/gootip-email-layout.vue` and compose it in `emails/auth/otp-code.vue`. Add a local preview and use Maizzle's `Raw` component where needed to preserve the literal placeholder.
+1. Add the package manifest, lockfile, and Maizzle configuration. Create `src/components/layout/gootip-email-layout.vue` and compose it in `src/emails/auth/otp-code.vue`. Add a local preview and use Maizzle's `Raw` component where needed to preserve the literal placeholder.
 2. Build the deterministic SES artifact at `dist/auth/cms-sign-in-code.json` with both body variants. Add a focused check for the expected subject, placeholder, and expiry guidance. Validate the artifact twice from the same inputs as part of the existing release verification. Include the generated artifact in the reviewed release inputs.
 3. Register the generated template in Floci using the local endpoint. Exercise `TestRenderEmailTemplate` with synthetic replacement data and check both MIME parts, including a code with a leading zero.
 4. Add SES v2 template publication to the reviewed AWS dev deployment workflow. Use a deployment identity with scoped publication permissions. Verify a synthetic render after publication and document the template name, region, artifact source, and update procedure for downstream consumers.
@@ -61,7 +62,7 @@ Configure Maizzle's `content` to discover email entry points under `emails/auth/
 ## Acceptance criteria
 
 - [ ] A frozen install builds the same artifact from the same source. Maizzle and its preview start from `gootip-email-templates`.
-- [ ] The Auth entry point is discovered under `emails/auth/` and builds its SES artifact under `dist/auth/`. Only the Auth email appears in preview and produces an SES artifact. The shared layout renders through that entry point.
+- [ ] The Auth entry point is discovered under `src/emails/auth/` and builds its SES artifact under `dist/auth/`. Only the Auth email appears in preview and produces an SES artifact. The shared layout renders through that entry point.
 - [ ] The OTP email preview uses the shared layout and synthetic data. The deployed artifact contains the expected subject, HTML, text, and literal placeholder. The subject contains no code.
 - [ ] Floci registers the artifact and renders the synthetic code with its leading zero preserved in both body variants.
 - [ ] The reviewed AWS dev deployment registers the same built artifact and validates a synthetic SES render. Publication works independently of the CMS OTP worker.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  otp: string;
+  otp?: string;
 }>();
 
 definePreviewProps<{ otp: string }>({
@@ -17,8 +17,11 @@ definePreviewProps<{ otp: string }>({
       Enter this code to finish signing in to Gootip.
     </Text>
     <Section class="my-8 rounded-xl bg-stone-100 px-5 py-6">
-      <Text class="m-0 text-center font-mono text-3xl font-semibold tracking-[0.3em] text-stone-900">
-        <Raw>{{ otp }}</Raw>
+      <Text
+        class="m-0 text-center font-mono text-3xl font-semibold tracking-[0.3em] text-stone-900"
+      >
+        <span v-if="otp">{{ otp }}</span>
+        <Raw v-else content="{{otp}}" />
       </Text>
     </Section>
     <Text class="m-0 text-center text-sm text-stone-600">

@@ -5,14 +5,18 @@
   "type": "module",
   "scripts": {
     "dev": "maizzle serve",
-    "build": "maizzle build"
+    "build": "maizzle build",
+    "postinstall": "maizzle prepare",
+    "format": "oxfmt .oxfmtrc.json package.json tsconfig.json maizzle.config.ts src",
+    "format:check": "pnpm format --check"
+  },
+  "devDependencies": {
+    "@maizzle/framework": "6.4.6",
+    "oxfmt": "0.85.0"
   },
   "engines": {
     "node": ">=24",
     "pnpm": "12.14.0"
   },
-  "packageManager": "pnpm@12.14.0",
-  "devDependencies": {
-    "@maizzle/framework": "6.4.3"
-  }
+  "packageManager": "pnpm@12.14.0"
 }

@@ -16,9 +16,7 @@ defineProps<{
         </Section>
         <slot />
         <Hr class="my-8 bg-stone-200" />
-        <Text class="m-0 text-center text-xs text-stone-500">
-          Gootip content management
-        </Text>
+        <Text class="m-0 text-center text-xs text-stone-500"> Gootip content management </Text>
       </Section>
     </Container>
   </Layout>
