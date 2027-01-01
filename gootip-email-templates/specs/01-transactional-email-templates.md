@@ -1,6 +1,6 @@
 # SPEC 01 — Build and publish transactional email templates
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** [Infra SPEC 11](../../gootip-infra/specs/11-cicd-aws-deployment.md) and [Infra SPEC 18](../../gootip-infra/specs/18-local-floci-aws-emulator.md).
 > **Date:** 2026-12-30
 > **Objective:** Create a shared Maizzle package that builds reusable Gootip email templates and publishes them to Amazon SES.
@@ -61,12 +61,22 @@ Configure Maizzle's `content` to discover email entry points under `src/emails/a
 
 ## Acceptance criteria
 
-- [ ] A frozen install builds the same artifact from the same source. Maizzle and its preview start from `gootip-email-templates`.
-- [ ] The Auth entry point is discovered under `src/emails/auth/` and builds its SES artifact under `dist/auth/`. Only the Auth email appears in preview and produces an SES artifact. The shared layout renders through that entry point.
-- [ ] The OTP email preview uses the shared layout and synthetic data. The deployed artifact contains the expected subject, HTML, text, and literal placeholder. The subject contains no code.
-- [ ] Floci registers the artifact and renders the synthetic code with its leading zero preserved in both body variants.
-- [ ] The reviewed AWS dev deployment registers the same built artifact and validates a synthetic SES render. Publication works independently of the CMS OTP worker.
-- [ ] The README in `gootip-email-templates` documents local preview, the artifact contract, where Auth and future Notifications templates belong, and how each domain uses the shared layout.
+- [x] A frozen install builds the same artifact from the same source. Maizzle and its preview start from `gootip-email-templates`.
+- [x] The Auth entry point is discovered under `src/emails/auth/` and builds its SES artifact under `dist/auth/`. Only the Auth email appears in preview and produces an SES artifact. The shared layout renders through that entry point.
+- [x] The OTP email preview uses the shared layout and synthetic data. The deployed artifact contains the expected subject, HTML, text, and literal placeholder. The subject contains no code.
+- [x] Floci registers the artifact and renders the synthetic code with its leading zero preserved in both body variants.
+- [x] The reviewed AWS dev deployment registers the same built artifact and validates a synthetic SES render. Publication works independently of the CMS OTP worker.
+- [x] The README in `gootip-email-templates` documents local preview, the artifact contract, where Auth and future Notifications templates belong, and how each domain uses the shared layout.
+
+## Dev verification
+
+The approved dev publication rebuilt the SES artifact from commit
+`1d8ebc8d0292c8d9b6c7a22ecccf15b3a6f6ebf6` and compared it with the transferred
+release input before obtaining AWS credentials. The deployment job verified
+that the stored `cms-sign-in-code` template in `us-east-2` matched that artifact.
+SES rendered the synthetic code `012345` in both `text/plain` and `text/html`.
+
+[Successful SES dev publication and render](https://github.com/matiasalbarenque/Gootip/actions/runs/53207431254/job/164769334063)
 
 ## Decisions
 
