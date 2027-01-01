@@ -50,10 +50,14 @@ jobs:
           cache-dependency-path: |
             gootip-auth/pnpm-lock.yaml
             gootip-core/pnpm-lock.yaml
+            gootip-email-templates/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
         working-directory: gootip-auth
       - run: pnpm install --frozen-lockfile
         working-directory: gootip-core
+      - name: Build the SES template release input
+        working-directory: gootip-email-templates
+        run: pnpm install --frozen-lockfile && pnpm build
       - name: Build the four release archives
         env:
           MIGRATION_COMMIT_SHA: ${{ github.sha }}
@@ -88,10 +92,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release-bundle/gootip-auth" \
             "$RUNNER_TEMP/release-bundle/gootip-core" \
             "$RUNNER_TEMP/release-bundle/gootip-core/dist/migrations" \
+            "$RUNNER_TEMP/release-bundle/gootip-email-templates/dist/auth" \
             "$RUNNER_TEMP/release-bundle/gootip-infra"
           cp gootip-auth/lambda.zip gootip-auth/migration-lambda.zip "$RUNNER_TEMP/release-bundle/gootip-auth/"
           cp gootip-core/lambda.zip gootip-core/migration-lambda.zip "$RUNNER_TEMP/release-bundle/gootip-core/"
           cp gootip-core/dist/migrations/manifest.json "$RUNNER_TEMP/release-bundle/gootip-core/dist/migrations/"
+          cp gootip-email-templates/dist/auth/cms-sign-in-code.json "$RUNNER_TEMP/release-bundle/gootip-email-templates/dist/auth/"
           cp gootip-infra/rds-ca-layer.zip "$RUNNER_TEMP/release-bundle/gootip-infra/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -167,3 +173,44 @@ jobs:
             --account-id 254234664925 \
             --bucket gootip-deployment-artifacts-254234664925 \
             --repository "$GITHUB_REPOSITORY"
+
+  publish-ses-template:
+    if: github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-24.04
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: gootip-email-templates/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-dev-release-inputs
+          path: ${{ runner.temp }}/release-bundle
+      - name: Verify the reviewed template against this commit
+        working-directory: gootip-email-templates
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          cmp dist/auth/cms-sign-in-code.json \
+            "$RUNNER_TEMP/release-bundle/gootip-email-templates/dist/auth/cms-sign-in-code.json"
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871c61ecfbc08e # v6.3.2
+        with:
+          aws-region: us-east-2
+          role-to-assume: arn:aws:iam::254234664925:role/gootip/cicd/deployment/gootip-ci-deployment
+          role-session-name: ses-template-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: "254234664925"
+      - name: Publish and verify the stored SES template
+        run: |
+          python3 gootip-email-templates/scripts/verify-ses-template.py --publish-dev \
+            "$RUNNER_TEMP/release-bundle/gootip-email-templates/dist/auth/cms-sign-in-code.json"

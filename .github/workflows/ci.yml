@@ -97,10 +97,22 @@ jobs:
           cache-dependency-path: |
             gootip-auth/pnpm-lock.yaml
             gootip-core/pnpm-lock.yaml
+            gootip-email-templates/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
         working-directory: gootip-auth
       - run: pnpm install --frozen-lockfile
         working-directory: gootip-core
+      - name: Verify reproducible SES template build
+        working-directory: gootip-email-templates
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm format:check
+          pnpm build
+          template=dist/auth/cms-sign-in-code.json
+          jq -e '.TemplateContent.Subject == "Your Gootip sign-in code"' "$template"
+          cp "$template" "$RUNNER_TEMP/cms-sign-in-code.json"
+          pnpm build
+          cmp "$RUNNER_TEMP/cms-sign-in-code.json" "$template"
       - name: Build four Lambda archives
         env:
           MIGRATION_COMMIT_SHA: ${{ github.sha }}
